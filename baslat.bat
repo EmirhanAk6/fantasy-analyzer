@@ -7,7 +7,7 @@ REM Veritabanı: .env içinde DATABASE_URL varsa Docker'daki PostgreSQL başlat�
 findstr /b "DATABASE_URL=" .env >nul 2>&1
 if %errorlevel%==0 (
     echo  Veritabani baslatiliyor ^(Docker^)...
-    docker compose up -d --wait db >nul 2>&1 || echo  [UYARI] Docker calismiyor. Docker Desktop'i ac; panel veritabanisiz acilacak.
+    docker compose up -d --wait db >nul || echo  [UYARI] Veritabani container'i baslatilamadi ^(hata yukarida^). Panel veritabanisiz acilacak.
     python -m app.db.migrate
     echo.
 )
