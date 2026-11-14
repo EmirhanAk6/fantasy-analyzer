@@ -1,0 +1,10 @@
+yahoo_config.json
+yahoo_token.json
+league_rosters.json
+__pycache__/
+.venv/
+chrome_profile/
+league_id.txt
+yahoo_cookies.json
+debug_matchup.html
+.env

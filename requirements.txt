@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+pandas
+nba_api
+requests
+beautifulsoup4
+selenium

@@ -1,0 +1,125 @@
+"""Panel güvenliği: şifre koruması, hatalı deneme sınırı ve güvenlik başlıkları.
+
+- Kullanıcı adı / şifre .env dosyasından okunur (PANEL_USER, PANEL_PASSWORD).
+- Şifre yoksa veya zayıfsa ilk çalıştırmada güçlü bir şifre üretilip .env'e yazılır
+  ve konsola bir kez basılır.
+- Aynı adresten 15 dakikada 10 hatalı denemede o adres 15 dakika kilitlenir.
+"""
+import base64
+import os
+import secrets
+import time
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.responses import PlainTextResponse, Response
+
+ENV_FILE = Path(".env")
+MIN_PASSWORD_LEN = 12
+MAX_FAILS = 10
+FAIL_WINDOW = 15 * 60
+LOCK_SECONDS = 15 * 60
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    "Strict-Transport-Security": "max-age=31536000",
+    "Content-Security-Policy": (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdn.jsdelivr.net https://cdn.datatables.net; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.datatables.net; "
+        "img-src 'self' data: https://cdn.datatables.net; "
+        "font-src 'self' data: https://cdn.jsdelivr.net; "
+        "connect-src 'self'; "
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    ),
+}
+
+
+def _load_env():
+    values = {}
+    if ENV_FILE.exists():
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            values[k.strip()] = v.strip().strip('"').strip("'")
+    return values
+
+
+def _write_env(values):
+    lines = ["# Fantazi Panel giriş bilgileri - KİMSEYLE PAYLAŞMA, GitHub'a yükleme"]
+    lines += [f"{k}={v}" for k, v in values.items()]
+    ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def ensure_credentials():
+    env = _load_env()
+    user = os.environ.get("PANEL_USER") or env.get("PANEL_USER") or "panel"
+    password = os.environ.get("PANEL_PASSWORD") or env.get("PANEL_PASSWORD") or ""
+    if len(password) < MIN_PASSWORD_LEN:
+        password = secrets.token_urlsafe(18)
+        env.update(PANEL_USER=user, PANEL_PASSWORD=password)
+        _write_env(env)
+        print("\n" + "=" * 62)
+        print("🔐 Panel için yeni giriş bilgileri oluşturuldu (.env dosyasında):")
+        print(f"   Kullanıcı adı : {user}")
+        print(f"   Şifre         : {password}")
+        print("   Bunları tarayıcının şifre yöneticisine kaydet.")
+        print("=" * 62 + "\n")
+    return user, password
+
+
+USER, PASSWORD = ensure_credentials()
+_fails = {}   # istemci -> [deneme zamanları]
+_locked = {}  # istemci -> kilit bitiş zamanı
+
+
+def _client_key(request: Request):
+    # uvicorn --proxy-headers, Tailscale'den gelen gerçek adresi request.client'a yazar.
+    # X-Forwarded-For başlığı doğrudan okunmaz: saldırgan sahte değer yazıp kilidi atlatamasın.
+    return request.client.host if request.client else "unknown"
+
+
+def _check(header):
+    if not header.startswith("Basic "):
+        return None  # hiç bilgi gönderilmedi (ilk ziyaret)
+    try:
+        user, _, pw = base64.b64decode(header[6:]).decode("utf-8").partition(":")
+    except Exception:
+        return False
+    ok_user = secrets.compare_digest(user.encode(), USER.encode())
+    ok_pw = secrets.compare_digest(pw.encode(), PASSWORD.encode())
+    return ok_user and ok_pw
+
+
+async def auth_middleware(request: Request, call_next):
+    key = _client_key(request)
+    now = time.time()
+    if _locked.get(key, 0) > now:
+        return PlainTextResponse("Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.", status_code=429)
+
+    result = _check(request.headers.get("authorization", ""))
+    if result is not True:
+        if result is False:
+            recent = [t for t in _fails.get(key, []) if now - t < FAIL_WINDOW] + [now]
+            _fails[key] = recent
+            if len(recent) >= MAX_FAILS:
+                _locked[key] = now + LOCK_SECONDS
+                _fails.pop(key, None)
+                print(f"⚠️  {key} adresi çok fazla hatalı giriş denemesi nedeniyle 15 dk kilitlendi.")
+        return Response(
+            status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="Fantazi Panel", charset="UTF-8"', **SECURITY_HEADERS},
+        )
+
+    _fails.pop(key, None)
+    response = await call_next(request)
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response

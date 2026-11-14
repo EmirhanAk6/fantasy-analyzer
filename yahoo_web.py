@@ -1,0 +1,302 @@
+"""Yahoo Fantasy sayfalarını giriş çerezleriyle okur (API onayı gerekmez).
+
+Çerezler yahoo_bot.py çalıştırıldığında yahoo_cookies.json'a kaydedilir.
+Ayrıştırma sınıf adlarına değil içeriğe dayanır: kategori başlıklarını
+(PTS, REB, FG% ...) içeren tabloyu bulur, takım linkli satırları okur.
+"""
+import json
+import re
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import requests
+from bs4 import BeautifulSoup
+
+BASE = "https://basketball.fantasysports.yahoo.com"
+COOKIE_FILE = Path("yahoo_cookies.json")
+DEBUG_FILE = Path("debug_matchup.html")
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+
+KNOWN_CATS = {
+    "FG%", "FT%", "3PTM", "3PM", "3PT", "PTS", "REB", "AST", "ST", "STL", "BLK", "TO", "TOV",
+    "OREB", "DREB", "DD", "TD", "A/T", "FGM", "FTM", "3PT%", "FGM/A", "FTM/A", "3PTM/A",
+}
+LOWER_IS_BETTER = {"TO", "TOV"}
+RECORD_RE = re.compile(r"^\d+-\d+(-\d+)?$")
+
+
+class LoginRequired(Exception):
+    pass
+
+
+def _clean(text):
+    return re.sub(r"\s+", " ", text or "").strip()
+
+
+def _cat_name(text):
+    return _clean(text).replace("*", "").upper()
+
+
+def is_display_only(cat):
+    return "M/A" in cat or cat.endswith("*")
+
+
+def session():
+    if not COOKIE_FILE.exists():
+        raise LoginRequired("yahoo_cookies.json yok. Önce 'python yahoo_bot.py' çalıştırıp giriş yapın.")
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    for c in json.loads(COOKIE_FILE.read_text(encoding="utf-8")):
+        s.cookies.set(c["name"], c["value"], domain=c.get("domain"), path=c.get("path", "/"))
+    return s
+
+
+def get_html(s, url):
+    r = s.get(url, timeout=20)
+    if "login.yahoo.com" in r.url or r.status_code in (401, 403):
+        raise LoginRequired("Yahoo oturumu kapanmış. 'python yahoo_bot.py' ile yeniden giriş yapın.")
+    r.raise_for_status()
+    return r.text
+
+
+def parse_teams(html, league_id):
+    """Lig ana sayfasından {team_id: {name, rank, record}}."""
+    soup = BeautifulSoup(html, "html.parser")
+    team_link_re = re.compile(rf"/nba/{league_id}/(\d+)/?$")
+    teams = {}
+    for a in soup.find_all("a", href=True):
+        m = team_link_re.search(a["href"].split("?")[0])
+        name = _clean(a.get_text())
+        if not m or not name or m.group(1) in teams:
+            continue
+        info = {"name": name, "rank": None, "record": None}
+        row = a.find_parent("tr")
+        if row:
+            cells = [td.get_text(" ", strip=True) for td in row.find_all("td")]
+            if cells:
+                rank = re.match(r"\d+", cells[0])
+                info["rank"] = int(rank.group()) if rank else None
+            info["record"] = next((c for c in cells if RECORD_RE.match(c)), None)
+        teams[m.group(1)] = info
+    return teams
+
+
+def league_teams(html, league_id):
+    """{team_id: takım adı}"""
+    return {tid: info["name"] for tid, info in parse_teams(html, league_id).items()}
+
+
+def parse_players(html):
+    """Takım sayfasından oyuncu adları."""
+    soup = BeautifulSoup(html, "html.parser")
+    players = []
+    for link in soup.select("table a.name"):
+        p = _clean(link.get_text())
+        if p and p not in players:
+            players.append(p)
+    return players
+
+
+def parse_my_leagues(html):
+    """Yahoo NBA ana sayfasından hesabın ligleri: [{id, name, my_team_id, my_team_name}]."""
+    soup = BeautifulSoup(html, "html.parser")
+    leagues = {}
+    for a in soup.find_all("a", href=True):
+        href = a["href"].split("?")[0].split("#")[0]
+        m = re.search(r"/nba/(\d+)(?:/(\d+))?/?$", href)
+        name = _clean(a.get_text())
+        if not m or not name:
+            continue
+        lid, tid = m.group(1), m.group(2)
+        entry = leagues.setdefault(lid, {"id": lid, "name": None, "my_team_id": None, "my_team_name": None})
+        if tid:
+            if not entry["my_team_id"]:
+                entry["my_team_id"], entry["my_team_name"] = tid, name
+        elif not entry["name"]:
+            entry["name"] = name
+    out = []
+    for e in leagues.values():
+        e["name"] = e["name"] or f"Lig {e['id']}"
+        out.append(e)
+    return out
+
+
+def my_leagues():
+    s = session()
+    return parse_my_leagues(get_html(s, f"{BASE}/nba"))
+
+
+def league_rosters(league_id):
+    """Ligin tüm takımları: {takım adı: {team_id, rank, record, players}}."""
+    league_id = str(league_id).strip()
+    if not league_id.isdigit():
+        raise ValueError("Lig ID sadece rakamlardan oluşmalı.")
+    s = session()
+    html = get_html(s, f"{BASE}/nba/{league_id}")
+    teams = parse_teams(html, league_id)
+    if not teams:
+        DEBUG_FILE.write_text(html, encoding="utf-8")
+        raise RuntimeError(
+            f"Ligde takım bulunamadı. Lig ID doğru mu, hesabın bu ligde mi? (sayfa {DEBUG_FILE} dosyasına kaydedildi)"
+        )
+
+    def fetch(tid):
+        try:
+            return tid, parse_players(get_html(s, f"{BASE}/nba/{league_id}/{tid}"))
+        except requests.RequestException:
+            return tid, []
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        players = dict(pool.map(fetch, teams))
+
+    return {
+        info["name"]: {
+            "team_id": int(tid),
+            "rank": info["rank"],
+            "record": info["record"],
+            "players": players.get(tid, []),
+        }
+        for tid, info in sorted(teams.items(), key=lambda x: int(x[0]))
+    }
+
+
+def detect_week(html):
+    soup = BeautifulSoup(html, "html.parser")
+    sel = soup.select_one("select option[selected]")
+    for text in ([sel.get_text()] if sel else []) + [soup.get_text(" ")]:
+        m = re.search(r"Week\s+(\d+)", text)
+        if m:
+            return m.group(1)
+    return None
+
+
+def parse_matchup(html, league_id):
+    """Eşleşme sayfasından iki takımın kategori değerlerini çıkarır."""
+    soup = BeautifulSoup(html, "html.parser")
+    link_re = re.compile(rf"/nba/{league_id}/(\d+)/?(\?|$)")
+
+    for table in soup.find_all("table"):
+        rows = table.find_all("tr")
+        header, header_idx = None, None
+        for i, tr in enumerate(rows):
+            cells = [_cat_name(c.get_text()) for c in tr.find_all(["th", "td"])]
+            if sum(c in KNOWN_CATS for c in cells) >= 3:
+                header, header_idx = cells, i
+                break
+        if header is None:
+            continue
+
+        teams = []
+        for tr in rows[header_idx + 1:]:
+            link = next((a for a in tr.find_all("a", href=True) if link_re.search(a["href"])), None)
+            if not link:
+                continue
+            cells = [_clean(c.get_text()) for c in tr.find_all(["th", "td"])]
+            # Sütunları sağdan hizala (istatistikler sondadır, isim sütunları değişebilir)
+            offset = len(cells) - len(header)
+            stats = {}
+            for j, cat in enumerate(header):
+                if cat in KNOWN_CATS and 0 <= j + offset < len(cells):
+                    stats[cat] = cells[j + offset]
+            teams.append({
+                "team_id": link_re.search(link["href"]).group(1),
+                "name": _clean(link.get_text()),
+                "stats": stats,
+            })
+            if len(teams) == 2:
+                break
+
+        if len(teams) == 2:
+            cats = [c for c in header if c in KNOWN_CATS]
+            return cats, teams
+    return None, None
+
+
+def _num(v):
+    if v is None:
+        return None
+    v = v.replace(",", "").strip()
+    if v in ("", "-", "–"):
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return None
+
+
+def build_matchup(cats, teams):
+    a, b = teams
+    categories = []
+    for cat in cats:
+        display_only = is_display_only(cat)
+        winner = None
+        va, vb = _num(a["stats"].get(cat)), _num(b["stats"].get(cat))
+        if not display_only and va is not None and vb is not None:
+            if va == vb:
+                winner = "TIE"
+            else:
+                a_better = va < vb if cat in LOWER_IS_BETTER else va > vb
+                winner = a["team_id"] if a_better else b["team_id"]
+        categories.append({"name": cat, "display_only": display_only, "winner": winner})
+
+    out_teams = []
+    for t in (a, b):
+        out_teams.append({
+            "team_key": t["team_id"],
+            "name": t["name"],
+            "stats": t["stats"],
+            "wins": sum(1 for c in categories if c["winner"] == t["team_id"]),
+            "ties": sum(1 for c in categories if c["winner"] == "TIE"),
+        })
+    return {"categories": categories, "teams": out_teams}
+
+
+def scoreboard(league_id, week=None):
+    league_id = str(league_id).strip()
+    if not league_id.isdigit():
+        raise ValueError("Lig ID sadece rakamlardan oluşmalı.")
+    s = session()
+    league_html = get_html(s, f"{BASE}/nba/{league_id}")
+    teams = league_teams(league_html, league_id)
+    if not teams:
+        DEBUG_FILE.write_text(league_html, encoding="utf-8")
+        raise RuntimeError(f"Ligde takım bulunamadı (sayfa {DEBUG_FILE} dosyasına kaydedildi).")
+
+    week_q = f"&week={week}" if week else ""
+
+    def fetch(tid):
+        html = get_html(s, f"{BASE}/nba/{league_id}/matchup?mid1={tid}{week_q}")
+        return tid, html
+
+    seen, matchups, detected_week, last_html = set(), [], week, None
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        pages = list(pool.map(fetch, sorted(teams, key=int)))
+
+    for tid, html in pages:
+        if tid in seen:
+            continue
+        last_html = html
+        detected_week = detected_week or detect_week(html)
+        cats, pair = parse_matchup(html, league_id)
+        if not pair:
+            continue
+        ids = {pair[0]["team_id"], pair[1]["team_id"]}
+        if ids & seen:
+            continue
+        seen |= ids
+        for t in pair:
+            t["name"] = t["name"] or teams.get(t["team_id"], t["team_id"])
+        matchups.append(build_matchup(cats, pair))
+
+    if not matchups:
+        if last_html:
+            DEBUG_FILE.write_text(last_html, encoding="utf-8")
+        raise RuntimeError(
+            f"Eşleşme tablosu okunamadı. Sayfa {DEBUG_FILE} dosyasına kaydedildi; bu dosyayı gönderirsen ayrıştırıcıyı düzeltirim."
+        )
+
+    for m in matchups:
+        m["week"] = detected_week
+        m["status"] = None
+    return {"week": detected_week, "league_id": league_id, "source": "yahoo_web", "matchups": matchups}
