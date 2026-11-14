@@ -1,6 +1,7 @@
 # PostgreSQL (sadece bu bilgisayardan erişilir).
 # Başlat: docker compose up -d   |   Durdur: docker compose down   (veriler pgdata volume'unda kalır)
-# Şifre .env içindeki POSTGRES_PASSWORD'den okunur.
+# Şifre .env içindeki POSTGRES_PASSWORD'den okunur. Port: POSTGRES_PORT (varsayılan 5433;
+# 5432 bilgisayarda kurulu başka bir PostgreSQL ile çakışabilir).
 services:
   db:
     image: postgres:17
@@ -12,7 +13,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env içinde POSTGRES_PASSWORD tanımlı olmalı}
       TZ: Europe/Istanbul
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

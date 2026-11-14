@@ -20,7 +20,8 @@ def upgrade():
     try:
         command.upgrade(cfg, "head")
     except Exception as e:
-        print(f"⚠️  Veritabanı güncellenemedi: {e}\n   Docker çalışıyor mu? (docker compose up -d)")
+        print(f"⚠️  Veritabanı güncellenemedi: {e}\n   Docker'da fantazi-db çalışıyor mu (docker compose up -d)?"
+              "\n   DATABASE_URL'deki port ve şifre docker-compose / POSTGRES_PASSWORD ile aynı mı?")
         return 1
     print("✅ Veritabanı şeması güncel.")
     return 0

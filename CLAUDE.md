@@ -85,7 +85,7 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
 - `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
 - Şema yalnızca Alembic migration'larıyla değişir; `create_all` sadece testlerde.
 - Veritabanı opsiyoneldir: `DATABASE_URL` yoksa veya DB kapalıysa canlı uçlar çalışmaya devam etmeli.
-- PostgreSQL portu sadece `127.0.0.1`'e açılır.
+- PostgreSQL portu sadece `127.0.0.1`'e açılır; host portu 5433 (`POSTGRES_PORT`), çünkü 5432 yerel bir PostgreSQL kurulumuyla çakışıyordu.
 - Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
 - `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
 - Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
