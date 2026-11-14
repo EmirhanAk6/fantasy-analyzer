@@ -26,16 +26,25 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Strict-Transport-Security": "max-age=31536000",
+    # Arayüz tamamen yerelden sunulur (React derlemesi); dışarıdan script yok
     "Content-Security-Policy": (
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline' https://code.jquery.com https://cdn.jsdelivr.net https://cdn.datatables.net; "
-        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.datatables.net; "
-        "img-src 'self' data: https://cdn.datatables.net; "
-        "font-src 'self' data: https://cdn.jsdelivr.net; "
+        "script-src 'self'; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data:; "
+        "font-src 'self' data:; "
         "connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
     ),
 }
+# /api/docs (Swagger) kendi dosyalarını CDN'den yükler ve satır içi script kullanır
+DOCS_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+    "img-src 'self' data: https://fastapi.tiangolo.com; "
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+)
 
 
 def _load_env():
@@ -120,6 +129,8 @@ async def auth_middleware(request: Request, call_next):
     response = await call_next(request)
     for k, v in SECURITY_HEADERS.items():
         response.headers.setdefault(k, v)
+    if request.url.path == "/api/docs":
+        response.headers["Content-Security-Policy"] = DOCS_CSP
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response

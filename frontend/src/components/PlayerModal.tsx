@@ -1,0 +1,81 @@
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+
+import { ApiError } from '../api/client'
+import { usePlayerHistory, usePlayerInjuries } from '../api/hooks'
+import type { Player } from '../api/types'
+import { ALL_CATS, CAT_LABEL } from '../lib/stats'
+import { useAppState } from '../state'
+import { InjuryBadge, ZBadge } from './Badges'
+import { Modal } from './Modal'
+
+const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+
+export function PlayerModal({ player }: { player: Player }) {
+  const { openPlayer } = useAppState()
+  const history = usePlayerHistory(player.PLAYER_ID)
+  const injuries = usePlayerInjuries(player.PLAYER_ID)
+  const noDb = history.error instanceof ApiError && history.error.status === 503
+  const points = history.data?.items ?? []
+
+  return (
+    <Modal title={<>{player.PLAYER_NAME} <small className="text-secondary">{player.TEAM_ABBREVIATION} · {player.FANTASY_TEAM}</small></>}
+      onClose={() => openPlayer(null)} size="xl">
+      <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
+        <span>Toplam Z: <ZBadge z={player.TOTAL_Z} /></span>
+        <span>GP: {player.GP}</span>
+        <span>Kalan sezon beklenen maç: ~{player.GP_ROS}</span>
+        <InjuryBadge player={player} />
+      </div>
+      <div className="table-responsive mb-3">
+        <table className="table table-sm table-bordered text-center mb-0 small">
+          <thead><tr><th></th>{ALL_CATS.map((c) => <th key={c}>{CAT_LABEL[c]}</th>)}</tr></thead>
+          <tbody>
+            <tr><th>Maç başı</th>{ALL_CATS.map((c) => <td key={c}>{c.endsWith('PCT') ? `${((player[c] as number) * 100).toFixed(1)}%` : (player[c] as number)?.toFixed(1)}</td>)}</tr>
+            <tr><th>Z</th>{ALL_CATS.map((c) => <td key={c}>{(player[`${c}_Z`] as number)?.toFixed(2)}</td>)}</tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h6>📈 Değer geçmişi (son 60 gün)</h6>
+      {history.isLoading && <div className="text-secondary">Yükleniyor...</div>}
+      {noDb && <div className="text-secondary small">Geçmiş için veritabanı gerekli (.env içinde DATABASE_URL).</div>}
+      {history.error && !noDb && <div className="text-warning small">{history.error.message}</div>}
+      {history.data && points.length < 2 && (
+        <div className="text-secondary small">
+          Henüz yeterli kayıt yok ({points.length} gün). Kayıtlar her gün otomatik alınıyor; grafik birkaç gün sonra dolacak.
+        </div>
+      )}
+      {points.length >= 2 && (
+        <div style={{ width: '100%', height: 260 }}>
+          <ResponsiveContainer>
+            <LineChart data={points} margin={{ top: 8, right: 16, bottom: 0, left: -8 }}>
+              <CartesianGrid stroke="#444" strokeDasharray="3 3" />
+              <XAxis dataKey="date" tickFormatter={fmtDate} stroke="#aaa" fontSize={12} />
+              <YAxis stroke="#aaa" fontSize={12} />
+              <Tooltip labelFormatter={(d) => fmtDate(String(d))} contentStyle={{ background: '#212529', border: '1px solid #555' }} />
+              <Legend />
+              <Line type="monotone" dataKey="TOTAL_Z" name="Sezon Z" stroke="#4dabf7" dot={false} strokeWidth={2} />
+              <Line type="monotone" dataKey="TOTAL_Z_L15" name="Son 15 gün Z" stroke="#ffc107" dot={false} strokeWidth={2} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+
+      {!!injuries.data?.items.length && (
+        <>
+          <h6 className="mt-3">🚑 Sakatlık geçmişi</h6>
+          <ul className="small mb-0">
+            {/* Ardışık aynı durumları tek satırda göster */}
+            {injuries.data.items
+              .filter((it, i, arr) => i === 0 || arr[i - 1].status !== it.status || arr[i - 1].type !== it.type)
+              .map((it) => (
+                <li key={it.date}>
+                  {fmtDate(it.date)}: {it.status}{it.type ? ` – ${it.type}` : ''}{it.return_date ? ` (dönüş ${it.return_date})` : ''}
+                </li>
+              ))}
+          </ul>
+        </>
+      )}
+    </Modal>
+  )
+}

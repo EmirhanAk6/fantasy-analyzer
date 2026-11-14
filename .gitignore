@@ -9,3 +9,6 @@ yahoo_cookies.json
 debug_matchup.html
 .env
 .pytest_cache/
+
+frontend/node_modules/
+frontend/dist/

@@ -3,8 +3,25 @@ def test_auth_required(client):
     assert client.get("/api/v1/health").status_code == 401
 
 
-def test_index(client):
-    assert client.get("/").status_code == 200
+def test_index_serves_frontend_build(client, monkeypatch, tmp_path):
+    import app.main as main
+
+    monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path)
+    r = client.get("/")
+    assert r.status_code == 503 and "derlenmemiş" in r.text  # henüz build yok
+    (tmp_path / "index.html").write_text("<div id=root></div>")
+    assert client.get("/").text == "<div id=root></div>"
+
+
+def test_local_files_not_served(client):
+    for path in ("/.env", "/yahoo_cookies.json", "/assets/../.env", "/index.html"):
+        assert client.get(path).status_code in (404, 400)
+
+
+def test_csp(client):
+    csp = client.get("/api/v1/health").headers["content-security-policy"]
+    assert "script-src 'self';" in csp and "cdn" not in csp
+    assert "cdn.jsdelivr.net" in client.get("/api/docs").headers["content-security-policy"]
 
 
 def test_health_and_config(client):
@@ -63,15 +80,6 @@ def test_exclude_injured_lowers_totals(client):
     pa = next(t for t in a if t["TEAM"] == "Team 0")["PLAYERS"]
     pb = next(t for t in b if t["TEAM"] == "Team 0")["PLAYERS"]
     assert pb == pa - 1  # Player1 'Out'
-
-
-def test_legacy_endpoints_still_work(client):
-    assert isinstance(client.get("/api/stats").json(), list)
-    teams = client.get("/api/teams").json()
-    assert teams["source"] == "yahoo_web" and teams["teams"]
-    assert client.get("/api/config").json() == {"league_id": "123"}
-    assert client.get("/api/leagues").json()["leagues"]
-    assert client.get("/api/matchups").json()["matchups"]
 
 
 def test_docs_available(client):

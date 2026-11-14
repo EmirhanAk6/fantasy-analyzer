@@ -17,7 +17,7 @@ LEAGUE_ID_FILE = ROOT_DIR / "league_id.txt"
 LEAGUE_ROSTERS_FILE = ROOT_DIR / "league_rosters.json"
 DEBUG_MATCHUP_FILE = ROOT_DIR / "debug_matchup.html"
 CHROME_PROFILE_DIR = ROOT_DIR / "chrome_profile"
-INDEX_FILE = ROOT_DIR / "index.html"
+FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"   # React derleme çıktısı (npm run build)
 
 # ---------- Fantazi kategorileri ----------
 CATS = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "FG_PCT", "FT_PCT", "TOV"]

@@ -14,17 +14,17 @@ Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim T
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
-- Frontend: tek dosya `index.html` (Bootstrap 5.3, jQuery 3.7, DataTables 1.13, CDN'den)
+- Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
+  Derleme çıktısı `frontend/dist` FastAPI tarafından sunulur; CDN kullanılmaz.
 
 ## Mimari
 Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dış kaynaklar). Üst katman alttakini çağırır, tersi olmaz.
 
-- `app/main.py` – FastAPI uygulaması: güvenlik middleware'i, router'lar, `/` (index.html)
+- `app/main.py` – FastAPI uygulaması: güvenlik middleware'i, API router'ı, `/` + `/assets` (frontend/dist)
 - `app/config.py` – tüm sabitler, kategori listeleri, önbellek süreleri, yerel dosya yolları
 - `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
 - `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
-- `app/api/v1.py` – yeni JSON GET uçları
-- `app/api/legacy.py` – mevcut `index.html`'in kullandığı eski uçlar (React'e geçince silinecek)
+- `app/api/v1.py` – JSON GET uçları (arayüzün kullandığı tek API)
 - `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
@@ -33,7 +33,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
   `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
-- `index.html` – mevcut panel arayüzü; sekmeler: Oyuncular, Eşleşmeler, Karşılaştır
+- `frontend/src/` – React arayüzü:
+  - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
+  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
+  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -44,9 +48,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Elle kayıt: `python -m app.snapshot [lig_id ...]` (sunucu açıkken 6 saatte bir otomatik)
 - Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
 - Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
+- Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)
+- Arayüz geliştirme: sunucu açıkken `cd frontend && npm run dev` → http://localhost:5173 (`/api` 8000'e yönlenir)
 - Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
 - Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
-- Test: `python -m pytest` (gerçek PostgreSQL ile: `TEST_DATABASE_URL=... python -m pytest`; yoksa SQLite)
+- Test: `python -m pytest` ve `cd frontend && npm test` (tip kontrolü: `npm run typecheck`)
+  (backend, gerçek PostgreSQL ile: `TEST_DATABASE_URL=... python -m pytest`; yoksa SQLite)
 - Şema değişikliği: `models.py`'yi düzenle → `python -m alembic revision --autogenerate -m "..."` → `python -m app.db.migrate`
 
 ## API
@@ -59,7 +66,6 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
 
-Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/stats`, `/api/teams`, `/api/matchups`, `/api/leagues`, `/api/config`.
 
 ## Önemli Mantık
 - **Z-skor:** Ortalama/std sadece 15+ dk oynayan havuzdan hesaplanır, skor herkese uygulanır.
@@ -80,12 +86,14 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
 - Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
   `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma.
-- Yeni CDN kaynağı eklenirse `security.py` içindeki CSP'yi de güncelle, yoksa tarayıcı engeller.
+- CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).
+- Arayüz hesapları (`lib/`) saf fonksiyon olarak yazılır ve test edilir; bileşenler sadece gösterir.
+- `frontend/dist` ve `node_modules` commit'lenmez.
 - Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
 - `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
 - Şema yalnızca Alembic migration'larıyla değişir; `create_all` sadece testlerde.
 - Veritabanı opsiyoneldir: `DATABASE_URL` yoksa veya DB kapalıysa canlı uçlar çalışmaya devam etmeli.
-- PostgreSQL portu sadece `127.0.0.1`'e açılır; host portu 5433 (`POSTGRES_PORT`), çünkü 5432 yerel bir PostgreSQL kurulumuyla çakışıyordu.
+- PostgreSQL portu sadece `127.0.0.1`'e açılır; host portu 15432 (`POSTGRES_PORT`), çünkü 5432/5433 yerel PostgreSQL kurulumlarıyla çakışıyordu.
 - Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
 - `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
 - Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
@@ -95,7 +103,7 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
 ## Yol Haritası
 1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
 2. ✅ PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
-3. React + Vite + TypeScript arayüzü; ardından `index.html` ve `app/api/legacy.py` silinir
+3. ✅ React + Vite + TypeScript arayüzü (eski `index.html` ve `/api/*` eski uçları kaldırıldı)
 
 ## Bilinen Eksikler / Notlar
 - `requirements.txt` sürüm sabitlemiyor.
