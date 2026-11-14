@@ -13,6 +13,7 @@ Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim T
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
+- Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
 - Frontend: tek dosya `index.html` (Bootstrap 5.3, jQuery 3.7, DataTables 1.13, CDN'den)
 
 ## Mimari
@@ -24,8 +25,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
 - `app/api/v1.py` – yeni JSON GET uçları
 - `app/api/legacy.py` – mevcut `index.html`'in kullandığı eski uçlar (React'e geçince silinecek)
-- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig),
+- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
+- `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
+- `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
+- `app/snapshot.py` – elle kayıt CLI'ı
+- `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
   `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
 - `index.html` – mevcut panel arayüzü; sekmeler: Oyuncular, Eşleşmeler, Karşılaştır
@@ -34,19 +39,25 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 
 ## Komutlar
 - Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
+- Veritabanı: `.env.example` → `.env` (POSTGRES_PASSWORD, DATABASE_URL), `docker compose up -d`, `python -m app.db.migrate`
+  (`baslat.bat` bunları otomatik yapar)
+- Elle kayıt: `python -m app.snapshot [lig_id ...]` (sunucu açıkken 6 saatte bir otomatik)
 - Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
 - Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
 - Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
 - Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
-- Test: `python -m pytest`
+- Test: `python -m pytest` (gerçek PostgreSQL ile: `TEST_DATABASE_URL=... python -m pytest`; yoksa SQLite)
+- Şema değişikliği: `models.py`'yi düzenle → `python -m alembic revision --autogenerate -m "..."` → `python -m app.db.migrate`
 
 ## API
-`/api/v1` (yeni, kaynak odaklı; hata = HTTP kodu + `{"detail": ...}`: 400/404/422, dış kaynak hatası 502):
+`/api/v1` (yeni, kaynak odaklı; hata = HTTP kodu + `{"detail": ...}`: 400/404/422, dış kaynak hatası 502, veritabanı yok 503):
 - `GET /api/v1/health`, `GET /api/v1/config`
 - `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
 - `GET /api/v1/players/{player_id}`
 - `GET /api/v1/leagues`
 - `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
+- Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
+  `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
 
 Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/stats`, `/api/teams`, `/api/matchups`, `/api/leagues`, `/api/config`.
 
@@ -55,11 +66,13 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
   TOV ters çevrilir. FG%/FT% için hacim ağırlıklı "impact" kullanılır (FGM − FGA × lig ort.).
 - **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
   Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
-- **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig).
+- **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.
 - **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
   Eşleşmeyenler `/api/teams` yanıtında `unmatched` olarak döner.
 - **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
+- **Kayıt (snapshot):** Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
+  Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
 - **Sezon:** Ekim ve sonrası yeni sezon sayılır (ör. Kasım 2026 → "2026-27"). Normal sezon bitişi ~12 Nisan.
 
 ## Kurallar
@@ -70,6 +83,9 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
 - Yeni CDN kaynağı eklenirse `security.py` içindeki CSP'yi de güncelle, yoksa tarayıcı engeller.
 - Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
 - `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
+- Şema yalnızca Alembic migration'larıyla değişir; `create_all` sadece testlerde.
+- Veritabanı opsiyoneldir: `DATABASE_URL` yoksa veya DB kapalıysa canlı uçlar çalışmaya devam etmeli.
+- PostgreSQL portu sadece `127.0.0.1`'e açılır.
 - Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
 - `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
 - Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
@@ -78,7 +94,7 @@ Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/
 
 ## Yol Haritası
 1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
-2. PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
+2. ✅ PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
 3. React + Vite + TypeScript arayüzü; ardından `index.html` ve `app/api/legacy.py` silinir
 
 ## Bilinen Eksikler / Notlar

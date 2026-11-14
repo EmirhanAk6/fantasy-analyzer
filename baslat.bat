@@ -3,6 +3,14 @@ chcp 65001 >nul
 cd /d "%~dp0"
 title Fantazi Panel
 echo.
+REM Veritabanı: .env içinde DATABASE_URL varsa Docker'daki PostgreSQL başlatılır ve şema güncellenir
+findstr /b "DATABASE_URL=" .env >nul 2>&1
+if %errorlevel%==0 (
+    echo  Veritabani baslatiliyor ^(Docker^)...
+    docker compose up -d --wait db >nul 2>&1 || echo  [UYARI] Docker calismiyor. Docker Desktop'i ac; panel veritabanisiz acilacak.
+    python -m app.db.migrate
+    echo.
+)
 echo  Fantazi Panel baslatiliyor...
 echo  Bu bilgisayardan: http://localhost:8000
 echo  Bu pencereyi KAPATMA - kapatirsan site durur.

@@ -1,7 +1,8 @@
 """Lig kadroları ve puan durumu.
 
 Kaynak sırası: Yahoo API (onaylıysa) -> Yahoo sayfaları (giriş çerezleriyle)
--> league_rosters.json (bot çıktısı, sadece varsayılan lig için).
+-> league_rosters.json (bot çıktısı, sadece varsayılan lig için)
+-> veritabanındaki son kayıt (DATABASE_URL ayarlıysa).
 """
 import json
 import threading
@@ -14,6 +15,8 @@ from app.config import (
     YAHOO_API_RETRY_SECONDS,
     YAHOO_CONFIG_FILE,
 )
+from app.db import queries
+from app.db import session as db
 from app.services.cache import TTLCache
 from app.sources import yahoo_web
 from app.sources.yahoo_league import YahooLeague
@@ -117,6 +120,12 @@ def load_rosters(league_id=""):
             rosters, source = _from_json_file(), "league_rosters.json"
         except FileNotFoundError:
             pass
+    if rosters is None and db.enabled():
+        try:
+            rosters = queries.latest_rosters(league_id)
+            source = "database" if rosters else None
+        except Exception as e:
+            errors.append(f"Veritabanı: {e}")
     if rosters is None:
         raise RuntimeError(errors[0] if errors else "Lig verisi alınamadı.")
 

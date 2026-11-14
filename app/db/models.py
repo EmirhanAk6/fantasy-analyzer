@@ -1,0 +1,113 @@
+"""Tablolar. Şema değişince: alembic revision --autogenerate -m "açıklama" ve alembic upgrade head."""
+from datetime import date, datetime
+
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+# PostgreSQL'de JSONB, testlerde (SQLite) JSON
+JSONType = JSON().with_variant(JSONB(), "postgresql")
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class League(Base):
+    """Yahoo ligi."""
+    __tablename__ = "leagues"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)  # Yahoo lig ID
+    name: Mapped[str | None] = mapped_column(String(200))
+    my_team_id: Mapped[str | None] = mapped_column(String(32))
+    my_team_name: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class FantasyTeam(Base):
+    """Ligdeki fantazi takım. İsim değişebilir; kimlik (league_id, yahoo_team_id)."""
+    __tablename__ = "fantasy_teams"
+    __table_args__ = (UniqueConstraint("league_id", "yahoo_team_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league_id: Mapped[str] = mapped_column(ForeignKey("leagues.id", ondelete="CASCADE"), index=True)
+    yahoo_team_id: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str] = mapped_column(String(200))
+    manager: Mapped[str | None] = mapped_column(String(200))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TeamSnapshot(Base):
+    """Takımın günlük durumu: sıralama, kayıt, kadro ve kategori toplamları."""
+    __tablename__ = "team_snapshots"
+
+    team_id: Mapped[int] = mapped_column(ForeignKey("fantasy_teams.id", ondelete="CASCADE"), primary_key=True)
+    snapshot_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    rank: Mapped[int | None] = mapped_column(Integer)
+    record: Mapped[str | None] = mapped_column(String(32))
+    players: Mapped[list] = mapped_column(JSONType)          # Yahoo'daki oyuncu adları
+    totals: Mapped[dict | None] = mapped_column(JSONType)    # /teams satırı (PTS, PTS_Z, PTS_RANK, TOTAL_Z ...)
+
+
+class Player(Base):
+    """NBA oyuncusu (id = NBA PLAYER_ID)."""
+    __tablename__ = "players"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    name: Mapped[str] = mapped_column(String(200), index=True)
+    team_abbreviation: Mapped[str | None] = mapped_column(String(8))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PlayerDailyStat(Base):
+    """Oyuncunun o günkü sezon istatistikleri ve hesaplanan değerleri. Tam satır `data` içinde."""
+    __tablename__ = "player_daily_stats"
+
+    player_id: Mapped[int] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), primary_key=True)
+    stat_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    season: Mapped[str] = mapped_column(String(8))
+    gp: Mapped[int | None] = mapped_column(Integer)
+    min: Mapped[float | None] = mapped_column(Float)
+    pts: Mapped[float | None] = mapped_column(Float)
+    reb: Mapped[float | None] = mapped_column(Float)
+    ast: Mapped[float | None] = mapped_column(Float)
+    stl: Mapped[float | None] = mapped_column(Float)
+    blk: Mapped[float | None] = mapped_column(Float)
+    fg3m: Mapped[float | None] = mapped_column(Float)
+    fg_pct: Mapped[float | None] = mapped_column(Float)
+    ft_pct: Mapped[float | None] = mapped_column(Float)
+    tov: Mapped[float | None] = mapped_column(Float)
+    total_z: Mapped[float | None] = mapped_column(Float)
+    total_z_l15: Mapped[float | None] = mapped_column(Float)
+    gp_ros: Mapped[float | None] = mapped_column(Float)
+    data: Mapped[dict] = mapped_column(JSONType)
+
+
+class InjuryReport(Base):
+    """O gün raporda görünen sakatlık (oyuncu başına günde bir satır)."""
+    __tablename__ = "injury_reports"
+    __table_args__ = (UniqueConstraint("player_name", "report_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    player_name: Mapped[str] = mapped_column(String(200))
+    player_id: Mapped[int | None] = mapped_column(ForeignKey("players.id", ondelete="SET NULL"), index=True)
+    report_date: Mapped[date] = mapped_column(Date, index=True)
+    status: Mapped[str] = mapped_column(String(64))
+    injury_type: Mapped[str | None] = mapped_column(String(100))
+    return_date: Mapped[str | None] = mapped_column(String(32))
+    note: Mapped[str | None] = mapped_column(String(500))
+
+
+class Matchup(Base):
+    """Haftalık eşleşme; hafta sürerken güncellenir, hafta bitince son hali kalır."""
+    __tablename__ = "matchups"
+    __table_args__ = (UniqueConstraint("league_id", "week", "team_a_key", "team_b_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league_id: Mapped[str] = mapped_column(ForeignKey("leagues.id", ondelete="CASCADE"), index=True)
+    week: Mapped[int] = mapped_column(Integer)
+    team_a_key: Mapped[str] = mapped_column(String(64))
+    team_b_key: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str | None] = mapped_column(String(32))
+    data: Mapped[dict] = mapped_column(JSONType)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
