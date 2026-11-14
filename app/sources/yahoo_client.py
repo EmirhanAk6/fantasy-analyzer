@@ -1,6 +1,6 @@
 """Yahoo Fantasy API istemcisi (OAuth2, token otomatik yenilenir).
 
-İlk kurulum:  python yahoo_client.py
+İlk kurulum:  python -m app.sources.yahoo_client
   -> tarayıcıda Yahoo izni verilir, token yahoo_token.json'a kaydedilir
   -> hesabındaki NBA ligleri ve league_id'leri listelenir
 """
@@ -10,13 +10,12 @@ import sys
 import time
 import webbrowser
 import xml.etree.ElementTree as ET
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
 import requests
 
-CONFIG_FILE = Path("yahoo_config.json")
-TOKEN_FILE = Path("yahoo_token.json")
+from app.config import YAHOO_CONFIG_FILE as CONFIG_FILE, YAHOO_TOKEN_FILE as TOKEN_FILE
+
 AUTH_URL = "https://api.login.yahoo.com/oauth2/request_auth"
 TOKEN_URL = "https://api.login.yahoo.com/oauth2/get_token"
 API_BASE = "https://fantasysports.yahooapis.com/fantasy/v2"
@@ -90,7 +89,7 @@ class YahooClient:
     def get(self, path):
         """API çağrısı yapar, namespace'i temizlenmiş XML kökünü döndürür."""
         if not self.token:
-            raise RuntimeError("Yahoo token yok. Önce 'python yahoo_client.py' çalıştırın.")
+            raise RuntimeError("Yahoo token yok. Önce 'python -m app.sources.yahoo_client' çalıştırın.")
         if time.time() >= self.token.get("expires_at", 0):
             self._refresh()
 

@@ -1,9 +1,9 @@
 """Yahoo girişi ve (isteğe bağlı) lig kadrolarını league_rosters.json'a yazma.
 
 Kullanım:
-  python yahoo_bot.py --login    -> SADECE giriş: çerezleri kaydeder. Panel ligleri kendisi çeker.
-  python yahoo_bot.py            -> giriş + lig sayfasına git, ENTER (yedek JSON dosyası için)
-  python yahoo_bot.py 123456     -> lig ID ile, ENTER beklemeden
+  python -m app.sources.yahoo_bot --login    -> SADECE giriş: çerezleri kaydeder. Panel ligleri kendisi çeker.
+  python -m app.sources.yahoo_bot            -> giriş + lig sayfasına git, ENTER (yedek JSON dosyası için)
+  python -m app.sources.yahoo_bot 123456     -> lig ID ile, ENTER beklemeden
 
 Hız için: Chrome sadece giriş için kullanılır, sayfalar oturum çerezleriyle
 paralel indirilir. Chrome profili 'chrome_profile' klasöründe saklanır,
@@ -14,7 +14,6 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import requests
 from selenium import webdriver
@@ -22,12 +21,15 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
-from yahoo_web import parse_players, parse_teams
+from app.config import (
+    CHROME_PROFILE_DIR as PROFILE_DIR,
+    LEAGUE_ID_FILE,
+    LEAGUE_ROSTERS_FILE,
+    YAHOO_COOKIE_FILE as COOKIE_FILE,
+)
+from app.sources.yahoo_web import parse_players, parse_teams
 
 BASE = "https://basketball.fantasysports.yahoo.com"
-PROFILE_DIR = Path("chrome_profile").resolve()
-LEAGUE_ID_FILE = Path("league_id.txt")
-COOKIE_FILE = Path("yahoo_cookies.json")
 
 
 def start_driver():
@@ -129,11 +131,11 @@ def scrape(league_id=None):
         }
         print(f"  - {info['name']}: {len(league[info['name']]['players'])} oyuncu ({info['record'] or 'kayıt yok'})")
 
-    with open("league_rosters.json", "w", encoding="utf-8") as f:
+    with open(LEAGUE_ROSTERS_FILE, "w", encoding="utf-8") as f:
         json.dump(league, f, ensure_ascii=False, indent=4)
 
     print(f"\n✅ {len(league)} takım yazıldı ({time.time() - start:.1f} sn).")
-    print(f"Sonraki sefer: python yahoo_bot.py {league_id}")
+    print(f"Sonraki sefer: python -m app.sources.yahoo_bot {league_id}")
 
 
 if __name__ == "__main__":

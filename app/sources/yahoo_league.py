@@ -1,5 +1,5 @@
 """Lig verileri: puan durumu, kadrolar, haftalık eşleşme skorları."""
-from yahoo_client import YahooClient, txt
+from app.sources.yahoo_client import YahooClient, txt
 
 
 class YahooLeague:

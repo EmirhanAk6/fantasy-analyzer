@@ -1,0 +1,177 @@
+"""/api/v1: JSON GET uçları. Tam liste ve örnek yanıtlar: /api/docs
+
+Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
+  400 geçersiz istek, 422 parametre biçimi hatalı, 404 bulunamadı, 502 dış kaynak (Yahoo/NBA/ESPN) hatası.
+"""
+from typing import Literal
+
+from fastapi import APIRouter, HTTPException, Path, Query
+
+from app import schemas
+from app.config import CATS, MIN_MINUTES
+from app.services import leagues, matchups
+from app.services.injuries import injury_error
+from app.services.names import norm
+from app.services.players import attach_owners, build_player_table, player_rows, to_records
+from app.services.rosters import default_league_id, load_rosters, yahoo_api_status
+from app.services.season import current_season
+from app.services.teams import team_summaries
+
+router = APIRouter(prefix="/api/v1")
+
+LEAGUE_ID = Path(pattern=r"^\d+$", description="Yahoo lig ID")
+LEAGUE_ID_Q = Query(None, pattern=r"^\d+$", description="Yahoo lig ID (boşsa varsayılan lig)")
+
+
+def _resolve_league(league_id):
+    league_id = league_id or default_league_id()
+    if not league_id:
+        raise HTTPException(400, "Lig seçilmedi ve varsayılan lig yok.")
+    return league_id
+
+
+def _rosters(league_id):
+    try:
+        return load_rosters(league_id)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
+def _player_table():
+    try:
+        return build_player_table()
+    except Exception as e:
+        raise HTTPException(502, f"NBA istatistikleri alınamadı: {e}")
+
+
+# ---------- Sistem ----------
+@router.get("/health", response_model=schemas.Health, tags=["sistem"])
+def health():
+    """Sunucu ve veri kaynaklarının durumu."""
+    return {
+        "season": current_season(),
+        "default_league_id": default_league_id() or None,
+        "yahoo_api": yahoo_api_status(),
+        "injuries_error": injury_error(),
+    }
+
+
+@router.get("/config", response_model=schemas.AppConfig, tags=["sistem"])
+def config():
+    return {
+        "season": current_season(),
+        "default_league_id": default_league_id() or None,
+        "categories": CATS,
+        "min_minutes": MIN_MINUTES,
+    }
+
+
+# ---------- Oyuncular ----------
+@router.get("/players", response_model=schemas.PlayerList, tags=["oyuncular"])
+def list_players(
+    league_id: str | None = LEAGUE_ID_Q,
+    min_minutes: float = Query(MIN_MINUTES, ge=0, description="Bu dakikanın altındakiler sadece bir fantazi takımdaysa listelenir"),
+    fantasy_team: str | None = Query(None, description="Sadece bu fantazi takımın oyuncuları"),
+    free_agents: bool = Query(False, description="Sadece boştaki oyuncular"),
+    q: str | None = Query(None, description="İsimde arama"),
+    sort: str = Query("TOTAL_Z", description="Sıralama sütunu (ör. TOTAL_Z, PTS_ROS, FORM_TREND)"),
+    order: Literal["asc", "desc"] = "desc",
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+):
+    """Oyuncu tablosu: sezon ortalamaları, Z-skorlar, ROS tahmini, son 15 gün, sakatlık, sahip takım."""
+    rosters_error = None
+    lid = league_id or default_league_id() or None
+    try:
+        rosters, _ = load_rosters(lid or "") if lid else ({}, None)
+    except Exception as e:
+        rosters, rosters_error = {}, str(e)
+
+    df, _ = attach_owners(_player_table(), rosters)
+    df = player_rows(df, min_minutes)
+    if fantasy_team:
+        df = df[df["FANTASY_TEAM"] == fantasy_team]
+    if free_agents:
+        df = df[df["FANTASY_TEAM"] == "Free Agent"]
+    if q:
+        df = df[df["PLAYER_NAME"].map(norm).str.contains(norm(q), regex=False)]
+    if sort not in df.columns:
+        raise HTTPException(400, f"Bilinmeyen sıralama sütunu: {sort}")
+    df = df.sort_values(sort, ascending=order == "asc", na_position="last")
+
+    total = len(df)
+    df = df.iloc[offset: offset + limit] if limit else df.iloc[offset:]
+    items = to_records(df)
+    return {"league_id": lid, "rosters_error": rosters_error, "total": total, "count": len(items), "items": items}
+
+
+@router.get("/players/{player_id}", response_model=schemas.Player, tags=["oyuncular"])
+def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
+    """Tek oyuncu (NBA PLAYER_ID ile). Dakika sınırı uygulanmaz."""
+    lid = league_id or default_league_id()
+    try:
+        rosters, _ = load_rosters(lid) if lid else ({}, None)
+    except Exception:
+        rosters = {}
+    df, _ = attach_owners(_player_table(), rosters)
+    row = df[df["PLAYER_ID"] == player_id]
+    if row.empty:
+        raise HTTPException(404, "Oyuncu bulunamadı.")
+    return to_records(row.drop(columns=["NORM", "SHORT"]))[0]
+
+
+# ---------- Ligler ----------
+@router.get("/leagues", response_model=schemas.LeagueList, tags=["ligler"])
+def list_leagues():
+    """Hesabın Yahoo NBA ligleri (giriş çerezleri gerekir)."""
+    try:
+        return {"items": leagues.my_leagues()}
+    except Exception as e:
+        raise HTTPException(502, str(e))
+
+
+@router.get("/leagues/{league_id}/rosters", response_model=schemas.RosterList, tags=["ligler"])
+def league_rosters(league_id: str = LEAGUE_ID):
+    """Ligdeki takımlar, puan durumu ve kadrolar."""
+    rosters, source = _rosters(league_id)
+    items = [
+        {
+            "name": name,
+            "team_id": str(info.get("team_id") or info.get("team_key") or "") or None,
+            "rank": info.get("rank"),
+            "record": info.get("record"),
+            "manager": info.get("manager"),
+            "players": info.get("players", []),
+        }
+        for name, info in rosters.items()
+    ]
+    return {"league_id": league_id, "source": source, "items": items}
+
+
+@router.get("/leagues/{league_id}/teams", response_model=schemas.TeamList, tags=["ligler"])
+def league_teams(league_id: str = LEAGUE_ID, exclude_injured: bool = Query(False, description="Şu an 'Out' olanları toplamlara katma")):
+    """Fantazi takımların kategori toplamları, Z-skorları ve kategori sıraları."""
+    rosters, source = _rosters(league_id)
+    df, unmatched = attach_owners(_player_table(), rosters)
+    return {
+        "league_id": league_id,
+        "source": source,
+        "exclude_injured": exclude_injured,
+        "injury_error": injury_error(),
+        "unmatched": unmatched,
+        "items": team_summaries(df, rosters, exclude_injured),
+    }
+
+
+@router.get("/leagues/{league_id}/matchups", response_model=schemas.MatchupList, tags=["ligler"])
+def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, pattern=r"^\d+$", description="Hafta (boşsa güncel hafta)")):
+    """Haftalık eşleşmeler ve kategori bazında kazananlar."""
+    try:
+        data = matchups.get_matchups(league_id, week or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(502, str(e))
+    return {"league_id": league_id, "week": data.get("week"), "source": data.get("source"), "items": data.get("matchups", [])}

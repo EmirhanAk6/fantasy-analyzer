@@ -1,20 +1,19 @@
 """Yahoo Fantasy sayfalarını giriş çerezleriyle okur (API onayı gerekmez).
 
-Çerezler yahoo_bot.py çalıştırıldığında yahoo_cookies.json'a kaydedilir.
+Çerezler 'python -m app.sources.yahoo_bot --login' çalıştırıldığında yahoo_cookies.json'a kaydedilir.
 Ayrıştırma sınıf adlarına değil içeriğe dayanır: kategori başlıklarını
 (PTS, REB, FG% ...) içeren tabloyu bulur, takım linkli satırları okur.
 """
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
 
+from app.config import DEBUG_MATCHUP_FILE as DEBUG_FILE, YAHOO_COOKIE_FILE as COOKIE_FILE
+
 BASE = "https://basketball.fantasysports.yahoo.com"
-COOKIE_FILE = Path("yahoo_cookies.json")
-DEBUG_FILE = Path("debug_matchup.html")
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
@@ -44,7 +43,7 @@ def is_display_only(cat):
 
 def session():
     if not COOKIE_FILE.exists():
-        raise LoginRequired("yahoo_cookies.json yok. Önce 'python yahoo_bot.py' çalıştırıp giriş yapın.")
+        raise LoginRequired("yahoo_cookies.json yok. Önce 'python -m app.sources.yahoo_bot --login' çalıştırıp giriş yapın.")
     s = requests.Session()
     s.headers["User-Agent"] = UA
     for c in json.loads(COOKIE_FILE.read_text(encoding="utf-8")):
@@ -55,7 +54,7 @@ def session():
 def get_html(s, url):
     r = s.get(url, timeout=20)
     if "login.yahoo.com" in r.url or r.status_code in (401, 403):
-        raise LoginRequired("Yahoo oturumu kapanmış. 'python yahoo_bot.py' ile yeniden giriş yapın.")
+        raise LoginRequired("Yahoo oturumu kapanmış. 'python -m app.sources.yahoo_bot --login' ile yeniden giriş yapın.")
     r.raise_for_status()
     return r.text
 

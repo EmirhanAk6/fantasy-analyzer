@@ -9,12 +9,12 @@ import base64
 import os
 import secrets
 import time
-from pathlib import Path
 
 from fastapi import Request
 from fastapi.responses import PlainTextResponse, Response
 
-ENV_FILE = Path(".env")
+from app.config import ENV_FILE
+
 MIN_PASSWORD_LEN = 12
 MAX_FAILS = 10
 FAIL_WINDOW = 15 * 60

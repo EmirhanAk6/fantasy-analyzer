@@ -1,0 +1,87 @@
+# Fantasy Analyzer (Fantazi Panel)
+
+## Özet
+Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
+NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gün formu,
+sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
+Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
+
+## Teknolojiler
+- Backend: Python, FastAPI + uvicorn, pandas
+- Veri kaynakları:
+  - `nba_api` → oyuncu/takım istatistikleri (stats.nba.com)
+  - ESPN public API → sakatlık raporu
+  - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
+  - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
+- Frontend: tek dosya `index.html` (Bootstrap 5.3, jQuery 3.7, DataTables 1.13, CDN'den)
+
+## Mimari
+Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dış kaynaklar). Üst katman alttakini çağırır, tersi olmaz.
+
+- `app/main.py` – FastAPI uygulaması: güvenlik middleware'i, router'lar, `/` (index.html)
+- `app/config.py` – tüm sabitler, kategori listeleri, önbellek süreleri, yerel dosya yolları
+- `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
+- `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
+- `app/api/v1.py` – yeni JSON GET uçları
+- `app/api/legacy.py` – mevcut `index.html`'in kullandığı eski uçlar (React'e geçince silinecek)
+- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig),
+  `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
+- `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
+  `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
+- `index.html` – mevcut panel arayüzü; sekmeler: Oyuncular, Eşleşmeler, Karşılaştır
+- `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
+- `baslat.bat` – Windows'ta sunucuyu başlatır
+
+## Komutlar
+- Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
+- Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
+- Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
+- Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
+- Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
+- Test: `python -m pytest`
+
+## API
+`/api/v1` (yeni, kaynak odaklı; hata = HTTP kodu + `{"detail": ...}`: 400/404/422, dış kaynak hatası 502):
+- `GET /api/v1/health`, `GET /api/v1/config`
+- `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
+- `GET /api/v1/players/{player_id}`
+- `GET /api/v1/leagues`
+- `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
+
+Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/stats`, `/api/teams`, `/api/matchups`, `/api/leagues`, `/api/config`.
+
+## Önemli Mantık
+- **Z-skor:** Ortalama/std sadece 15+ dk oynayan havuzdan hesaplanır, skor herkese uygulanır.
+  TOV ters çevrilir. FG%/FT% için hacim ağırlıklı "impact" kullanılır (FGM − FGA × lig ort.).
+- **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
+  Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig).
+  API hata verirse 10 dk devre dışı kalır.
+- **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
+  Eşleşmeyenler `/api/teams` yanıtında `unmatched` olarak döner.
+- **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
+- **Sezon:** Ekim ve sonrası yeni sezon sayılır (ör. Kasım 2026 → "2026-27"). Normal sezon bitişi ~12 Nisan.
+
+## Kurallar
+- Kod içi yorumlar ve kullanıcıya görünen metinler Türkçe; değişken/fonksiyon adları İngilizce.
+- Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
+  `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
+- Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma.
+- Yeni CDN kaynağı eklenirse `security.py` içindeki CSP'yi de güncelle, yoksa tarayıcı engeller.
+- Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
+- `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
+- Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
+- `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
+- Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
+- main'e doğrudan push yok; değişiklikler branch + PR ile.
+- Commit mesajlarına, PR açıklamalarına ve koda Claude/AI imzası ekleme (`Co-Authored-By: Claude`, "Generated with Claude Code" vb.). Commit yazarı: EmirhanAk6.
+
+## Yol Haritası
+1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
+2. PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
+3. React + Vite + TypeScript arayüzü; ardından `index.html` ve `app/api/legacy.py` silinir
+
+## Bilinen Eksikler / Notlar
+- `requirements.txt` sürüm sabitlemiyor.
+- Yahoo sayfa ayrıştırması (`app/sources/yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
+- Yapılacaklar ve fikirler: `IDEAS.md` (oluşturulduğunda).
