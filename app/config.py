@@ -3,6 +3,7 @@
 Yerel/gizli dosyalar repo kök dizininde durur (hepsi .gitignore'da).
 Yollar bu dosyaya göre hesaplanır; sunucu hangi klasörden başlatılırsa başlatılsın aynı dosyalar kullanılır.
 """
+import os
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -51,3 +52,23 @@ ROSTERS_CACHE_SECONDS = 300      # kadro + puan durumu
 MATCHUP_CACHE_SECONDS = 120      # canlı haftalık skor
 LEAGUES_CACHE_SECONDS = 600
 YAHOO_API_RETRY_SECONDS = 600    # Yahoo API hata verirse bu süre denenmez
+
+# ---------- Veritabanı (PostgreSQL) ----------
+SNAPSHOT_INTERVAL_SECONDS = 6 * 3600   # arka planda kayıt aralığı (aynı günün kaydı güncellenir)
+SNAPSHOT_START_DELAY_SECONDS = 60      # sunucu açıldıktan sonra ilk kayıt
+
+
+def get_env(key, default=None):
+    """Önce ortam değişkeni, sonra .env dosyası."""
+    if os.environ.get(key):
+        return os.environ[key]
+    try:
+        for line in ENV_FILE.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                if k.strip() == key:
+                    return v.strip().strip('"').strip("'") or default
+    except FileNotFoundError:
+        pass
+    return default

@@ -91,6 +91,11 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(rosters, "LEAGUE_ID_FILE", tmp_path / "league_id.txt")
     monkeypatch.setattr(rosters, "YAHOO_CONFIG_FILE", tmp_path / "yahoo_config.json")
 
+    # Testler gerçek veritabanına (.env'deki DATABASE_URL) asla bağlanmaz
+    from app.db import session as db
+    monkeypatch.setattr(db, "database_url", lambda: None)
+    db.set_engine(None)
+
     for cache in (players._cache, rosters._cache, matchups._cache, leagues._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
@@ -99,3 +104,26 @@ def client(monkeypatch, tmp_path):
     c = TestClient(app)
     c.auth = ("test", "test-password-123")
     return c
+
+
+@pytest.fixture
+def db_client(client):
+    """Veritabanlı istemci. TEST_DATABASE_URL verilirse o PostgreSQL kullanılır (tablolar silinip yeniden kurulur),
+    yoksa bellek içi SQLite."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.db import session as db
+    from app.db.models import Base
+
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        engine = create_engine(url)
+        Base.metadata.drop_all(engine)
+    else:
+        engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    db.set_engine(engine)
+    yield client
+    db.set_engine(None)
+    engine.dispose()
