@@ -11,12 +11,20 @@ class SourceStatus(BaseModel):
     error: str | None = None
 
 
+class DatabaseStatus(BaseModel):
+    configured: bool = Field(description=".env içinde DATABASE_URL var mı")
+    available: bool
+    error: str | None = None
+    last_snapshot: str | None = Field(None, description="Son kayıt tarihi (YYYY-MM-DD)")
+
+
 class Health(BaseModel):
     status: str = "ok"
     season: str
     default_league_id: str | None = None
     yahoo_api: SourceStatus
     injuries_error: str | None = None
+    database: DatabaseStatus
 
 
 class AppConfig(BaseModel):
@@ -126,3 +134,59 @@ class MatchupList(BaseModel):
     week: str | None = None
     source: str | None = None
     items: list[Matchup]
+
+
+# ---------- Geçmiş (veritabanı) ----------
+class PlayerHistoryPoint(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    date: str
+    GP: int | None = None
+    TOTAL_Z: float | None = None
+
+
+class PlayerHistory(BaseModel):
+    player_id: int
+    name: str
+    days: int
+    items: list[PlayerHistoryPoint]
+
+
+class InjuryHistoryItem(BaseModel):
+    date: str
+    status: str
+    type: str | None = None
+    return_date: str | None = None
+    note: str | None = None
+
+
+class PlayerInjuryHistory(BaseModel):
+    player_id: int
+    days: int
+    items: list[InjuryHistoryItem]
+
+
+class TeamHistoryPoint(BaseModel):
+    date: str
+    team: str
+    team_id: str
+    rank: int | None = None
+    record: str | None = None
+    players: int
+    TOTAL_Z: float | None = None
+
+
+class LeagueHistory(BaseModel):
+    league_id: str
+    days: int
+    items: list[TeamHistoryPoint]
+
+
+class MatchupWeek(BaseModel):
+    week: str
+    matchups: list[Matchup]
+
+
+class MatchupHistory(BaseModel):
+    league_id: str
+    items: list[MatchupWeek]

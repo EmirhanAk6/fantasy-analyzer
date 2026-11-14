@@ -1,7 +1,8 @@
 """/api/v1: JSON GET uçları. Tam liste ve örnek yanıtlar: /api/docs
 
 Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
-  400 geçersiz istek, 422 parametre biçimi hatalı, 404 bulunamadı, 502 dış kaynak (Yahoo/NBA/ESPN) hatası.
+  400 geçersiz istek, 422 parametre biçimi hatalı, 404 bulunamadı, 502 dış kaynak (Yahoo/NBA/ESPN) hatası,
+  503 veritabanı ayarlı değil veya ulaşılamıyor (geçmiş uçları).
 """
 from typing import Literal
 
@@ -9,6 +10,8 @@ from fastapi import APIRouter, HTTPException, Path, Query
 
 from app import schemas
 from app.config import CATS, MIN_MINUTES
+from app.db import queries
+from app.db import session as db
 from app.services import leagues, matchups
 from app.services.injuries import injury_error
 from app.services.names import norm
@@ -50,11 +53,19 @@ def _player_table():
 @router.get("/health", response_model=schemas.Health, tags=["sistem"])
 def health():
     """Sunucu ve veri kaynaklarının durumu."""
+    database = db.status()
+    if database["available"]:
+        try:
+            last = queries.last_snapshot_date()
+            database["last_snapshot"] = last.isoformat() if last else None
+        except Exception as e:  # tablolar yoksa (migration yapılmamış)
+            database.update(available=False, error=str(e).splitlines()[0])
     return {
         "season": current_season(),
         "default_league_id": default_league_id() or None,
         "yahoo_api": yahoo_api_status(),
         "injuries_error": injury_error(),
+        "database": database,
     }
 
 
@@ -175,3 +186,43 @@ def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, p
     except Exception as e:
         raise HTTPException(502, str(e))
     return {"league_id": league_id, "week": data.get("week"), "source": data.get("source"), "items": data.get("matchups", [])}
+
+
+# ---------- Geçmiş (veritabanı) ----------
+DAYS = Query(30, ge=1, le=400, description="Kaç günlük geçmiş")
+
+
+def _db_call(fn, *args):
+    if not db.enabled():
+        raise HTTPException(503, "Veritabanı ayarlı değil (.env içinde DATABASE_URL yok).")
+    try:
+        return fn(*args)
+    except Exception as e:
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+
+
+@router.get("/players/{player_id}/history", response_model=schemas.PlayerHistory, tags=["geçmiş"])
+def player_history(player_id: int, days: int = DAYS):
+    """Oyuncunun günlük sezon ortalamaları ve Z-skorları (kayıt alınan günler)."""
+    name, items = _db_call(queries.player_history, player_id, days)
+    if name is None:
+        raise HTTPException(404, "Oyuncu veritabanında yok.")
+    return {"player_id": player_id, "name": name, "days": days, "items": items}
+
+
+@router.get("/players/{player_id}/injuries", response_model=schemas.PlayerInjuryHistory, tags=["geçmiş"])
+def player_injuries(player_id: int, days: int = Query(180, ge=1, le=400)):
+    """Oyuncunun sakatlık raporlarında göründüğü günler."""
+    return {"player_id": player_id, "days": days, "items": _db_call(queries.player_injuries, player_id, days)}
+
+
+@router.get("/leagues/{league_id}/history", response_model=schemas.LeagueHistory, tags=["geçmiş"])
+def league_history(league_id: str = LEAGUE_ID, days: int = DAYS):
+    """Takımların günlük sıralaması, kaydı ve toplam Z-skoru."""
+    return {"league_id": league_id, "days": days, "items": _db_call(queries.league_history, league_id, days)}
+
+
+@router.get("/leagues/{league_id}/matchups/history", response_model=schemas.MatchupHistory, tags=["geçmiş"])
+def league_matchup_history(league_id: str = LEAGUE_ID):
+    """Kaydedilmiş tüm haftaların eşleşme sonuçları (yeniden eskiye)."""
+    return {"league_id": league_id, "items": _db_call(queries.matchup_history, league_id)}

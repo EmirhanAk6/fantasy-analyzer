@@ -1,0 +1,25 @@
+# PostgreSQL (sadece bu bilgisayardan erişilir).
+# Başlat: docker compose up -d   |   Durdur: docker compose down   (veriler pgdata volume'unda kalır)
+# Şifre .env içindeki POSTGRES_PASSWORD'den okunur.
+services:
+  db:
+    image: postgres:17
+    container_name: fantazi-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fantazi
+      POSTGRES_USER: fantazi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env içinde POSTGRES_PASSWORD tanımlı olmalı}
+      TZ: Europe/Istanbul
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fantazi -d fantazi"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
