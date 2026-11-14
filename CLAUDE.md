@@ -15,32 +15,40 @@ Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim T
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Frontend: tek dosya `index.html` (Bootstrap 5.3, jQuery 3.7, DataTables 1.13, CDN'den)
 
-## Dosyalar
-- `main.py` – FastAPI uygulaması: tüm `/api/*` endpoint'leri, Z-skor/ROS/form hesapları, sakatlık, önbellekler
-- `security.py` – Basic Auth middleware, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
-- `yahoo_client.py` – Yahoo OAuth2 istemcisi (token yenileme, XML → ElementTree)
-- `yahoo_league.py` – API üzerinden puan durumu, kadrolar, scoreboard
-- `yahoo_web.py` – API onayı olmadan, çerezlerle Yahoo sayfalarını ayrıştırma (ligler, kadrolar, eşleşmeler)
-- `yahoo_bot.py` – Selenium ile giriş; çerezleri kaydeder, isteğe bağlı `league_rosters.json` üretir
-- `index.html` – panel arayüzü; sekmeler: Oyuncular, Eşleşmeler, Karşılaştır
-- `fetch_stats.py` – bağımsız eski deneme scripti, uygulama kullanmıyor
+## Mimari
+Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dış kaynaklar). Üst katman alttakini çağırır, tersi olmaz.
+
+- `app/main.py` – FastAPI uygulaması: güvenlik middleware'i, router'lar, `/` (index.html)
+- `app/config.py` – tüm sabitler, kategori listeleri, önbellek süreleri, yerel dosya yolları
+- `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
+- `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
+- `app/api/v1.py` – yeni JSON GET uçları
+- `app/api/legacy.py` – mevcut `index.html`'in kullandığı eski uçlar (React'e geçince silinecek)
+- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig),
+  `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
+- `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
+  `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
+- `index.html` – mevcut panel arayüzü; sekmeler: Oyuncular, Eşleşmeler, Karşılaştır
+- `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
 ## Komutlar
-- Kurulum: `pip install -r requirements.txt`
-- Yahoo girişi (çerez): `python yahoo_bot.py --login`
-- Yahoo API kurulumu (opsiyonel): `python yahoo_client.py`
-- Çalıştır: `baslat.bat` veya `python -m uvicorn main:app --host 127.0.0.1 --port 8000 --proxy-headers`
-- Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır)
-- Test yok; değişiklikleri sunucuyu çalıştırıp panelden kontrol et.
+- Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
+- Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
+- Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
+- Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
+- Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
+- Test: `python -m pytest`
 
-## API Endpoint'leri
-- `GET /` – index.html (klasördeki başka hiçbir dosya sunulmaz)
-- `GET /api/stats?league_id=` – oyuncu tablosu (Z, ROS, L15, sakatlık, sahip takım)
-- `GET /api/teams?exclude_injured=&league_id=` – fantazi takım toplamları ve kategori sıralamaları
-- `GET /api/matchups?league_id=&week=` – haftalık eşleşmeler
-- `GET /api/leagues` – hesabın NBA ligleri
-- `GET /api/config` – varsayılan lig ID
+## API
+`/api/v1` (yeni, kaynak odaklı; hata = HTTP kodu + `{"detail": ...}`: 400/404/422, dış kaynak hatası 502):
+- `GET /api/v1/health`, `GET /api/v1/config`
+- `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
+- `GET /api/v1/players/{player_id}`
+- `GET /api/v1/leagues`
+- `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
+
+Eski uçlar (`index.html` için, hatayı 200 + `error` alanıyla döner): `/api/stats`, `/api/teams`, `/api/matchups`, `/api/leagues`, `/api/config`.
 
 ## Önemli Mantık
 - **Z-skor:** Ortalama/std sadece 15+ dk oynayan havuzdan hesaplanır, skor herkese uygulanır.
@@ -61,12 +69,19 @@ Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim T
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma.
 - Yeni CDN kaynağı eklenirse `security.py` içindeki CSP'yi de güncelle, yoksa tarayıcı engeller.
 - Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
-- `/api/` yanıtları `no-store`; yeni endpoint'ler de `/api/` altında olmalı.
+- `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
+- Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
+- `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
+- Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
 - main'e doğrudan push yok; değişiklikler branch + PR ile.
 - Commit mesajlarına, PR açıklamalarına ve koda Claude/AI imzası ekleme (`Co-Authored-By: Claude`, "Generated with Claude Code" vb.). Commit yazarı: EmirhanAk6.
 
+## Yol Haritası
+1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
+2. PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
+3. React + Vite + TypeScript arayüzü; ardından `index.html` ve `app/api/legacy.py` silinir
+
 ## Bilinen Eksikler / Notlar
-- `yahoo_client.py` hata mesajı `yahoo_config.example.json` dosyasından bahsediyor ama repo'da yok.
 - `requirements.txt` sürüm sabitlemiyor.
-- Yahoo sayfa ayrıştırması (`yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
+- Yahoo sayfa ayrıştırması (`app/sources/yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
 - Yapılacaklar ve fikirler: `IDEAS.md` (oluşturulduğunda).

@@ -1,0 +1,78 @@
+def test_auth_required(client):
+    client.auth = None
+    assert client.get("/api/v1/health").status_code == 401
+
+
+def test_index(client):
+    assert client.get("/").status_code == 200
+
+
+def test_health_and_config(client):
+    assert client.get("/api/v1/health").json()["status"] == "ok"
+    cfg = client.get("/api/v1/config").json()
+    assert cfg["default_league_id"] == "123"
+    assert "TOTAL_Z" not in cfg["categories"] and "PTS" in cfg["categories"]
+
+
+def test_players_list(client):
+    r = client.get("/api/v1/players", params={"limit": 5, "sort": "PTS"})
+    body = r.json()
+    assert r.status_code == 200
+    assert body["count"] == 5 and body["total"] >= 5
+    pts = [p["PTS"] for p in body["items"]]
+    assert pts == sorted(pts, reverse=True)
+    assert "PTS_ROS" in body["items"][0]  # hesaplanan ek sütunlar da döner
+
+
+def test_players_filters(client):
+    team0 = client.get("/api/v1/players", params={"fantasy_team": "Team 0"}).json()
+    names = {p["PLAYER_NAME"] for p in team0["items"]}
+    # Yahoo kısaltması ve Jr. eki eşleşmeli
+    assert "Yanic Konan Niederhäuser" in names
+    fa = client.get("/api/v1/players", params={"free_agents": True}).json()
+    assert all(p["FANTASY_TEAM"] == "Free Agent" for p in fa["items"])
+    assert client.get("/api/v1/players", params={"sort": "YOK"}).status_code == 400
+
+
+def test_player_detail(client):
+    p = client.get("/api/v1/players/1001").json()
+    assert p["PLAYER_NAME"] == "Player1 Name" and p["INJ_STATUS"] == "Out"
+    assert client.get("/api/v1/players/1").status_code == 404
+
+
+def test_league_endpoints(client):
+    assert client.get("/api/v1/leagues").json()["items"][0]["id"] == "123"
+    rosters = client.get("/api/v1/leagues/123/rosters").json()
+    assert rosters["source"] == "yahoo_web" and len(rosters["items"]) == 3
+
+    teams = client.get("/api/v1/leagues/123/teams").json()
+    assert teams["unmatched"] == ["Ghost Player (Team 0)"]
+    team0 = next(t for t in teams["items"] if t["TEAM"] == "Team 0")
+    # Dönüş tarihi olmayan sakat oyuncu null döner (pandas 3'te NaN hatası olmamalı)
+    assert {"name": "Player2 Name", "status": "Day-To-Day", "return": None} in team0["INJURED"]
+    assert 1 <= team0["PTS_RANK"] <= 3
+
+    m = client.get("/api/v1/leagues/123/matchups", params={"week": 3}).json()
+    assert m["week"] == "3" and m["items"][0]["teams"][0]["wins"] == 1
+    assert client.get("/api/v1/leagues/abc/teams").status_code == 422
+
+
+def test_exclude_injured_lowers_totals(client):
+    a = client.get("/api/v1/leagues/123/teams").json()["items"]
+    b = client.get("/api/v1/leagues/123/teams", params={"exclude_injured": True}).json()["items"]
+    pa = next(t for t in a if t["TEAM"] == "Team 0")["PLAYERS"]
+    pb = next(t for t in b if t["TEAM"] == "Team 0")["PLAYERS"]
+    assert pb == pa - 1  # Player1 'Out'
+
+
+def test_legacy_endpoints_still_work(client):
+    assert isinstance(client.get("/api/stats").json(), list)
+    teams = client.get("/api/teams").json()
+    assert teams["source"] == "yahoo_web" and teams["teams"]
+    assert client.get("/api/config").json() == {"league_id": "123"}
+    assert client.get("/api/leagues").json()["leagues"]
+    assert client.get("/api/matchups").json()["matchups"]
+
+
+def test_docs_available(client):
+    assert client.get("/api/openapi.json").json()["info"]["title"] == "Fantazi Panel API"

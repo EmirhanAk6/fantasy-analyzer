@@ -1,0 +1,6 @@
+{
+  "client_id": "YAHOO_UYGULAMA_CLIENT_ID",
+  "client_secret": "YAHOO_UYGULAMA_CLIENT_SECRET",
+  "redirect_uri": "https://localhost:8080",
+  "league_id": ""
+}

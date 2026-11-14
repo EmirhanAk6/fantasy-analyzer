@@ -1,0 +1,101 @@
+"""Test ortamı: dış kaynaklar (nba_api, ESPN, Yahoo) sahte verilerle değiştirilir; internet gerekmez."""
+import os
+
+os.environ.setdefault("PANEL_USER", "test")
+os.environ.setdefault("PANEL_PASSWORD", "test-password-123")  # security.py .env yazmasın
+
+import numpy as np
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+N = 40
+NAMES = [f"Player{i} Name" for i in range(N)]
+NAMES[3] = "Yanic Konan Niederhäuser"
+NAMES[7] = "Darius Acuff Jr."
+STAT_RANGES = [("PTS", 30), ("REB", 12), ("AST", 9), ("STL", 2), ("BLK", 2), ("FG3M", 4), ("TOV", 4), ("FGM", 11), ("FTM", 7)]
+TOTAL = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "FGM", "FGA", "FTM", "FTA", "TOV"]
+
+
+def _frames():
+    rng = np.random.default_rng(1)
+    team_ids = 1610612700 + (np.arange(N) % 4)
+    gp = rng.integers(5, 14, N)
+    pg = pd.DataFrame({
+        "PLAYER_ID": np.arange(1000, 1000 + N), "TEAM_ID": team_ids, "PLAYER_NAME": NAMES,
+        "TEAM_ABBREVIATION": [f"T{t % 4}" for t in team_ids], "GP": gp, "MIN": rng.uniform(5, 38, N).round(1),
+    })
+    for col, hi in STAT_RANGES:
+        pg[col] = rng.uniform(0.1, hi, N).round(1)
+    pg["FGA"] = (pg["FGM"] * rng.uniform(1.6, 2.4, N)).round(1)
+    pg["FTA"] = (pg["FTM"] * rng.uniform(1.1, 1.5, N)).round(1)
+    pg["FG_PCT"] = (pg["FGM"] / pg["FGA"]).round(3)
+    pg["FT_PCT"] = (pg["FTM"] / pg["FTA"]).round(3)
+    tot = pg.copy()
+    for c in TOTAL:
+        tot[c] = (pg[c] * gp).round(0)
+    recent = tot.copy()
+    recent["GP"] = rng.integers(0, 6, N)
+    for c in TOTAL:
+        recent[c] = (pg[c] * recent["GP"]).round(0)
+    teams = pd.DataFrame({"TEAM_ID": sorted(set(team_ids)), "GP": [12, 13, 11, 12]})
+    return pg, tot, recent.iloc[5:], teams
+
+
+PG, TOT, RECENT, TEAMS = _frames()
+
+ROSTERS = {
+    f"Team {k}": {
+        "team_id": k + 1, "rank": k + 1, "record": f"{4 - k}-{k}-0",
+        "players": [n.replace("Yanic", "Y.") for n in NAMES[k * 6:(k + 1) * 6]] + (["Ghost Player"] if k == 0 else []),
+    }
+    for k in range(3)
+}
+INJURIES = {
+    "Player1 Name": {"INJ_STATUS": "Out", "INJ_TYPE": "Knee", "INJ_RETURN": "2099-01-01", "INJ_NOTE": "", "INJ_DATE": ""},
+    "Player2 Name": {"INJ_STATUS": "Day-To-Day", "INJ_TYPE": "", "INJ_RETURN": None, "INJ_NOTE": "", "INJ_DATE": ""},
+}
+SCOREBOARD = {
+    "week": "4", "source": "yahoo_web",
+    "matchups": [{
+        "week": "4", "status": None,
+        "categories": [{"name": "PTS", "display_only": False, "winner": "1"}],
+        "teams": [
+            {"team_key": "1", "name": "Team 0", "stats": {"PTS": "500"}, "wins": 1, "ties": 0},
+            {"team_key": "2", "name": "Team 1", "stats": {"PTS": "400"}, "wins": 0, "ties": 0},
+        ],
+    }],
+}
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    import copy
+
+    from app.services import injuries, leagues, matchups, players, rosters
+    from app.sources import espn, nba_stats, yahoo_web
+
+    def fake_player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
+        return (PG if per_mode == "PerGame" else RECENT if date_from else TOT).copy()
+
+    monkeypatch.setattr(nba_stats, "player_stats", fake_player_stats)
+    monkeypatch.setattr(nba_stats, "team_totals", lambda season: TEAMS.copy())
+    monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
+    monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
+    monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
+    monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
+    # Yahoo API ayarlı değil gibi davran; varsayılan lig geçici dosyadan
+    monkeypatch.setattr(rosters, "api_league_for", lambda lid: None)
+    monkeypatch.setattr(matchups, "api_league_for", lambda lid: None)
+    (tmp_path / "league_id.txt").write_text("123")
+    monkeypatch.setattr(rosters, "LEAGUE_ID_FILE", tmp_path / "league_id.txt")
+    monkeypatch.setattr(rosters, "YAHOO_CONFIG_FILE", tmp_path / "yahoo_config.json")
+
+    for cache in (players._cache, rosters._cache, matchups._cache, leagues._cache):
+        cache.clear()
+    injuries._state.update(time=0, data={}, error=None)
+
+    from app.main import app
+    c = TestClient(app)
+    c.auth = ("test", "test-password-123")
+    return c

@@ -8,3 +8,4 @@ league_id.txt
 yahoo_cookies.json
 debug_matchup.html
 .env
+.pytest_cache/
