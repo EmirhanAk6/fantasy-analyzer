@@ -1,0 +1,103 @@
+import { useMemo } from 'react'
+
+import { useTeams } from '../api/hooks'
+import type { Cat, TeamSummary } from '../api/types'
+import { ALL_CATS, CAT_LABEL, rankColor } from '../lib/stats'
+import { useStoredState } from '../lib/storage'
+import { useAppState } from '../state'
+import { Alert, TeamInjuryBadge } from './Badges'
+
+const num = (v: unknown) => (typeof v === 'number' ? v : 0)
+
+function cellValue(t: TeamSummary, cat: Cat) {
+  const v = num(t[cat])
+  return cat.endsWith('PCT') ? `${(v * 100).toFixed(1)}%` : v
+}
+
+export function LeagueTable() {
+  const { leagueId, punts } = useAppState()
+  const [collapsed, setCollapsed] = useStoredState('fp.leagueCollapsed', false)
+  const [excludeInjured, setExcludeInjured] = useStoredState('fp.excludeInjured', false)
+  const teams = useTeams(leagueId, excludeInjured)
+
+  const rows = useMemo((): (TeamSummary & { CUR: number })[] => {
+    const active = ALL_CATS.filter((c) => !punts.includes(c))
+    return (teams.data?.items ?? [])
+      .map((t) => ({ ...t, CUR: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0) }))
+      .sort((a, b) => b.CUR - a.CUR)
+  }, [teams.data, punts])
+  const n = rows.length
+
+  return (
+    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+      <button className="btn btn-link text-white text-decoration-none w-100 d-flex justify-content-between align-items-center px-3 py-3"
+        aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+        <h4 className="mb-0">
+          🏆 Lig Karşılaştırması{' '}
+          {n > 0 && <small className="text-secondary fs-6">· {n} takım · Z lideri: {rows[0].TEAM}</small>}
+        </h4>
+        <span className="fs-5" style={{ transform: collapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .2s' }}>▾</span>
+      </button>
+      {!collapsed && (
+        <div className="card-body pt-0">
+          <p className="text-secondary small mb-3">
+            Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Renk: ligdeki kategori sırası
+            (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
+          </p>
+          <div className="form-check form-switch mb-3">
+            <input className="form-check-input" type="checkbox" id="excludeInjured" checked={excludeInjured}
+              onChange={(e) => setExcludeInjured(e.target.checked)} />
+            <label className="form-check-label small" htmlFor="excludeInjured">
+              Şu an <strong>Out</strong> olan sakat oyuncuları takım toplamına katma
+            </label>
+          </div>
+          {!leagueId && <div className="text-secondary">Önce menüden bir lig seç.</div>}
+          {teams.error && <Alert>{teams.error.message}</Alert>}
+          {teams.data?.injury_error && <Alert kind="secondary" small>Sakatlık raporu alınamadı, tahminler sakatlıksız hesaplandı.</Alert>}
+          {teams.data?.source === 'database' && (
+            <Alert kind="secondary" small>Yahoo'ya ulaşılamadı; kadrolar veritabanındaki son kayıttan gösteriliyor.</Alert>
+          )}
+          {!!teams.data?.unmatched.length && (
+            <Alert small>NBA verisiyle eşleşmeyen {teams.data.unmatched.length} oyuncu: {teams.data.unmatched.join(', ')}</Alert>
+          )}
+          {leagueId && (
+            <div className="table-responsive">
+              <table className="table table-dark table-sm table-hover text-center align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>#</th><th className="text-start">Takım</th><th>Yahoo Sıra</th><th>W-L-T</th><th>Z</th>
+                    {ALL_CATS.map((c) => <th key={c}>{CAT_LABEL[c]}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {teams.isLoading && <tr><td colSpan={14} className="text-secondary">Yükleniyor...</td></tr>}
+                  {!teams.isLoading && !rows.length && !teams.error && <tr><td colSpan={14} className="text-secondary">Takım verisi yok.</td></tr>}
+                  {rows.map((t, i) => (
+                    <tr key={t.TEAM}>
+                      <td>{i + 1}</td>
+                      <td className="text-start">
+                        <strong>{t.TEAM}</strong> <small className="text-secondary">({t.PLAYERS})</small>
+                        <TeamInjuryBadge injured={t.INJURED} />
+                      </td>
+                      <td>{t.RANK ?? '-'}</td>
+                      <td>{t.RECORD ?? '-'}</td>
+                      <td><span className={`badge ${t.CUR >= 0 ? 'bg-success' : 'bg-danger'}`}>{t.CUR.toFixed(2)}</span></td>
+                      {ALL_CATS.map((c) => {
+                        const rank = num(t[`${c}_RANK`])
+                        return (
+                          <td key={c} style={{ color: rankColor(rank, n), opacity: punts.includes(c) ? 0.35 : 1 }}>
+                            {cellValue(t, c)}<small className="text-secondary ms-1">#{rank}</small>
+                          </td>
+                        )
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

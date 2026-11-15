@@ -1,0 +1,127 @@
+// /api/v1 yanıt tipleri (backend: app/schemas.py)
+
+export type Cat = 'PTS' | 'REB' | 'AST' | 'STL' | 'BLK' | 'FG3M' | 'FG_PCT' | 'FT_PCT' | 'TOV'
+
+/** Oyuncu satırı. Hesaplanan tüm sütunlar gelir (PTS, PTS_Z, PTS_L15, PTS_TOT, PTS_ROS, ...). */
+export interface Player {
+  PLAYER_ID: number
+  PLAYER_NAME: string
+  TEAM_ABBREVIATION: string | null
+  FANTASY_TEAM: string
+  TOTAL_Z: number
+  GP: number
+  GP_L15: number
+  GP_ROS: number
+  GP_REMAINING: number
+  GP_MISSED_INJ: number | null
+  INJ_STATUS: string
+  INJ_TYPE: string | null
+  INJ_RETURN: string | null
+  INJ_NOTE: string | null
+  [key: string]: unknown
+}
+
+export interface PlayerList {
+  league_id: string | null
+  rosters_error: string | null
+  total: number
+  count: number
+  items: Player[]
+}
+
+export interface League {
+  id: string
+  name: string
+  my_team_id: string | null
+  my_team_name: string | null
+}
+
+export interface AppConfig {
+  season: string
+  default_league_id: string | null
+  categories: Cat[]
+  min_minutes: number
+}
+
+export interface InjuredPlayer {
+  name: string
+  status: string
+  return: string | null
+}
+
+export interface TeamSummary {
+  TEAM: string
+  RANK: number | null
+  RECORD: string | null
+  MANAGER: string | null
+  PLAYERS: number
+  INJURED: InjuredPlayer[]
+  TOTAL_Z: number
+  [key: string]: unknown
+}
+
+export interface TeamList {
+  league_id: string
+  source: string | null
+  exclude_injured: boolean
+  injury_error: string | null
+  unmatched: string[]
+  items: TeamSummary[]
+}
+
+export interface MatchupCategory {
+  name: string
+  display_only: boolean
+  winner: string | null
+}
+
+export interface MatchupTeam {
+  team_key: string
+  name: string
+  stats: Record<string, string | null>
+  wins: number
+  ties: number
+}
+
+export interface Matchup {
+  week: string | null
+  status: string | null
+  categories: MatchupCategory[]
+  teams: MatchupTeam[]
+}
+
+export interface MatchupList {
+  league_id: string
+  week: string | null
+  source: string | null
+  items: Matchup[]
+}
+
+export interface PlayerHistoryPoint {
+  date: string
+  GP: number | null
+  TOTAL_Z: number | null
+  TOTAL_Z_L15: number | null
+  [key: string]: unknown
+}
+
+export interface PlayerHistory {
+  player_id: number
+  name: string
+  days: number
+  items: PlayerHistoryPoint[]
+}
+
+export interface InjuryHistoryItem {
+  date: string
+  status: string
+  type: string | null
+  return_date: string | null
+  note: string | null
+}
+
+export interface PlayerInjuryHistory {
+  player_id: number
+  days: number
+  items: InjuryHistoryItem[]
+}
