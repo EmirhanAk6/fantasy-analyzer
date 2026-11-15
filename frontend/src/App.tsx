@@ -77,7 +77,7 @@ export default function App() {
         )}
       </div>
 
-      {tradeOpen && <TradeModal players={allPlayers} />}
+      {tradeOpen && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}
       {modalPlayer && <Suspense fallback={null}><PlayerModal player={modalPlayer} /></Suspense>}
     </>
   )

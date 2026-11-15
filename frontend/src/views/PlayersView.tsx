@@ -4,8 +4,8 @@ import type { Player, PlayerList } from '../api/types'
 import { Alert } from '../components/Badges'
 import { ModeToggle, PuntFilters } from '../components/Filters'
 import { LeagueTable } from '../components/LeagueTable'
-import { FREE_AGENT, PlayersTable, type InjuryFilter } from '../components/PlayersTable'
-import { MODE_HINTS } from '../lib/stats'
+import { PlayersTable, type InjuryFilter } from '../components/PlayersTable'
+import { fantasyTeams, MODE_HINTS } from '../lib/stats'
 import { useAppState } from '../state'
 
 export function PlayersView({ data, loading, error }: { data?: PlayerList; loading: boolean; error: Error | null }) {
@@ -16,7 +16,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
   const players: Player[] = data?.items ?? []
 
   const teams = useMemo(
-    () => [...new Set(players.map((p) => p.FANTASY_TEAM).filter((t) => t && t !== FREE_AGENT))].sort((a, b) => a.localeCompare(b, 'tr')),
+    () => fantasyTeams(players),
     [players],
   )
   // Lig değişince takım filtresi geçersiz kalabilir

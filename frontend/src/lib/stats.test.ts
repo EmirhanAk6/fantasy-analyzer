@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
-import { currentZ, fmtVal, formTrend, statVal, tradeCategories, zColor } from './stats'
+import { currentZ, fantasyTeams, fmtVal, formTrend, statVal, teamRoster, tradeCategories, zColor } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
   PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'TST', FANTASY_TEAM: 'Free Agent', TOTAL_Z: 0,
@@ -56,5 +56,20 @@ describe('stats', () => {
     expect(fg.a).toBe('50.0%')
     expect(fg.diff).toBe('+25.0 puan')
     expect(rows.find((r) => r.label === 'PTS')!.good).toBeNull()
+  })
+
+  it('fantasyTeams Free Agent hariç takımları tekil ve sıralı döner', () => {
+    const ps = [player({ FANTASY_TEAM: 'Zeta' }), player({ FANTASY_TEAM: 'Alfa' }), player({ FANTASY_TEAM: 'Zeta' }), player()]
+    expect(fantasyTeams(ps)).toEqual(['Alfa', 'Zeta'])
+  })
+
+  it('teamRoster takımın oyuncularını Z-skora göre sıralar', () => {
+    const ps = [
+      player({ PLAYER_ID: 1, FANTASY_TEAM: 'Alfa', PTS_Z: 0.5 }),
+      player({ PLAYER_ID: 2, FANTASY_TEAM: 'Beta', PTS_Z: 5 }),
+      player({ PLAYER_ID: 3, FANTASY_TEAM: 'Alfa', PTS_Z: 2 }),
+    ]
+    expect(teamRoster(ps, 'Alfa', [], 'avg').map((p) => p.PLAYER_ID)).toEqual([3, 1])
+    expect(teamRoster(ps, '', [], 'avg')).toEqual([])
   })
 })
