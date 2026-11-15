@@ -83,6 +83,22 @@ export function rankColor(rank: number, n: number): string {
 }
 
 // ---------- Takas ----------
+export const FREE_AGENT = 'Free Agent'
+
+/** Ligdeki fantazi takımları (Free Agent hariç), alfabetik. */
+export function fantasyTeams(players: Player[]): string[] {
+  return [...new Set(players.map((p) => p.FANTASY_TEAM).filter((t) => t && t !== FREE_AGENT))]
+    .sort((a, b) => a.localeCompare(b, 'tr'))
+}
+
+/** Bir fantazi takımının oyuncuları, seçili görünümdeki Z-skora göre büyükten küçüğe. */
+export function teamRoster(players: Player[], team: string, punts: Cat[], mode: StatMode): Player[] {
+  if (!team) return []
+  return players
+    .filter((p) => p.FANTASY_TEAM === team)
+    .sort((a, b) => currentZ(b, punts, mode) - currentZ(a, punts, mode))
+}
+
 export interface CategoryDiff {
   label: string
   a: string

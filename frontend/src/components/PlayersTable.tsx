@@ -2,13 +2,13 @@ import { useMemo, useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
 import {
-  CAT_LABEL, COUNTING_CATS, currentZ, fmtVal, isOut, isPerGame, pctOf, statVal, zOf, type StatMode,
+  CAT_LABEL, COUNTING_CATS, currentZ, fmtVal, FREE_AGENT, isOut, isPerGame, pctOf, statVal, zOf, type StatMode,
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
 
 export type InjuryFilter = '' | 'healthy' | 'noout' | 'injured'
-export const FREE_AGENT = 'Free Agent'
+export { FREE_AGENT } from '../lib/stats'
 
 type SortKey = 'Z' | 'NAME' | 'TEAM' | 'GP' | 'MIN' | Cat | 'OWNER'
 const PAGE_SIZES = [25, 50, 100]

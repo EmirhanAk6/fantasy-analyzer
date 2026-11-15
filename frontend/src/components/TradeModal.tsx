@@ -1,12 +1,18 @@
+import { useEffect } from 'react'
+
 import type { Player } from '../api/types'
-import { currentZ, MODE_SHORT, tradeCategories } from '../lib/stats'
+import { currentZ, fantasyTeams, FREE_AGENT, MODE_SHORT, teamRoster, tradeCategories } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
 import { Modal } from './Modal'
 
-export function TradeModal({ players }: { players: Player[] }) {
-  const { tradeA, tradeB, removeFromTrade, setTradeOpen, statMode: mode, punts } = useAppState()
+type Side = 'A' | 'B'
+
+export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamName: string | null }) {
+  const {
+    tradeA, tradeB, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts,
+  } = useAppState()
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
   const teamA = tradeA.map((id) => byId.get(id)).filter((p): p is Player => !!p)
   const teamB = tradeB.map((id) => byId.get(id)).filter((p): p is Player => !!p)
@@ -16,29 +22,78 @@ export function TradeModal({ players }: { players: Player[] }) {
   const empty = !teamA.length && !teamB.length
   const injured = [...teamA.map((p) => ['A', p] as const), ...teamB.map((p) => ['B', p] as const)].filter(([, p]) => p.INJ_STATUS)
 
-  const side = (label: string, cls: string, team: Player[], z: number, key: 'A' | 'B') => (
-    <div className={`col-md-6 ${key === 'A' ? 'border-end' : ''}`}>
-      <h4 className={cls}>{label}</h4>
-      <h2>{z.toFixed(2)}</h2>
-      <p className="text-secondary">Toplam Z-Skor</p>
-      <ul className="list-unstyled text-start px-3">
-        {team.map((p) => (
-          <li key={p.PLAYER_ID}>
-            <strong>{p.PLAYER_NAME}</strong>
-            <TrendBadge player={p} punts={punts} />
-            <InjuryBadge player={p} /> ({currentZ(p, punts, mode).toFixed(2)})
-            <button className="btn btn-sm text-danger py-0" title="Çıkar" onClick={() => removeFromTrade(key, p.PLAYER_ID)}>[x]</button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
+  const teams = fantasyTeams(players)
+  const valid = (t: string) => t === FREE_AGENT || teams.includes(t)
+  // Lig değişince seçim geçersiz kalabilir; B tarafı varsayılan olarak benim takımım
+  const selA = valid(tradeTeams.A) ? tradeTeams.A : ''
+  const selB = valid(tradeTeams.B) ? tradeTeams.B : myTeamName && teams.includes(myTeamName) ? myTeamName : ''
+  useEffect(() => {
+    if (selB && selB !== tradeTeams.B) setTradeTeam('B', selB)
+  }, [selB, tradeTeams.B, setTradeTeam])
+
+  const side = (key: Side, label: string, cls: string, team: string, picked: Player[], z: number) => {
+    const roster = teamRoster(players, team, punts, mode)
+    const pickedIds = new Set(picked.map((p) => p.PLAYER_ID))
+    // Oyuncu tablosundan eklenmiş, seçili takımda olmayan oyuncular
+    const others = picked.filter((p) => p.FANTASY_TEAM !== team)
+    return (
+      <div className={`col-md-6 ${key === 'A' ? 'border-end' : ''}`}>
+        <h5 className={`${cls} text-center`}>{label}</h5>
+        <select className="form-select form-select-sm mb-2" value={team} onChange={(e) => setTradeTeam(key, e.target.value)}>
+          <option value="">— Takım seç —</option>
+          {teams.map((t) => <option key={t} value={t}>{t}{t === myTeamName ? ' (Benim)' : ''}</option>)}
+          <option value={FREE_AGENT}>Free Agent</option>
+        </select>
+
+        {team ? (
+          <div className="list-group list-group-flush border rounded mb-2" style={{ maxHeight: 300, overflowY: 'auto' }}>
+            {roster.length === 0 && <div className="list-group-item small text-secondary">Bu takımda eşleşen oyuncu yok.</div>}
+            {roster.map((p) => {
+              const on = pickedIds.has(p.PLAYER_ID)
+              return (
+                <label key={p.PLAYER_ID} className={`list-group-item list-group-item-action d-flex align-items-center gap-2 py-1 small ${on ? 'active' : ''}`}>
+                  <input type="checkbox" className="form-check-input m-0" checked={on}
+                    onChange={() => (on ? removeFromTrade(key, p.PLAYER_ID) : addToTrade(key, p.PLAYER_ID))} />
+                  <span className="flex-grow-1">
+                    <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION}</span>
+                    <TrendBadge player={p} punts={punts} />
+                    <InjuryBadge player={p} />
+                  </span>
+                  <span className="font-monospace">{currentZ(p, punts, mode).toFixed(2)}</span>
+                </label>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="small text-secondary text-center mb-2">Kadroyu görmek için takım seç.</div>
+        )}
+
+        {others.length > 0 && (
+          <ul className="list-unstyled small mb-2">
+            <li className="text-secondary">Diğer takımlardan eklenenler:</li>
+            {others.map((p) => (
+              <li key={p.PLAYER_ID}>
+                <strong>{p.PLAYER_NAME}</strong> <small className="text-secondary">{p.FANTASY_TEAM}</small>
+                <InjuryBadge player={p} /> ({currentZ(p, punts, mode).toFixed(2)})
+                <button className="btn btn-sm text-danger py-0" title="Çıkar" onClick={() => removeFromTrade(key, p.PLAYER_ID)}>[x]</button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="text-center">
+          <h2 className="mb-0">{z.toFixed(2)}</h2>
+          <p className="text-secondary small mb-0">Toplam Z-Skor · {picked.length} oyuncu</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
-    <Modal title="⚖️ Takas Analizörü" onClose={() => setTradeOpen(false)}>
-      <div className="row text-center">
-        {side('Takım A (Senin Aldıkların)', 'text-success', teamA, zA, 'A')}
-        {side('Takım B (Senin Verdiklerin)', 'text-danger', teamB, zB, 'B')}
+    <Modal title="⚖️ Takas Analizörü" size="xl" onClose={() => setTradeOpen(false)}>
+      <div className="row">
+        {side('A', 'Takım A (Senin Aldıkların)', 'text-success', selA, teamA, zA)}
+        {side('B', 'Takım B (Senin Verdiklerin)', 'text-danger', selB, teamB, zB)}
       </div>
       <div className="text-center mt-3"><ModeToggle variant="light" /></div>
 
@@ -59,7 +114,9 @@ export function TradeModal({ players }: { players: Player[] }) {
       )}
 
       {empty ? (
-        <div className="alert alert-info text-center mt-3 mb-0">Henüz takasa oyuncu eklenmedi. Oyuncu tablosundaki A / B düğmelerini kullan.</div>
+        <div className="alert alert-info text-center mt-3 mb-0">
+          Henüz takasa oyuncu eklenmedi. İki tarafta takım seçip oyuncuları işaretle (ya da oyuncu tablosundaki A / B düğmelerini kullan).
+        </div>
       ) : (
         <>
           <div className={`alert text-center mt-3 mb-0 ${diff > 0.005 ? 'alert-success' : diff < -0.005 ? 'alert-danger' : 'alert-warning'}`}>
