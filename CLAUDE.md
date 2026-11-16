@@ -9,7 +9,7 @@ Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim T
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
 - Veri kaynakları:
-  - `nba_api` → oyuncu/takım istatistikleri (stats.nba.com)
+  - `nba_api` → oyuncu/takım istatistikleri ve pozisyonlar (`PlayerIndex`: G, F, C, G-F ...) (stats.nba.com)
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
@@ -51,6 +51,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)
 - Arayüz geliştirme: sunucu açıkken `cd frontend && npm run dev` → http://localhost:5173 (`/api` 8000'e yönlenir)
 - Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
+- Geliştirirken: aynı komuta `--reload` ekle. `baslat.bat` reload kullanmaz; backend kodu değişince sunucu yeniden başlatılmalı.
 - Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
 - Test: `python -m pytest` ve `cd frontend && npm test` (tip kontrolü: `npm run typecheck`)
   (backend, gerçek PostgreSQL ile: `TEST_DATABASE_URL=... python -m pytest`; yoksa SQLite)
@@ -90,6 +91,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Arayüz hesapları (`lib/`) saf fonksiyon olarak yazılır ve test edilir; bileşenler sadece gösterir.
 - `frontend/dist` ve `node_modules` commit'lenmez.
 - Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
+  Hatayı yutan `except` en azından hatayı yazdırmalı (`print`); sessiz yutma hata ayıklamayı zorlaştırır.
 - `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
 - Şema yalnızca Alembic migration'larıyla değişir; `create_all` sadece testlerde.
 - Veritabanı opsiyoneldir: `DATABASE_URL` yoksa veya DB kapalıysa canlı uçlar çalışmaya devam etmeli.
@@ -97,6 +99,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
 - `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
 - Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
+- Testler internete ve yereldeki gerçek dosyalara (`league_rosters.json`, `league_id.txt`, `yahoo_config.json` ...) bağlı olmamalı:
+  yeni dış kaynak fonksiyonu `conftest.py`'de sahtesiyle, yeni yerel dosya yolu `tmp_path`'e yönlendirilir.
 - main'e doğrudan push yok; değişiklikler branch + PR ile.
 - Commit mesajlarına, PR açıklamalarına ve koda Claude/AI imzası ekleme (`Co-Authored-By: Claude`, "Generated with Claude Code" vb.). Commit yazarı: EmirhanAk6.
 
@@ -107,5 +111,6 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 
 ## Bilinen Eksikler / Notlar
 - `requirements.txt` sürüm sabitlemiyor.
+- `frontend/tsconfig.tsbuildinfo` derleme çıktısı ama repoda; `npm run typecheck` her seferinde değiştirir. Commit'e katma; ileride `.gitignore`'a alınmalı.
 - Yahoo sayfa ayrıştırması (`app/sources/yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
 - Yapılacaklar ve fikirler: `IDEAS.md` (oluşturulduğunda).
