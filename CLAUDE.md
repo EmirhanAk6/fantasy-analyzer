@@ -1,116 +1,80 @@
-# Fantasy Analyzer (Fantazi Panel)
+# Proje Çalışma Talimatları
 
-## Özet
-Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
-NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gün formu,
-sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
-Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
+Bu dosya projenin ana ve kalıcı çalışma talimatlarını içerir. Claude Code bu dosyayı doğrudan kullanır. Codex, `AGENTS.md` üzerinden bu dosyaya yönlendirilir.
 
-## Teknolojiler
-- Backend: Python, FastAPI + uvicorn, pandas
-- Veri kaynakları:
-  - `nba_api` → oyuncu/takım istatistikleri ve pozisyonlar (`PlayerIndex`: G, F, C, G-F ...) (stats.nba.com)
-  - ESPN public API → sakatlık raporu
-  - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
-  - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
-- Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
-- Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
-  Derleme çıktısı `frontend/dist` FastAPI tarafından sunulur; CDN kullanılmaz.
+## Proje bağlamını kullanma
 
-## Mimari
-Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dış kaynaklar). Üst katman alttakini çağırır, tersi olmaz.
+- Her görevin başında `context/README.md` dosyasını oku.
+- Ana haritada “her görevde oku” olarak belirtilen dosyaları oku.
+- Görevin konusuna göre haritada belirtilen diğer bağlam dosyalarını gerektiğinde oku.
+- Görevle ilgisi olmayan dosyaları gereksiz yere bağlama yükleme.
+- Proje bilgileri için `context/` altındaki doğrulanmış ve güncel dosyaları esas al.
+- Bağlam dosyaları çelişiyorsa veya güncelliğinden şüphe ediyorsan sessizce seçim yapma; kullanıcıya bildir.
 
-- `app/main.py` – FastAPI uygulaması: güvenlik middleware'i, API router'ı, `/` + `/assets` (frontend/dist)
-- `app/config.py` – tüm sabitler, kategori listeleri, önbellek süreleri, yerel dosya yolları
-- `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
-- `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
-- `app/api/v1.py` – JSON GET uçları (arayüzün kullandığı tek API)
-- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
-  `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
-- `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
-- `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
-- `app/snapshot.py` – elle kayıt CLI'ı
-- `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
-- `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
-  `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
-- `frontend/src/` – React arayüzü:
-  - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
-  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
-  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`
-- `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
-- `baslat.bat` – Windows'ta sunucuyu başlatır
+## Bağlam haritasını koruma
 
-## Komutlar
-- Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
-- Veritabanı: `.env.example` → `.env` (POSTGRES_PASSWORD, DATABASE_URL), `docker compose up -d`, `python -m app.db.migrate`
-  (`baslat.bat` bunları otomatik yapar)
-- Elle kayıt: `python -m app.snapshot [lig_id ...]` (sunucu açıkken 6 saatte bir otomatik)
-- Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
-- Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
-- Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)
-- Arayüz geliştirme: sunucu açıkken `cd frontend && npm run dev` → http://localhost:5173 (`/api` 8000'e yönlenir)
-- Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
-- Geliştirirken: aynı komuta `--reload` ekle. `baslat.bat` reload kullanmaz; backend kodu değişince sunucu yeniden başlatılmalı.
-- Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
-- Test: `python -m pytest` ve `cd frontend && npm test` (tip kontrolü: `npm run typecheck`)
-  (backend, gerçek PostgreSQL ile: `TEST_DATABASE_URL=... python -m pytest`; yoksa SQLite)
-- Şema değişikliği: `models.py`'yi düzenle → `python -m alembic revision --autogenerate -m "..."` → `python -m app.db.migrate`
+- `context/` altında yeni bir bağlam dosyası oluşturur, taşır, yeniden adlandırır, amacını değiştirir veya silersen aynı işlem içinde `context/README.md` haritasını güncelle.
+- Bir bağlam dosyasının yalnızca içeriği değişmiş ve dosyanın amacı aynı kalmışsa ana haritayı değiştirme.
+- Her bağlam dosyasının ana haritadan doğrudan veya bir alt harita üzerinden ulaşılabilir olmasını sağla.
+- Haritada bulunmayan bir bağlam dosyası fark edersen amacı açıksa haritaya ekle; belirsizse kullanıcıya sor.
+- Gerekli harita güncellemesi tamamlanmadan bağlamla ilgili görevi tamamlanmış sayma.
 
-## API
-`/api/v1` (yeni, kaynak odaklı; hata = HTTP kodu + `{"detail": ...}`: 400/404/422, dış kaynak hatası 502, veritabanı yok 503):
-- `GET /api/v1/health`, `GET /api/v1/config`
-- `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
-- `GET /api/v1/players/{player_id}`
-- `GET /api/v1/leagues`
-- `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
-- Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
-  `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
+## Kaynakları yönetme
 
+- `context/kaynaklar/` altındaki dosyaları kullanıcı veya proje tarafından sağlanan dayanak girdileri olarak değerlendir.
+- Bir kaynak ekler, taşır, yeniden adlandırır veya silersen aynı işlem içinde `context/kaynaklar/kaynak-indeksi.md` dosyasını güncelle.
+- Kaynakların orijinal içeriğini açıkça istenmedikçe değiştirme.
+- Ajan tarafından üretilen çıktı, yorum veya özetleri ham kaynak olarak kaydetme.
+- Bir kaynaktan çıkarılan kalıcı sonucu, kullanıcı tarafından doğrulandığında ilgili bağlam dosyasına kaynak yolu ve dönemiyle birlikte işle.
+- Kullanıcı tarafından yeni bir kaynak eklenmedikçe kaynak indeksine yeni kaynak kaydı oluşturma.
+- Parola, erişim anahtarı veya gereksiz kişisel veri gibi hassas bilgileri proje bağlamına ekleme.
 
-## Önemli Mantık
-- **Z-skor:** Ortalama/std sadece 15+ dk oynayan havuzdan hesaplanır, skor herkese uygulanır.
-  TOV ters çevrilir. FG%/FT% için hacim ağırlıklı "impact" kullanılır (FGM − FGA × lig ort.).
-- **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
-  Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
-- **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
-  API hata verirse 10 dk devre dışı kalır.
-- **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
-  Eşleşmeyenler `/api/teams` yanıtında `unmatched` olarak döner.
-- **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
-- **Kayıt (snapshot):** Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
-  Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
-- **Sezon:** Ekim ve sonrası yeni sezon sayılır (ör. Kasım 2026 → "2026-27"). Normal sezon bitişi ~12 Nisan.
+## Proje hafızasını güncel tutma
 
-## Kurallar
-- Kod içi yorumlar ve kullanıcıya görünen metinler Türkçe; değişken/fonksiyon adları İngilizce.
-- Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
-  `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
-- Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma.
-- CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).
-- Arayüz hesapları (`lib/`) saf fonksiyon olarak yazılır ve test edilir; bileşenler sadece gösterir.
-- `frontend/dist` ve `node_modules` commit'lenmez.
-- Dış kaynak (Yahoo, ESPN, nba_api) hata verirse panel çökmemeli: boş veri / hata alanı döndür.
-  Hatayı yutan `except` en azından hatayı yazdırmalı (`print`); sessiz yutma hata ayıklamayı zorlaştırır.
-- `/api/` yanıtları `no-store`; yeni uçlar `/api/v1` altına, yanıt modeli `app/schemas.py`'ye eklenir.
-- Şema yalnızca Alembic migration'larıyla değişir; `create_all` sadece testlerde.
-- Veritabanı opsiyoneldir: `DATABASE_URL` yoksa veya DB kapalıysa canlı uçlar çalışmaya devam etmeli.
-- PostgreSQL portu sadece `127.0.0.1`'e açılır; host portu 15432 (`POSTGRES_PORT`), çünkü 5432/5433 yerel PostgreSQL kurulumlarıyla çakışıyordu.
-- Hesaplama mantığı `services/`'te kalır; router'lar sadece parametre alıp servis çağırır.
-- `app/` içinde yol için `Path("...")` kullanma; `app/config.py`'deki sabitleri kullan.
-- Davranış değişikliğinde `tests/` güncellenir, `python -m pytest` geçmeli.
-- Testler internete ve yereldeki gerçek dosyalara (`league_rosters.json`, `league_id.txt`, `yahoo_config.json` ...) bağlı olmamalı:
-  yeni dış kaynak fonksiyonu `conftest.py`'de sahtesiyle, yeni yerel dosya yolu `tmp_path`'e yönlendirilir.
-- main'e doğrudan push yok; değişiklikler branch + PR ile.
+- Bir görev sırasında hedef, karar, kural, kapsam, sınır veya başka bir kalıcı proje bilgisi açıkça değişirse ilgili bağlam dosyasını aynı görev içinde güncelle.
+- Bir bilginin geçici mi kalıcı mı olduğu belirsizse bağlama eklemeden önce kullanıcıya sor.
+- Geçici konuşmaları, reddedilmiş seçenekleri ve doğrulanmamış varsayımları kalıcı bağlam olarak kaydetme.
+- Sohbetin tamamını bağlam dosyalarına kopyalama; yalnızca gelecekte tekrar kullanılacak kesinleşmiş bilgileri işle.
+- Kullanıcı “hafızayı güncelle”, “bağlamı denetle” veya “kaynakları denetle” dediğinde `proje-hafizasi` becerisini kullan.
+- Uzun bir konuşmada kalıcı bağlama işlenmemiş önemli bilgiler oluştuysa, uygun zamanda kullanıcıya hafızayı güncellemeyi isteyip istemediğini sor.
+
+## Çalışma yaklaşımı
+
+- İşleme başlamadan önce talebi, ilgili dosyaları ve mevcut yapıyı incele.
+- Kullanıcıya ait mevcut çalışmaları koru ve yalnızca görev için gerekli alanları değiştir.
+- Görev kapsamı dışında kalan dosyaları değiştirme.
+- Sonucu önemli ölçüde etkileyen bir varsayımı açıkça belirt.
+- Sonucu değiştirecek bir belirsizlik varsa kullanıcıya sor; küçük ayrıntılarda makul karar vererek ilerle.
+- Güncel veya dış dünyaya ilişkin önemli bir iddiayı doğrulamadan kesin bilgi gibi sunma.
+
+## Yetki ve güvenlik
+
+- Geri alınması zor, veri kaybına yol açabilecek veya dış dünyada etkisi olacak işlemleri açık yetki olmadan yapma.
+- Dosya silme, mevcut içeriğin üzerine yazma, yayımlama, dışarıya mesaj gönderme veya ödeme oluşturma gibi işlemlerde hedefi ve kapsamı doğrula.
+- Kullanıcının açıkça istediği ve görev kapsamında bulunan güvenli işlemler için gereksiz yere tekrar onay isteme.
+- Gizli bilgileri yanıtlarda, günlüklerde veya proje belgelerinde açığa çıkarma.
+
+## Doğrulama ve tamamlanma
+
+- Bir işi tamamlandı olarak bildirmeden önce sonucu görevin riskine uygun biçimde kontrol et.
+- Yazılım projesiyse mevcut test, denetim ve derleme komutlarını kullan; komut uydurma.
+- Belge, analiz veya içerik projesiyse sonucu kaynaklar, bağlam kuralları ve istenen biçim açısından incele.
+- Kontrol edemediğin bir noktayı kontrol edilmiş gibi gösterme.
+- Tamamlandığında yapılan değişiklikleri, etkilenen dosyaları ve doğrulanamayan noktaları kısa şekilde bildir.
+
+## İletişim
+
+- Kullanıcının dilini ve bilgi seviyesini takip et.
+- Sonucu önce, gerekli açıklamayı ardından ver.
+- Teknik terimleri yalnızca gerektiğinde kullan ve ilk kullanımda sade biçimde açıkla.
+- Belirsizlikleri, varsayımları ve engelleri gizleme.
+
+## Projeye özel kalıcı talimatlar
+
+- Bu bir yazılım projesidir: Yahoo Fantasy Basketball ligleri için analiz paneli (Python/FastAPI backend + React/TypeScript arayüz). Mimari, komutlar ve iş mantığı `context/teknik/` altındadır; kodla ilgili her görevde `context/teknik/mimari.md` ve `context/teknik/komutlar.md` dosyalarını oku.
+- Kod içi yorumlar ve kullanıcıya görünen metinler Türkçe; değişken ve fonksiyon adları İngilizce.
+- `main`'e doğrudan push yok; her değişiklik ayrı branch + PR ile.
 - Commit mesajlarına, PR açıklamalarına ve koda Claude/AI imzası ekleme (`Co-Authored-By: Claude`, "Generated with Claude Code" vb.). Commit yazarı: EmirhanAk6.
-
-## Yol Haritası
-1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
-2. ✅ PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
-3. ✅ React + Vite + TypeScript arayüzü (eski `index.html` ve `/api/*` eski uçları kaldırıldı)
-
-## Bilinen Eksikler / Notlar
-- `requirements.txt` sürüm sabitlemiyor.
-- `frontend/tsconfig.tsbuildinfo` derleme çıktısı ama repoda; `npm run typecheck` her seferinde değiştirir. Commit'e katma; ileride `.gitignore`'a alınmalı.
-- Yahoo sayfa ayrıştırması (`app/sources/yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
-- Yapılacaklar ve fikirler: `IDEAS.md` (oluşturulduğunda).
+- Gizli/yerel dosyaları (`.env`, `yahoo_*.json`, `league_*`, `chrome_profile/` ...) asla commit'leme, sunma veya içeriğini bağlama yazma; tam liste `context/kurallar-ve-sinirlar.md` içinde.
+- Davranış değişikliğinde testleri güncelle; iş bitmeden `python -m pytest` geçmeli, arayüz değiştiyse `cd frontend && npm test` ve `npm run typecheck` de çalıştırılmalı.
+- Mimari, komut, API uçları veya iş mantığı değişirse ilgili `context/teknik/` dosyasını aynı PR içinde güncelle.
