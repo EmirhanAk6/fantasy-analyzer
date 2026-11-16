@@ -66,7 +66,13 @@ def _compute_player_table():
         recent = pd.DataFrame(columns=["PLAYER_ID", "GP"] + TOTAL_COLS)
 
     df = raw[["PLAYER_ID", "TEAM_ID"] + BASE_COLS].copy()
-    df["POSITION"] = "-"
+    # Pozisyonlar (G, F, C, G-F ...); kaynak hata verirse "-" kalır
+    try:
+        positions = nba_stats.player_positions(season)
+        df = df.merge(positions, on="PLAYER_ID", how="left")
+        df["POSITION"] = df["POSITION"].fillna("-")
+    except Exception:
+        df["POSITION"] = "-"
 
     # --- Şu ana kadarki toplamlar ---
     totals = totals[["PLAYER_ID"] + TOTAL_COLS].rename(columns={c: f"{c}_TOT" for c in TOTAL_COLS})

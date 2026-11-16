@@ -41,6 +41,27 @@ def test_players_list(client):
     assert "PTS_ROS" in body["items"][0]  # hesaplanan ek sütunlar da döner
 
 
+def test_players_positions(client):
+    items = client.get("/api/v1/players", params={"limit": 100}).json()["items"]
+    pos = {p["PLAYER_ID"]: p["POSITION"] for p in items}
+    assert pos[1000] == "G"
+    assert pos[1001] == "F-C" #1001'in pozisyonunu kontrol et
+    assert pos[1005] == "-" #sahte tabloda olmayan 1005'in "-" olduğunu kontrol et
+
+
+def test_positions_source_error(client, monkeypatch):
+    from app.sources import nba_stats
+
+    def broken(season):
+        raise RuntimeError("NBA kapalı")
+
+    monkeypatch.setattr(nba_stats, "player_positions", broken)
+    r = client.get("/api/v1/players", params={"limit": 100})
+    assert r.status_code == 200 # panel çökmemeli -> durum kodu 200 olmalı
+    items = r.json()["items"]
+    assert all(p["POSITION"] == "-" for p in items) #tüm oyuncuların POSITION değeri "-" olmalı (ipucu: all(...))
+
+
 def test_players_filters(client):
     team0 = client.get("/api/v1/players", params={"fantasy_team": "Team 0"}).json()
     names = {p["PLAYER_NAME"] for p in team0["items"]}

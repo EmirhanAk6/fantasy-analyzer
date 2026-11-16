@@ -10,7 +10,7 @@ import { InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
 export type InjuryFilter = '' | 'healthy' | 'noout' | 'injured'
 export { FREE_AGENT } from '../lib/stats'
 
-type SortKey = 'Z' | 'NAME' | 'TEAM' | 'GP' | 'MIN' | Cat | 'OWNER'
+type SortKey = 'Z' | 'NAME' | 'TEAM' | 'GP' | 'MIN' | Cat | 'OWNER' | 'POS'
 const PAGE_SIZES = [25, 50, 100]
 
 interface Row {
@@ -23,6 +23,7 @@ function sortValue(r: Row, key: SortKey, mode: StatMode): number | string {
     case 'Z': return r.z
     case 'NAME': return r.p.PLAYER_NAME
     case 'TEAM': return r.p.TEAM_ABBREVIATION ?? ''
+    case 'POS': return r.p.POSITION ?? ''
     case 'OWNER': return r.p.FANTASY_TEAM
     case 'GP': return mode === 'ros' ? r.p.GP_ROS : mode === 'l15' ? r.p.GP_L15 : r.p.GP
     case 'MIN': return statVal(r.p, 'MIN', mode)
@@ -95,6 +96,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
               <Th k="NAME">Oyuncu</Th>
               <Th k="Z" title="Punt hariç toplam Z-skor">Değer (Z)</Th>
               <Th k="TEAM">Takım</Th>
+              <Th k="POS">Pozisyon</Th>
               <Th k="GP">GP</Th>
               <Th k="MIN">MIN</Th>
               {COUNTING_CATS.filter((c) => c !== 'TOV').map((c) => <Th key={c} k={c}>{CAT_LABEL[c]}</Th>)}
@@ -120,6 +122,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                 </td>
                 <td><ZBadge z={z} /></td>
                 <td>{p.TEAM_ABBREVIATION}</td>
+                <td>{p.POSITION}</td>
                 <td className="text-nowrap">
                   {mode === 'ros' ? (
                     <>
@@ -138,7 +141,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                 <td>{p.FANTASY_TEAM === FREE_AGENT ? <span className="badge bg-success">Free Agent</span> : <small>{p.FANTASY_TEAM}</small>}</td>
               </tr>
             ))}
-            {!visible.length && <tr><td colSpan={17} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
+            {!visible.length && <tr><td colSpan={18} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
           </tbody>
         </table>
       </div>

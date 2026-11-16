@@ -8,6 +8,7 @@ export interface Player {
   PLAYER_NAME: string
   TEAM_ABBREVIATION: string | null
   FANTASY_TEAM: string
+  POSITION: string
   TOTAL_Z: number
   GP: number
   GP_L15: number
