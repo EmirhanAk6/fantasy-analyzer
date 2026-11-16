@@ -139,3 +139,119 @@ export function tradeCategories(teamA: Player[], teamB: Player[], mode: StatMode
   }
   return rows
 }
+
+// ---------- Takas sonrası takım durumu ----------
+export interface TeamTotals {
+  team: string
+  players: number
+  z: number
+  /** Sayaç kategorileri toplam; FG_PCT / FT_PCT oran (0-1), deneme yoksa null. */
+  cats: Record<Cat, number | null>
+  made: Record<'FG' | 'FT', [number, number]>
+}
+
+/** Takası uygula: alınanlar `myTeam`e, verilenler `otherTeam`e geçer. Hedef takım seçili değilse oyuncu yerinde kalır. */
+export function applyTrade(players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string): Player[] {
+  const moves = new Map<number, string>()
+  if (myTeam) receive.forEach((id) => moves.set(id, myTeam))
+  if (otherTeam) give.forEach((id) => moves.set(id, otherTeam))
+  if (!moves.size) return players
+  return players.map((p) => (moves.has(p.PLAYER_ID) ? { ...p, FANTASY_TEAM: moves.get(p.PLAYER_ID)! } : p))
+}
+
+/** Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si. */
+export function teamTotals(players: Player[], team: string, punts: Cat[], mode: StatMode): TeamTotals {
+  const roster = players.filter((p) => p.FANTASY_TEAM === team)
+  const sum = (key: string) => roster.reduce((s, p) => s + statVal(p, key, mode), 0)
+  const cats = {} as Record<Cat, number | null>
+  for (const c of COUNTING_CATS) cats[c] = sum(c)
+  const fg: [number, number] = [sum('FGM'), sum('FGA')]
+  const ft: [number, number] = [sum('FTM'), sum('FTA')]
+  cats.FG_PCT = fg[1] > 0 ? fg[0] / fg[1] : null
+  cats.FT_PCT = ft[1] > 0 ? ft[0] / ft[1] : null
+  const z = Math.round(roster.reduce((s, p) => s + currentZ(p, punts, mode), 0) * 100) / 100
+  return { team, players: roster.length, z, cats, made: { FG: fg, FT: ft } }
+}
+
+/** Ligdeki sıra (1 = en iyi). TOV'da az olan iyidir; değeri olmayan takım en sona. */
+export function leagueRank(all: TeamTotals[], team: string, key: Cat | 'Z'): number {
+  const val = (t: TeamTotals) => (key === 'Z' ? t.z : t.cats[key])
+  const me = all.find((t) => t.team === team)
+  if (!me) return 0
+  const v = val(me)
+  if (v === null) return all.length
+  const better = all.filter((t) => {
+    const o = val(t)
+    return o !== null && (key === 'TOV' ? o < v - 1e-9 : o > v + 1e-9)
+  })
+  return better.length + 1
+}
+
+export interface ImpactRow {
+  cat: Cat
+  label: string
+  before: string
+  after: string
+  diff: string
+  good: boolean | null
+  punted: boolean
+  rankBefore: number
+  rankAfter: number
+}
+
+export interface TeamImpact {
+  team: string
+  leagueSize: number
+  before: TeamTotals
+  after: TeamTotals
+  zRankBefore: number
+  zRankAfter: number
+  rows: ImpactRow[]
+  roster: { player: Player; incoming: boolean }[]
+  outgoing: Player[]
+}
+
+/** Takas öncesi/sonrası takım durumu: kategori toplamları, lig sıraları ve yeni kadro. */
+export function tradeImpact(
+  players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, punts: Cat[], mode: StatMode,
+): TeamImpact[] {
+  const after = applyTrade(players, receive, give, myTeam, otherTeam)
+  const teams = fantasyTeams(players)
+  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode))
+  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode))
+  const pct = (v: number | null) => (v === null ? '-' : `${(v * 100).toFixed(1)}%`)
+
+  return [myTeam, otherTeam].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
+    const b = allBefore.find((t) => t.team === team)!
+    const a = allAfter.find((t) => t.team === team)!
+    const rows: ImpactRow[] = ALL_CATS.map((cat) => {
+      const vb = b.cats[cat], va = a.cats[cat]
+      const isPct = cat === 'FG_PCT' || cat === 'FT_PCT'
+      let diff = '-'
+      let good: boolean | null = null
+      if (vb !== null && va !== null) {
+        const d = isPct ? (va - vb) * 100 : va - vb
+        const eps = isPct ? 0.05 : 1e-9
+        diff = isPct ? `${d > 0 ? '+' : ''}${d.toFixed(1)} puan` : `${d > 0 ? '+' : ''}${fmtVal(d, mode)}`
+        good = Math.abs(d) < eps ? null : cat === 'TOV' ? d < 0 : d > 0
+      }
+      return {
+        cat, label: CAT_LABEL[cat],
+        before: isPct ? pct(vb) : fmtVal(vb ?? 0, mode),
+        after: isPct ? pct(va) : fmtVal(va ?? 0, mode),
+        diff, good, punted: punts.includes(cat),
+        rankBefore: leagueRank(allBefore, team, cat),
+        rankAfter: leagueRank(allAfter, team, cat),
+      }
+    })
+    const beforeIds = new Set(players.filter((p) => p.FANTASY_TEAM === team).map((p) => p.PLAYER_ID))
+    const roster = teamRoster(after, team, punts, mode).map((p) => ({ player: p, incoming: !beforeIds.has(p.PLAYER_ID) }))
+    const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
+    const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))
+    return {
+      team, leagueSize: teams.length, before: b, after: a,
+      zRankBefore: leagueRank(allBefore, team, 'Z'), zRankAfter: leagueRank(allAfter, team, 'Z'),
+      rows, roster, outgoing,
+    }
+  })
+}

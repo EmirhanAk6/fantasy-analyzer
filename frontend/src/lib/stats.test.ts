@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
-import { currentZ, fantasyTeams, fmtVal, formTrend, statVal, teamRoster, tradeCategories, zColor } from './stats'
+import {
+  applyTrade, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
+  tradeImpact, zColor,
+} from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
   PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'TST', FANTASY_TEAM: 'Free Agent',POSITION: 'G', TOTAL_Z: 0,
@@ -71,5 +74,52 @@ describe('stats', () => {
     ]
     expect(teamRoster(ps, 'Alfa', [], 'avg').map((p) => p.PLAYER_ID)).toEqual([3, 1])
     expect(teamRoster(ps, '', [], 'avg')).toEqual([])
+  })
+
+  describe('takas sonrası takım durumu', () => {
+    const league = () => [
+      player({ PLAYER_ID: 1, FANTASY_TEAM: 'Ben', PTS: 10, TOV: 1, PTS_Z: 0 }),
+      player({ PLAYER_ID: 2, FANTASY_TEAM: 'Ben', PTS: 30, TOV: 4, PTS_Z: 3 }),
+      player({ PLAYER_ID: 3, FANTASY_TEAM: 'Rakip', PTS: 25, TOV: 2, PTS_Z: 2 }),
+      player({ PLAYER_ID: 4, FANTASY_TEAM: 'Rakip', PTS: 5, TOV: 1, PTS_Z: -1 }),
+      player({ PLAYER_ID: 5, FANTASY_TEAM: 'Ucuncu', PTS: 30, TOV: 2, PTS_Z: 2 }),
+      player({ PLAYER_ID: 6, PTS: 50 }),
+    ]
+
+    it('applyTrade oyuncuları karşı takıma taşır, hedef yoksa yerinde bırakır', () => {
+      const after = applyTrade(league(), [3], [2], 'Ben', 'Rakip')
+      expect(after.find((p) => p.PLAYER_ID === 3)!.FANTASY_TEAM).toBe('Ben')
+      expect(after.find((p) => p.PLAYER_ID === 2)!.FANTASY_TEAM).toBe('Rakip')
+      expect(applyTrade(league(), [3], [2], 'Ben', '').find((p) => p.PLAYER_ID === 2)!.FANTASY_TEAM).toBe('Ben')
+    })
+
+    it('teamTotals ve leagueRank (TOV az olan iyi)', () => {
+      const ps = league()
+      const all = fantasyTeams(ps).map((t) => teamTotals(ps, t, [], 'avg'))
+      expect(teamTotals(ps, 'Ben', [], 'avg').cats.PTS).toBe(40)
+      expect(leagueRank(all, 'Ben', 'PTS')).toBe(1)
+      expect(leagueRank(all, 'Ben', 'TOV')).toBe(3)
+      expect(leagueRank(all, 'Ucuncu', 'TOV')).toBe(1)
+    })
+
+    it('tradeImpact önce/sonra, sıra ve kadro değişimini verir', () => {
+      const [me, other] = tradeImpact(league(), [3], [2], 'Ben', 'Rakip', [], 'avg')
+      expect(me.team).toBe('Ben')
+      expect(other.team).toBe('Rakip')
+      const pts = me.rows.find((r) => r.cat === 'PTS')!
+      expect([pts.before, pts.after, pts.diff, pts.good]).toEqual(['40.0', '35.0', '-5.0', false])
+      expect([pts.rankBefore, pts.rankAfter]).toEqual([1, 1])
+      const tov = me.rows.find((r) => r.cat === 'TOV')!
+      expect(tov.good).toBe(true)
+      expect(me.roster.find((r) => r.player.PLAYER_ID === 3)!.incoming).toBe(true)
+      expect(me.outgoing.map((p) => p.PLAYER_ID)).toEqual([2])
+      expect(me.leagueSize).toBe(3)
+    })
+
+    it('Free Agent tarafı için sadece benim takımım döner', () => {
+      const res = tradeImpact(league(), [6], [1], 'Ben', 'Free Agent', [], 'avg')
+      expect(res.map((r) => r.team)).toEqual(['Ben'])
+      expect(res[0].after.cats.PTS).toBe(80)
+    })
   })
 })
