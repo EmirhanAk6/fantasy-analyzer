@@ -1,0 +1,134 @@
+import { useState } from 'react'
+
+import type { Cat, Player } from '../api/types'
+import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
+import { InjuryBadge } from './Badges'
+
+const signCls = (good: boolean | null) => (good === null ? 'text-secondary' : good ? 'text-success' : 'text-danger')
+
+function RankChange({ before, after, n }: { before: number; after: number; n: number }) {
+  const moved = after - before
+  return (
+    <span className="text-nowrap">
+      <span style={{ color: rankColor(before, n) }}>{before}.</span>
+      {' → '}
+      <span style={{ color: rankColor(after, n) }} className="fw-bold">{after}.</span>
+      {moved !== 0 && <small className={moved < 0 ? 'text-success ms-1' : 'text-danger ms-1'}>{moved < 0 ? `▲${-moved}` : `▼${moved}`}</small>}
+    </span>
+  )
+}
+
+function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode }) {
+  const [showRoster, setShowRoster] = useState(false)
+  const zDiff = Math.round((t.after.z - t.before.z) * 100) / 100
+  const sizeDiff = t.after.players - t.before.players
+  const n = t.leagueSize
+
+  return (
+    <div className="col-lg-6">
+      <div className={`card h-100 ${mine ? 'border-primary' : ''}`}>
+        <div className="card-header d-flex justify-content-between align-items-center">
+          <strong>{t.team}{mine && <span className="badge bg-primary ms-2">Benim</span>}</strong>
+          <span className="small text-secondary">Lig sırası (Z): <RankChange before={t.zRankBefore} after={t.zRankAfter} n={n} /></span>
+        </div>
+        <div className="card-body p-2">
+          <div className="d-flex justify-content-around text-center mb-2">
+            <div>
+              <div className="small text-secondary">Toplam Z</div>
+              <div className="fs-5">{t.before.z.toFixed(2)} → <strong>{t.after.z.toFixed(2)}</strong></div>
+              <div className={`small ${signCls(Math.abs(zDiff) < 0.005 ? null : zDiff > 0)}`}>{zDiff > 0 ? '+' : ''}{zDiff.toFixed(2)}</div>
+            </div>
+            <div>
+              <div className="small text-secondary">Oyuncu</div>
+              <div className="fs-5">{t.before.players} → <strong>{t.after.players}</strong></div>
+              <div className="small text-secondary">{sizeDiff > 0 ? `+${sizeDiff}` : sizeDiff}</div>
+            </div>
+          </div>
+
+          {sizeDiff > 0 && (
+            <div className="alert alert-warning py-1 px-2 small mb-2">
+              Kadro {sizeDiff} kişi büyüyor; takası onaylamak için {sizeDiff} oyuncu bırakman gerekebilir.
+            </div>
+          )}
+          {sizeDiff < 0 && (
+            <div className="alert alert-info py-1 px-2 small mb-2">
+              Kadroda {-sizeDiff} boş yer açılıyor; free agent'tan oyuncu alabilirsin.
+            </div>
+          )}
+
+          <table className="table table-sm text-center align-middle mb-2 small">
+            <thead>
+              <tr>
+                <th className="text-start">Kat.</th>
+                <th>Önce</th>
+                <th>Sonra</th>
+                <th>Fark</th>
+                <th>Lig sırası</th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.rows.map((r) => (
+                <tr key={r.cat} className={r.punted ? 'opacity-50' : ''}>
+                  <td className="text-start fw-bold">{r.label}{r.punted && <small className="text-secondary"> (punt)</small>}</td>
+                  <td>{r.before}</td>
+                  <td>{r.after}</td>
+                  <td className={signCls(r.good)}>{r.diff}</td>
+                  <td><RankChange before={r.rankBefore} after={r.rankAfter} n={n} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <button className="btn btn-sm btn-outline-secondary w-100" onClick={() => setShowRoster((v) => !v)}>
+            {showRoster ? 'Kadroyu gizle' : 'Takas sonrası kadroyu göster'}
+          </button>
+          {showRoster && (
+            <ul className="list-group list-group-flush border rounded mt-2 small">
+              {t.roster.map(({ player: p, incoming }) => (
+                <RosterLine key={p.PLAYER_ID} p={p} tag={incoming ? 'in' : null} punts={punts} mode={mode} />
+              ))}
+              {t.outgoing.map((p) => <RosterLine key={p.PLAYER_ID} p={p} tag="out" punts={punts} mode={mode} />)}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | null; punts: Cat[]; mode: StatMode }) {
+  return (
+    <li className={`list-group-item d-flex align-items-center gap-2 py-1 ${tag === 'out' ? 'text-decoration-line-through text-secondary' : ''}`}>
+      {tag === 'in' && <span className="badge bg-success">Gelen</span>}
+      {tag === 'out' && <span className="badge bg-danger">Giden</span>}
+      <span className="flex-grow-1">
+        <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
+        <InjuryBadge player={p} />
+      </span>
+      <span className="font-monospace">{currentZ(p, punts, mode).toFixed(2)}</span>
+    </li>
+  )
+}
+
+/** Takas sonrası takım durumu: seçili iki takımın kategori toplamları ve lig sıraları, önce / sonra. */
+export function TradeImpact({ players, receive, give, myTeam, otherTeam, myTeamName, punts, mode }: {
+  players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; myTeamName: string | null
+  punts: Cat[]; mode: StatMode
+}) {
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode)
+  return (
+    <div className="mt-4">
+      <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
+      <p className="small text-secondary mb-2">
+        Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
+      </p>
+      {impacts.length === 0 ? (
+        <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
+      ) : (
+        <div className="row g-3">
+          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} />)}
+        </div>
+      )}
+    </div>
+  )
+}

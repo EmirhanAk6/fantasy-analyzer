@@ -6,6 +6,7 @@ import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
 import { Modal } from './Modal'
+import { TradeImpact } from './TradeImpact'
 
 type Side = 'A' | 'B'
 
@@ -146,6 +147,8 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
               </tbody>
             </table>
           </div>
+          <TradeImpact players={players} receive={tradeA} give={tradeB} myTeam={selB} otherTeam={selA}
+            myTeamName={myTeamName} punts={punts} mode={mode} />
         </>
       )}
     </Modal>
