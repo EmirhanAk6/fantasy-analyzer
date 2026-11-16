@@ -141,7 +141,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                 <td>{p.FANTASY_TEAM === FREE_AGENT ? <span className="badge bg-success">Free Agent</span> : <small>{p.FANTASY_TEAM}</small>}</td>
               </tr>
             ))}
-            {!visible.length && <tr><td colSpan={17} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
+            {!visible.length && <tr><td colSpan={18} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
           </tbody>
         </table>
       </div>
