@@ -1,6 +1,6 @@
 """stats.nba.com verileri (nba_api)."""
 
-from nba_api.stats.endpoints import leaguedashplayerstats, leaguedashteamstats
+from nba_api.stats.endpoints import leaguedashplayerstats, leaguedashteamstats, playerindex
 
 
 def player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
@@ -20,3 +20,8 @@ def team_totals(season):
     ).get_data_frames()[0]
 
 
+def player_positions(season):
+    """Oyuncu pozisyonları (G, F, C, G-F ...). Sütunlar: PLAYER_ID, POSITION."""
+    df = playerindex.PlayerIndex(season=season).get_data_frames()[0]
+    df = df.rename(columns={"PERSON_ID": "PLAYER_ID"})
+    return df[["PLAYER_ID", "POSITION"]]

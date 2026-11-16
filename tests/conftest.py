@@ -44,6 +44,9 @@ def _frames():
 
 PG, TOT, RECENT, TEAMS = _frames()
 
+# Sadece iki oyuncunun pozisyonu var; gerisi "-" olmalı
+POSITIONS = pd.DataFrame({"PLAYER_ID": [1000, 1001], "POSITION": ["G", "F-C"]})
+
 ROSTERS = {
     f"Team {k}": {
         "team_id": k + 1, "rank": k + 1, "record": f"{4 - k}-{k}-0",
@@ -80,6 +83,7 @@ def client(monkeypatch, tmp_path):
 
     monkeypatch.setattr(nba_stats, "player_stats", fake_player_stats)
     monkeypatch.setattr(nba_stats, "team_totals", lambda season: TEAMS.copy())
+    monkeypatch.setattr(nba_stats, "player_positions", lambda season: POSITIONS.copy())
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
@@ -90,6 +94,7 @@ def client(monkeypatch, tmp_path):
     (tmp_path / "league_id.txt").write_text("123")
     monkeypatch.setattr(rosters, "LEAGUE_ID_FILE", tmp_path / "league_id.txt")
     monkeypatch.setattr(rosters, "YAHOO_CONFIG_FILE", tmp_path / "yahoo_config.json")
+    monkeypatch.setattr(rosters, "LEAGUE_ROSTERS_FILE", tmp_path / "league_rosters.json")
 
     # Testler gerçek veritabanına (.env'deki DATABASE_URL) asla bağlanmaz
     from app.db import session as db
