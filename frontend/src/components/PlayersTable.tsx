@@ -96,7 +96,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
               <Th k="NAME">Oyuncu</Th>
               <Th k="Z" title="Punt hariç toplam Z-skor">Değer (Z)</Th>
               <Th k="TEAM">Takım</Th>
-              <Th k ="POS">Pozisyon</Th>
+              <Th k="POS">Pozisyon</Th>
               <Th k="GP">GP</Th>
               <Th k="MIN">MIN</Th>
               {COUNTING_CATS.filter((c) => c !== 'TOV').map((c) => <Th key={c} k={c}>{CAT_LABEL[c]}</Th>)}
@@ -121,7 +121,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                   <InjuryBadge player={p} />
                 </td>
                 <td><ZBadge z={z} /></td>
-                <td>{p.TEAM_ABBREVIATION}</td> 
+                <td>{p.TEAM_ABBREVIATION}</td>
                 <td>{p.POSITION}</td>
                 <td className="text-nowrap">
                   {mode === 'ros' ? (
