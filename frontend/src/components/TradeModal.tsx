@@ -55,7 +55,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                   <input type="checkbox" className="form-check-input m-0" checked={on}
                     onChange={() => (on ? removeFromTrade(key, p.PLAYER_ID) : addToTrade(key, p.PLAYER_ID))} />
                   <span className="flex-grow-1">
-                    <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION}</span>
+                    <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
                     <TrendBadge player={p} punts={punts} />
                     <InjuryBadge player={p} />
                   </span>
