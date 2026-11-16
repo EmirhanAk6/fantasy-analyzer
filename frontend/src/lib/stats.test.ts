@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import { currentZ, fantasyTeams, fmtVal, formTrend, statVal, teamRoster, tradeCategories, zColor } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
-  PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'TST', FANTASY_TEAM: 'Free Agent', TOTAL_Z: 0,
+  PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'TST', FANTASY_TEAM: 'Free Agent',POSITION: 'G', TOTAL_Z: 0,
   GP: 10, GP_L15: 5, GP_ROS: 60, GP_REMAINING: 70, GP_MISSED_INJ: 0,
   INJ_STATUS: '', INJ_TYPE: null, INJ_RETURN: null, INJ_NOTE: null,
   PTS: 20, PTS_L15: 25, PTS_TOT: 200, PTS_ROS: 1200,

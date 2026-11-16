@@ -17,7 +17,7 @@ if %errorlevel%==0 (
     echo  Arayuz derleniyor...
     pushd frontend
     call npm install --no-audit --no-fund --loglevel=error
-    call npm run build >nul || echo  [UYARI] Arayuz derlenemedi ^(hata yukarida^).
+    call npm run build || echo  [UYARI] Arayuz derlenemedi ^(hata yukarida^).
     popd
     echo.
 ) else (
