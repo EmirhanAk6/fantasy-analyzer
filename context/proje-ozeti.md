@@ -14,6 +14,8 @@ Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
 
 Oyuncu istatistiklerine ve lig verilerine tek yerden erişip takas ve kadro kararlarını sayısal olarak değerlendirebilmek.
 
+Hedef yapı çok kullanıcılıdır: siteye giren her kullanıcı kendi Yahoo hesabını bağlar, yalnızca kendi liglerine erişir; kendi ligleri için takas senaryolarını ve serbest oyuncuları (free agent) görür. Ayrıntı: `hedefler.md`.
+
 ## Kapsama dahil olanlar
 
 - Oyuncu tablosu: Z-skor, ROS, form, sakatlık, pozisyon, serbest oyuncu filtresi, punt seçenekleri
@@ -24,11 +26,11 @@ Oyuncu istatistiklerine ve lig verilerine tek yerden erişip takas ve kadro kara
 ## Kapsam dışında kalanlar
 
 - Yahoo'ya yazma işlemleri (takas teklifi gönderme, kadro değiştirme): API yalnızca GET uçlarından oluşur.
-- Bulut barındırma: sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
+- Bir kullanıcının başka bir kullanıcının Yahoo hesabına veya liglerine erişmesi.
 
 ## Mevcut durum
 
-- Tek kullanıcılı; sunucu yerelde çalışır ve yalnızca `127.0.0.1`'e bağlanır, Basic Auth ile korunur.
+- Şu an tek kullanıcılı (çok kullanıcılı yapıya henüz geçilmedi); sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden. Sunucu ve yalnızca `127.0.0.1`'e bağlanır, Basic Auth ile korunur.
 - Yol haritasının üç aşaması tamamlandı (ayrıntı: `hedefler.md`).
 - Bilinen eksikler:
   - `requirements.txt` sürüm sabitlemiyor.

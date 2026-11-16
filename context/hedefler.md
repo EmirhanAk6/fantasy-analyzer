@@ -4,15 +4,25 @@ Bu dosya projenin aktif hedeflerini, önceliklerini ve başarı ölçütlerini i
 
 ## Aktif hedefler
 
-<!-- Henüz kesinleşmiş bir sonraki hedef kaydedilmedi. Kullanıcı belirlediğinde buraya eklenir. -->
+### Çok kullanıcılı yapı (2026-11-16)
+
+Siteye giren her kullanıcı:
+
+- kendi Yahoo hesabını bağlar (Yahoo OAuth),
+- yalnızca kendi liglerine erişir ve ligleri arasında geçiş yapar,
+- kendi ligi için takas senaryolarını görür,
+- kendi ligindeki serbest oyunculara (free agent) bakar.
+
+Bir kullanıcı başka bir kullanıcının hesabına, token'ına veya lig verisine erişemez.
 
 ## Öncelik sırası
 
-<!-- Aktif hedefler belirlendiğinde gerekçesiyle birlikte yazılır. -->
+1. Çok kullanıcılı yapı (tek aktif hedef).
 
 ## Başarı ölçütleri
 
 - Dış kaynak (Yahoo, ESPN, nba_api) hata verse de panel çökmez; hata alanı gösterir.
+- İki farklı Yahoo hesabıyla giriş yapan iki kullanıcı yalnızca kendi liglerini, takas senaryolarını ve serbest oyuncularını görür.
 - `python -m pytest`, `npm test` ve `npm run typecheck` her PR'da geçer.
 
 ## Zaman sınırları
