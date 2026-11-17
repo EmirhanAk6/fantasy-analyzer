@@ -150,11 +150,25 @@ export interface TeamTotals {
   made: Record<'FG' | 'FT', [number, number]>
 }
 
-/** Takası uygula: alınanlar `myTeam`e, verilenler `otherTeam`e geçer. Hedef takım seçili değilse oyuncu yerinde kalır. */
-export function applyTrade(players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string): Player[] {
+/** Verilen oyuncunun gideceği takım: eklendiği andaki karşı takım, yoksa şu an seçili karşı takım. */
+export function giveTarget(id: number, otherTeam: string, giveTo: Record<number, string> = {}): string {
+  return giveTo[id] || otherTeam
+}
+
+/**
+ * Takası uygula: alınanlar `myTeam`e, verilenler kendi hedef takımlarına (`giveTo`, yoksa `otherTeam`) geçer.
+ * Böylece aynı pencerede birden çok takımla yapılan takaslar doğru takımlara dağıtılır.
+ * Hedef takım belli değilse oyuncu yerinde kalır.
+ */
+export function applyTrade(
+  players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, giveTo: Record<number, string> = {},
+): Player[] {
   const moves = new Map<number, string>()
   if (myTeam) receive.forEach((id) => moves.set(id, myTeam))
-  if (otherTeam) give.forEach((id) => moves.set(id, otherTeam))
+  give.forEach((id) => {
+    const dest = giveTarget(id, otherTeam, giveTo)
+    if (dest) moves.set(id, dest)
+  })
   if (!moves.size) return players
   return players.map((p) => (moves.has(p.PLAYER_ID) ? { ...p, FANTASY_TEAM: moves.get(p.PLAYER_ID)! } : p))
 }
@@ -214,14 +228,22 @@ export interface TeamImpact {
 /** Takas öncesi/sonrası takım durumu: kategori toplamları, lig sıraları ve yeni kadro. */
 export function tradeImpact(
   players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, punts: Cat[], mode: StatMode,
+  giveTo: Record<number, string> = {},
 ): TeamImpact[] {
-  const after = applyTrade(players, receive, give, myTeam, otherTeam)
+  const after = applyTrade(players, receive, give, myTeam, otherTeam, giveTo)
   const teams = fantasyTeams(players)
   const allBefore = teams.map((t) => teamTotals(players, t, punts, mode))
   const allAfter = teams.map((t) => teamTotals(after, t, punts, mode))
   const pct = (v: number | null) => (v === null ? '-' : `${(v * 100).toFixed(1)}%`)
 
-  return [myTeam, otherTeam].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
+  // Takasa katılan tüm takımlar: benim takımım, seçili karşı takım, alınan oyuncuların takımları, verilenlerin hedefleri
+  const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
+  const involved = [
+    myTeam, otherTeam,
+    ...receive.map((id) => byId.get(id)?.FANTASY_TEAM ?? ''),
+    ...give.map((id) => giveTarget(id, otherTeam, giveTo)),
+  ]
+  return [...new Set(involved)].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
     const b = allBefore.find((t) => t.team === team)!
     const a = allAfter.find((t) => t.team === team)!
     const rows: ImpactRow[] = ALL_CATS.map((cat) => {

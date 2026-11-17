@@ -111,11 +111,11 @@ function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | nu
 }
 
 /** Takas sonrası takım durumu: seçili iki takımın kategori toplamları ve lig sıraları, önce / sonra. */
-export function TradeImpact({ players, receive, give, myTeam, otherTeam, myTeamName, punts, mode }: {
-  players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; myTeamName: string | null
-  punts: Cat[]; mode: StatMode
+export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo, myTeamName, punts, mode }: {
+  players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
+  myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode)
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo)
   return (
     <div className="mt-4">
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>

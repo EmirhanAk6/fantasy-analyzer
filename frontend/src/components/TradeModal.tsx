@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 import type { Player } from '../api/types'
-import { currentZ, fantasyTeams, FREE_AGENT, MODE_SHORT, teamRoster, tradeCategories } from '../lib/stats'
+import { currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
@@ -10,9 +10,16 @@ import { TradeImpact } from './TradeImpact'
 
 type Side = 'A' | 'B'
 
+/** Verilen oyuncunun gideceği takım */
+function DestBadge({ team }: { team: string }) {
+  return team
+    ? <span className="badge text-bg-secondary ms-1" title="Bu oyuncunun gideceği takım">→ {team}</span>
+    : <span className="badge text-bg-warning ms-1" title="Karşı takım seçilmedi">→ ?</span>
+}
+
 export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamName: string | null }) {
   const {
-    tradeA, tradeB, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts,
+    tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts,
   } = useAppState()
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
   const teamA = tradeA.map((id) => byId.get(id)).filter((p): p is Player => !!p)
@@ -59,6 +66,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                     <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
                     <TrendBadge player={p} punts={punts} />
                     <InjuryBadge player={p} />
+                    {key === 'B' && on && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />}
                   </span>
                   <span className="font-monospace">{currentZ(p, punts, mode).toFixed(2)}</span>
                 </label>
@@ -75,7 +83,8 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
             {others.map((p) => (
               <li key={p.PLAYER_ID}>
                 <strong>{p.PLAYER_NAME}</strong> <small className="text-secondary">{p.FANTASY_TEAM}</small>
-                <InjuryBadge player={p} /> ({currentZ(p, punts, mode).toFixed(2)})
+                <InjuryBadge player={p} />
+                {key === 'B' && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />} ({currentZ(p, punts, mode).toFixed(2)})
                 <button className="btn btn-sm text-danger py-0" title="Çıkar" onClick={() => removeFromTrade(key, p.PLAYER_ID)}>[x]</button>
               </li>
             ))}
@@ -147,7 +156,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
               </tbody>
             </table>
           </div>
-          <TradeImpact players={players} receive={tradeA} give={tradeB} myTeam={selB} otherTeam={selA}
+          <TradeImpact players={players} receive={tradeA} give={tradeB} myTeam={selB} otherTeam={selA} giveTo={giveTo}
             myTeamName={myTeamName} punts={punts} mode={mode} />
         </>
       )}

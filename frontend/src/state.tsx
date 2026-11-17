@@ -14,6 +14,8 @@ interface AppState {
   togglePunt: (c: Cat) => void
   tradeA: number[]
   tradeB: number[]
+  /** Verilen oyuncu → gideceği takım (eklendiği andaki karşı takım). Birden çok takımla takas için. */
+  giveTo: Record<number, string>
   addToTrade: (side: 'A' | 'B', playerId: number) => void
   removeFromTrade: (side: 'A' | 'B', playerId: number) => void
   /** Takas penceresinde her tarafta seçili fantazi takımı */
@@ -34,6 +36,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [tradeA, setTradeA] = useState<number[]>([])
   const [tradeB, setTradeB] = useState<number[]>([])
   const [tradeTeams, setTradeTeams] = useState<{ A: string; B: string }>({ A: '', B: '' })
+  const [giveTo, setGiveTo] = useState<Record<number, string>>({})
   const [tradeOpen, setTradeOpen] = useState(false)
   const [playerModal, openPlayer] = useState<number | null>(null)
 
@@ -41,26 +44,48 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     (c: Cat) => setPunts((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])),
     [setPunts],
   )
-  // Oyuncu aynı anda iki tarafta olamaz: bir tarafa eklenince diğerinden çıkar
+  const dropGive = (id: number) => setGiveTo((g) => {
+    if (!(id in g)) return g
+    const next = { ...g }
+    delete next[id]
+    return next
+  })
+  // Oyuncu aynı anda iki tarafta olamaz: bir tarafa eklenince diğerinden çıkar.
+  // Verilen oyuncu, eklendiği anda seçili karşı takıma (A) gider; sonra A değişse de hedefi değişmez.
   const addToTrade = useCallback((side: 'A' | 'B', id: number) => {
     const [set, other] = side === 'A' ? [setTradeA, setTradeB] : [setTradeB, setTradeA]
     set((list) => (list.includes(id) ? list : [...list, id]))
     other((list) => list.filter((x) => x !== id))
-  }, [])
+    if (side === 'B') {
+      if (tradeTeams.A) setGiveTo((g) => (g[id] ? g : { ...g, [id]: tradeTeams.A }))
+    } else {
+      dropGive(id)
+    }
+  }, [tradeTeams.A])
+  // Karşı takım değişince, henüz hedefi olmayan verilenler önceki karşı takıma sabitlenir
   const setTradeTeam = useCallback((side: 'A' | 'B', team: string) => {
+    if (side === 'A' && tradeTeams.A && tradeTeams.A !== team) {
+      const prev = tradeTeams.A
+      setGiveTo((g) => {
+        const next = { ...g }
+        for (const id of tradeB) if (!next[id]) next[id] = prev
+        return next
+      })
+    }
     setTradeTeams((t) => ({ ...t, [side]: team }))
-  }, [])
+  }, [tradeTeams.A, tradeB])
   const removeFromTrade = useCallback((side: 'A' | 'B', id: number) => {
     const set = side === 'A' ? setTradeA : setTradeB
     set((list) => list.filter((x) => x !== id))
+    if (side === 'B') dropGive(id)
   }, [])
 
   const value = useMemo(
     () => ({
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt,
-      tradeA, tradeB, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
+      tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
     }),
-    [leagueId, setLeagueId, statMode, punts, togglePunt, tradeA, tradeB, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal],
+    [leagueId, setLeagueId, statMode, punts, togglePunt, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
