@@ -116,6 +116,22 @@ describe('stats', () => {
       expect(me.leagueSize).toBe(3)
     })
 
+    it('iki takımla art arda takas: verilenler kendi hedef takımlarına gider', () => {
+      // Rakip'ten 3'ü al, 1'i Rakip'e ver; Ucuncu'dan 5'i al, 2'yi Ucuncu'ya ver (şu an seçili karşı takım Ucuncu)
+      const giveTo = { 1: 'Rakip' }
+      const after = applyTrade(league(), [3, 5], [1, 2], 'Ben', 'Ucuncu', giveTo)
+      const team = (id: number) => after.find((p) => p.PLAYER_ID === id)!.FANTASY_TEAM
+      expect([team(1), team(2), team(3), team(5)]).toEqual(['Rakip', 'Ucuncu', 'Ben', 'Ben'])
+
+      const res = tradeImpact(league(), [3, 5], [1, 2], 'Ben', 'Ucuncu', [], 'avg', giveTo)
+      expect(res.map((r) => r.team).sort()).toEqual(['Ben', 'Rakip', 'Ucuncu'])
+      const size = (t: string) => res.find((r) => r.team === t)!
+      expect([size('Ben').before.players, size('Ben').after.players]).toEqual([2, 2])
+      expect([size('Rakip').before.players, size('Rakip').after.players]).toEqual([2, 2])
+      expect([size('Ucuncu').before.players, size('Ucuncu').after.players]).toEqual([1, 1])
+      expect(size('Rakip').after.cats.PTS).toBe(15) // 4 (5) + 1 (10)
+    })
+
     it('Free Agent tarafı için sadece benim takımım döner', () => {
       const res = tradeImpact(league(), [6], [1], 'Ben', 'Free Agent', [], 'avg')
       expect(res.map((r) => r.team)).toEqual(['Ben'])
