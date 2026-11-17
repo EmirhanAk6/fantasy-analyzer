@@ -4,6 +4,8 @@
 - Şifre yoksa veya zayıfsa ilk çalıştırmada güçlü bir şifre üretilip .env'e yazılır
   ve konsola bir kez basılır.
 - Aynı adresten 15 dakikada 10 hatalı denemede o adres 15 dakika kilitlenir.
+- Yayın modunda (PUBLIC_LEAGUE_ID) şifre sorulmaz: site herkese açık ve salt okunur;
+  bunun yerine adres başına istek sınırı uygulanır ve /api/docs kapalıdır.
 """
 import base64
 import os
@@ -13,7 +15,7 @@ import time
 from fastapi import Request
 from fastapi.responses import PlainTextResponse, Response
 
-from app.config import ENV_FILE
+from app.config import ENV_FILE, PUBLIC_RATE_LIMIT, public_league_id
 
 MIN_PASSWORD_LEN = 12
 MAX_FAILS = 10
@@ -82,7 +84,8 @@ def ensure_credentials():
     return user, password
 
 
-USER, PASSWORD = ensure_credentials()
+# Yayın modunda şifre yok; .env yazılmaz (bulutta .env dosyası olmaz)
+USER, PASSWORD = (None, None) if public_league_id() else ensure_credentials()
 _fails = {}   # istemci -> [deneme zamanları]
 _locked = {}  # istemci -> kilit bitiş zamanı
 
@@ -105,7 +108,42 @@ def _check(header):
     return ok_user and ok_pw
 
 
+_hits = {}  # yayın modu: istemci -> (dakika, istek sayısı)
+DOCS_PATHS = ("/api/docs", "/api/openapi.json")
+
+
+def _finish(request, response):
+    for k, v in SECURITY_HEADERS.items():
+        response.headers.setdefault(k, v)
+    if request.url.path == "/api/docs":
+        response.headers["Content-Security-Policy"] = DOCS_CSP
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+async def public_middleware(request: Request, call_next):
+    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD), adres başına dakikada PUBLIC_RATE_LIMIT istek."""
+    if request.method not in ("GET", "HEAD"):
+        return _finish(request, PlainTextResponse("Sadece okuma.", status_code=405))
+    if request.url.path in DOCS_PATHS:
+        return _finish(request, PlainTextResponse("Bulunamadı.", status_code=404))
+    key = _client_key(request)
+    minute = int(time.time() // 60)
+    last, count = _hits.get(key, (minute, 0))
+    count = count + 1 if last == minute else 1
+    _hits[key] = (minute, count)
+    if len(_hits) > 10000:  # eski kayıtları temizle
+        for k in [k for k, (m, _) in _hits.items() if m != minute]:
+            _hits.pop(k, None)
+    if count > PUBLIC_RATE_LIMIT:
+        return _finish(request, PlainTextResponse("Çok fazla istek. Biraz sonra tekrar deneyin.", status_code=429))
+    return _finish(request, await call_next(request))
+
+
 async def auth_middleware(request: Request, call_next):
+    if public_league_id():
+        return await public_middleware(request, call_next)
     key = _client_key(request)
     now = time.time()
     if _locked.get(key, 0) > now:
@@ -126,11 +164,4 @@ async def auth_middleware(request: Request, call_next):
         )
 
     _fails.pop(key, None)
-    response = await call_next(request)
-    for k, v in SECURITY_HEADERS.items():
-        response.headers.setdefault(k, v)
-    if request.url.path == "/api/docs":
-        response.headers["Content-Security-Policy"] = DOCS_CSP
-    if request.url.path.startswith("/api/"):
-        response.headers["Cache-Control"] = "no-store"
-    return response
+    return _finish(request, await call_next(request))

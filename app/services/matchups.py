@@ -1,5 +1,6 @@
 """Haftalık eşleşmeler ve kategori skorları."""
 from app.config import MATCHUP_CACHE_SECONDS
+from app.services import public
 from app.services.cache import TTLCache
 from app.services.rosters import api_league_for
 from app.sources import yahoo_web
@@ -10,6 +11,10 @@ _cache = TTLCache(MATCHUP_CACHE_SECONDS)  # (league_id, week) -> data
 def get_matchups(league_id, week=""):
     """Önce Yahoo API (onaylıysa), olmazsa Yahoo sayfaları giriş çerezleriyle okunur. 2 dk önbellek.
     Hata olursa exception fırlatır."""
+    if public.enabled():
+        if league_id != public.league_id():
+            raise ValueError("Bu lig yayında değil.")
+        return public.matchups(week)
     key = (league_id, week)
     cached = _cache.get(key)
     if cached is not None:

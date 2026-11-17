@@ -9,8 +9,18 @@ from app.config import get_env
 _state = {"engine": None, "url": None}
 
 
+def normalize_url(url):
+    """Supabase/Render 'postgresql://' verir; SQLAlchemy'nin psycopg 3 sürücüsünü kullanmasını sağla."""
+    if not url:
+        return url
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
 def database_url():
-    return get_env("DATABASE_URL")
+    return normalize_url(get_env("DATABASE_URL"))
 
 
 def get_engine():

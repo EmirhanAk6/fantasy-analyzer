@@ -11,17 +11,23 @@ from fastapi.staticfiles import StaticFiles
 from app import security
 from app.api import v1
 from app.config import FRONTEND_DIST
+from app.services import public
 from app.services.history import SnapshotScheduler
+from app.services.publish import PublishScheduler
 
 scheduler = SnapshotScheduler()
+publisher = PublishScheduler()
 
 
 @asynccontextmanager
 async def lifespan(app):
-    # Veritabanı ayarlıysa arka planda düzenli kayıt (günlük geçmiş) alınır
-    scheduler.start()
+    # Yayın modunda (bulut) veri sadece okunur; arka plan işleri bilgisayardaki panelde çalışır.
+    if not public.enabled():
+        scheduler.start()   # DATABASE_URL ayarlıysa günlük geçmiş
+        publisher.start()   # PUBLISH_* ayarlıysa yayına gönderme
     yield
     scheduler.stop()
+    publisher.stop()
 
 
 # API dokümanı /api/docs'ta (şifre korumalı); /redoc kapalı
@@ -33,7 +39,7 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
     lifespan=lifespan,
 )
-# Her istek şifre kontrolünden geçer
+# Her istek şifre kontrolünden geçer (yayın modunda şifre yerine istek sınırı)
 app.middleware("http")(security.auth_middleware)
 
 app.include_router(v1.router)

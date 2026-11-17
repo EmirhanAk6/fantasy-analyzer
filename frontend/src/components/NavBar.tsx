@@ -8,7 +8,9 @@ export type View = 'players' | 'matchups' | 'compare'
 export const VIEW_HASH: Record<View, string> = { players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir' }
 const VIEW_LABEL: Record<View, string> = { players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır' }
 
-export function NavBar({ view, leagues }: { view: View; leagues: League[] }) {
+export function NavBar({ view, leagues, isPublic = false, leagueName }: {
+  view: View; leagues: League[]; isPublic?: boolean; leagueName: string
+}) {
   const { tradeA, tradeB, setTradeOpen } = useAppState()
   const [open, setOpen] = useState(false)
   return (
@@ -29,7 +31,9 @@ export function NavBar({ view, leagues }: { view: View; leagues: League[] }) {
               </li>
             ))}
           </ul>
-          <LeagueSelector leagues={leagues} />
+          {isPublic
+            ? <span className="text-secondary small text-nowrap me-lg-3 my-2 my-lg-0">🏟️ {leagueName}</span>
+            : <LeagueSelector leagues={leagues} />}
           <button className="btn btn-warning btn-sm text-nowrap" onClick={() => setTradeOpen(true)}>
             ⚖️ Takas Analizi ({tradeA.length + tradeB.length})
           </button>

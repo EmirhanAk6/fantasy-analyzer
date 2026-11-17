@@ -42,6 +42,8 @@ export interface AppConfig {
   default_league_id: string | null
   categories: Cat[]
   min_minutes: number
+  /** Yayın modu: tek lig, şifresiz, veri yayından */
+  public?: boolean
 }
 
 export interface InjuredPlayer {

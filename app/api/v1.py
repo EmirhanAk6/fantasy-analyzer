@@ -12,7 +12,7 @@ from app import schemas
 from app.config import CATS, MIN_MINUTES
 from app.db import queries
 from app.db import session as db
-from app.services import leagues, matchups
+from app.services import leagues, matchups, public
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.players import attach_owners, build_player_table, player_rows, to_records
@@ -26,6 +26,12 @@ LEAGUE_ID = Path(pattern=r"^\d+$", description="Yahoo lig ID")
 LEAGUE_ID_Q = Query(None, pattern=r"^\d+$", description="Yahoo lig ID (boşsa varsayılan lig)")
 
 
+def _check_league(league_id):
+    """Yayın modunda sadece yayındaki lig vardır."""
+    if public.enabled() and league_id and league_id != public.league_id():
+        raise HTTPException(404, "Bu lig yayında değil.")
+
+
 def _resolve_league(league_id):
     league_id = league_id or default_league_id()
     if not league_id:
@@ -34,8 +40,11 @@ def _resolve_league(league_id):
 
 
 def _rosters(league_id):
+    _check_league(league_id)
     try:
         return load_rosters(league_id)
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
@@ -45,6 +54,8 @@ def _rosters(league_id):
 def _player_table():
     try:
         return build_player_table()
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
     except Exception as e:
         raise HTTPException(502, f"NBA istatistikleri alınamadı: {e}")
 
@@ -54,7 +65,12 @@ def _player_table():
 def health():
     """Sunucu ve veri kaynaklarının durumu."""
     database = db.status()
-    if database["available"]:
+    if public.enabled() and database["available"]:
+        try:
+            database["last_snapshot"] = public.last_published()
+        except Exception as e:
+            database.update(available=False, error=str(e).splitlines()[0])
+    elif database["available"]:
         try:
             last = queries.last_snapshot_date()
             database["last_snapshot"] = last.isoformat() if last else None
@@ -76,6 +92,7 @@ def config():
         "default_league_id": default_league_id() or None,
         "categories": CATS,
         "min_minutes": MIN_MINUTES,
+        "public": public.enabled(),
     }
 
 
@@ -94,6 +111,7 @@ def list_players(
 ):
     """Oyuncu tablosu: sezon ortalamaları, Z-skorlar, ROS tahmini, son 15 gün, sakatlık, sahip takım."""
     rosters_error = None
+    _check_league(league_id)
     lid = league_id or default_league_id() or None
     try:
         rosters, _ = load_rosters(lid or "") if lid else ({}, None)
@@ -121,6 +139,7 @@ def list_players(
 @router.get("/players/{player_id}", response_model=schemas.Player, tags=["oyuncular"])
 def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
     """Tek oyuncu (NBA PLAYER_ID ile). Dakika sınırı uygulanmaz."""
+    _check_league(league_id)
     lid = league_id or default_league_id()
     try:
         rosters, _ = load_rosters(lid) if lid else ({}, None)
@@ -179,8 +198,11 @@ def league_teams(league_id: str = LEAGUE_ID, exclude_injured: bool = Query(False
 @router.get("/leagues/{league_id}/matchups", response_model=schemas.MatchupList, tags=["ligler"])
 def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, pattern=r"^\d+$", description="Hafta (boşsa güncel hafta)")):
     """Haftalık eşleşmeler ve kategori bazında kazananlar."""
+    _check_league(league_id)
     try:
         data = matchups.get_matchups(league_id, week or "")
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
@@ -192,8 +214,13 @@ def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, p
 DAYS = Query(30, ge=1, le=400, description="Kaç günlük geçmiş")
 
 
-def _db_call(fn, *args):
-    if not db.enabled():
+def _db_call(fn, *args, public_fn=None):
+    """Geçmiş sorgusu. Yayın modunda public_fn (yayına gönderilmiş geçmiş) kullanılır; yoksa bu uç yayında kapalıdır."""
+    if public.enabled():
+        if public_fn is None:
+            raise HTTPException(503, "Bu geçmiş yayında yok.")
+        fn = public_fn
+    elif not db.enabled():
         raise HTTPException(503, "Veritabanı ayarlı değil (.env içinde DATABASE_URL yok).")
     try:
         return fn(*args)
@@ -204,7 +231,7 @@ def _db_call(fn, *args):
 @router.get("/players/{player_id}/history", response_model=schemas.PlayerHistory, tags=["geçmiş"])
 def player_history(player_id: int, days: int = DAYS):
     """Oyuncunun günlük sezon ortalamaları ve Z-skorları (kayıt alınan günler)."""
-    name, items = _db_call(queries.player_history, player_id, days)
+    name, items = _db_call(queries.player_history, player_id, days, public_fn=public.player_history)
     if name is None:
         raise HTTPException(404, "Oyuncu veritabanında yok.")
     return {"player_id": player_id, "name": name, "days": days, "items": items}
@@ -213,16 +240,18 @@ def player_history(player_id: int, days: int = DAYS):
 @router.get("/players/{player_id}/injuries", response_model=schemas.PlayerInjuryHistory, tags=["geçmiş"])
 def player_injuries(player_id: int, days: int = Query(180, ge=1, le=400)):
     """Oyuncunun sakatlık raporlarında göründüğü günler."""
-    return {"player_id": player_id, "days": days, "items": _db_call(queries.player_injuries, player_id, days)}
+    return {"player_id": player_id, "days": days, "items": _db_call(queries.player_injuries, player_id, days, public_fn=public.player_injuries)}
 
 
 @router.get("/leagues/{league_id}/history", response_model=schemas.LeagueHistory, tags=["geçmiş"])
 def league_history(league_id: str = LEAGUE_ID, days: int = DAYS):
     """Takımların günlük sıralaması, kaydı ve toplam Z-skoru."""
+    _check_league(league_id)
     return {"league_id": league_id, "days": days, "items": _db_call(queries.league_history, league_id, days)}
 
 
 @router.get("/leagues/{league_id}/matchups/history", response_model=schemas.MatchupHistory, tags=["geçmiş"])
 def league_matchup_history(league_id: str = LEAGUE_ID):
     """Kaydedilmiş tüm haftaların eşleşme sonuçları (yeniden eskiye)."""
+    _check_league(league_id)
     return {"league_id": league_id, "items": _db_call(queries.matchup_history, league_id)}

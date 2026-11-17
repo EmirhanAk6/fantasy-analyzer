@@ -17,6 +17,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
+from app.services import public
 from app.services.cache import TTLCache
 from app.sources import yahoo_web
 from app.sources.yahoo_league import YahooLeague
@@ -29,7 +30,9 @@ last_source = {"value": None}  # son kullanılan kaynak (eski /api/teams yanıt�
 
 
 def default_league_id():
-    """league_id.txt (bot) veya yahoo_config.json'dan varsayılan lig ID."""
+    """league_id.txt (bot) veya yahoo_config.json'dan varsayılan lig ID. Yayın modunda yayındaki lig."""
+    if public.enabled():
+        return public.league_id()
     try:
         v = LEAGUE_ID_FILE.read_text(encoding="utf-8").strip()
         if v:
@@ -96,6 +99,10 @@ def load_rosters(league_id=""):
     league_id = str(league_id or default_league_id()).strip()
     if not league_id:
         raise RuntimeError("Lig seçilmedi. Menüden bir lig seçin veya lig ID girin.")
+    if public.enabled():
+        if league_id != public.league_id():
+            raise ValueError("Bu lig yayında değil.")
+        return public.rosters()
 
     cached = _cache.get(league_id)
     if cached:
