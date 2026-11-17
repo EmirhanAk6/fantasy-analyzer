@@ -1,0 +1,15 @@
+# Gizli/yerel dosyalar imaja asla girmez
+.env
+yahoo_config.json
+yahoo_token.json
+yahoo_cookies.json
+league_id.txt
+league_rosters.json
+chrome_profile/
+debug_matchup.html
+.git
+**/node_modules
+frontend/dist
+**/__pycache__
+.pytest_cache
+tests

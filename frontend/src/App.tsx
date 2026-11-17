@@ -34,8 +34,16 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // İlk açılış: kayıtlı lig yoksa varsayılan lig, o da yoksa hesaptaki ilk lig
+  const isPublic = !!config.data?.public
+
+  // İlk açılış: kayıtlı lig yoksa varsayılan lig, o da yoksa hesaptaki ilk lig.
+  // Yayın modunda her zaman yayındaki lig.
   useEffect(() => {
+    const publicLeague = config.data?.public ? config.data.default_league_id : null
+    if (publicLeague && leagueId !== publicLeague) {
+      setLeagueId(publicLeague)
+      return
+    }
     if (leagueId || config.isLoading || leagues.isLoading) return
     const first = config.data?.default_league_id || leagues.data?.[0]?.id
     if (first) setLeagueId(first)
@@ -53,9 +61,9 @@ export default function App() {
 
   return (
     <>
-      <NavBar view={view} leagues={leagues.data ?? []} />
+      <NavBar view={view} leagues={leagues.data ?? []} isPublic={isPublic} leagueName={leagueName} />
       <div className="container-fluid px-4 pb-4">
-        {leagues.error && (
+        {leagues.error && !isPublic && (
           <Alert small>
             Yahoo lig listesi alınamadı: {leagues.error.message}
             <br />Giriş için terminalde <code>python -m app.sources.yahoo_bot --login</code> çalıştır.

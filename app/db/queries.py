@@ -98,3 +98,33 @@ def latest_rosters(league_id):
                         "manager": team.manager, "players": list(snap.players or [])}
             for snap, team in rows
         }
+
+
+def all_player_history(days):
+    """Tüm oyuncuların geçmişi (yayın için): {player_id: {name, items}}."""
+    with session_scope() as s:
+        names = dict(s.execute(select(Player.id, Player.name)).all())
+        rows = s.scalars(
+            select(PlayerDailyStat).where(PlayerDailyStat.stat_date >= _since(days)).order_by(PlayerDailyStat.stat_date)
+        ).all()
+        out = {}
+        for r in rows:
+            entry = out.setdefault(str(r.player_id), {"name": names.get(r.player_id, ""), "items": []})
+            entry["items"].append({"date": r.stat_date.isoformat(), **{k: getattr(r, col) for k, col in HISTORY_FIELDS.items()}})
+        return out
+
+
+def all_player_injuries(days):
+    """Tüm oyuncuların sakatlık kayıtları (yayın için): {player_id: [...]}."""
+    with session_scope() as s:
+        rows = s.scalars(
+            select(InjuryReport)
+            .where(InjuryReport.player_id.is_not(None), InjuryReport.report_date >= _since(days))
+            .order_by(InjuryReport.report_date)
+        ).all()
+        out = {}
+        for r in rows:
+            out.setdefault(str(r.player_id), []).append(
+                {"date": r.report_date.isoformat(), "status": r.status, "type": r.injury_type,
+                 "return_date": r.return_date, "note": r.note})
+        return out

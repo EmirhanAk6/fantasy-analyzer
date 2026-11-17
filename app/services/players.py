@@ -17,6 +17,7 @@ from app.config import (
     STATS_CACHE_SECONDS,
     TOTAL_COLS,
 )
+from app.services import public
 from app.services.cache import TTLCache
 from app.services.injuries import apply_injuries
 from app.services.names import norm, short_key
@@ -39,7 +40,10 @@ def to_records(df):
 
 
 def build_player_table():
-    """Tüm oyuncuların hesaplanmış tablosu (10 dk önbellek). Kopya döner."""
+    """Tüm oyuncuların hesaplanmış tablosu (10 dk önbellek). Kopya döner.
+    Yayın modunda bilgisayardaki panelin gönderdiği tablo kullanılır."""
+    if public.enabled():
+        return public.player_table()
     cached = _cache.get()
     if cached is not None:
         return cached.copy()

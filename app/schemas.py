@@ -32,6 +32,7 @@ class AppConfig(BaseModel):
     default_league_id: str | None = None
     categories: list[str]
     min_minutes: float
+    public: bool = Field(False, description="Yayın modu: tek lig, şifresiz, veri yayından")
 
 
 class League(BaseModel):

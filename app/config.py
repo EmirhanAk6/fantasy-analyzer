@@ -4,6 +4,7 @@ Yerel/gizli dosyalar repo kök dizininde durur (hepsi .gitignore'da).
 Yollar bu dosyaya göre hesaplanır; sunucu hangi klasörden başlatılırsa başlatılsın aynı dosyalar kullanılır.
 """
 import os
+from functools import cache
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -57,6 +58,17 @@ YAHOO_API_RETRY_SECONDS = 600    # Yahoo API hata verirse bu süre denenmez
 SNAPSHOT_INTERVAL_SECONDS = 6 * 3600   # arka planda kayıt aralığı (aynı günün kaydı güncellenir)
 SNAPSHOT_START_DELAY_SECONDS = 60      # sunucu açıldıktan sonra ilk kayıt
 
+# ---------- Yayın (Render + Supabase) ----------
+# Bilgisayardaki panel (yayıncı) PUBLISH_LEAGUE_ID ligini PUBLISH_DATABASE_URL'e yazar.
+# Buluttaki site (yayın modu) PUBLIC_LEAGUE_ID ayarlıysa veriyi sadece DATABASE_URL'den okur, şifre sormaz.
+PUBLISH_INTERVAL_SECONDS = 15 * 60     # yayına gönderme aralığı (sadece değişen veri gönderilir)
+PUBLISH_START_DELAY_SECONDS = 30
+PUBLISH_HISTORY_EVERY_SECONDS = 6 * 3600  # oyuncu geçmişi bu aralıkla gönderilir
+PUBLISH_HISTORY_DAYS = 60              # yayındaki oyuncu geçmişi (arayüz 60 gün gösterir)
+PUBLISH_INJURY_DAYS = 180
+PUBLIC_CHECK_SECONDS = 60              # yayın modunda verinin değişip değişmediğine bakma aralığı
+PUBLIC_RATE_LIMIT = 240                # yayın modunda bir adresten dakikada en fazla istek
+
 
 def get_env(key, default=None):
     """Önce ortam değişkeni, sonra .env dosyası."""
@@ -72,3 +84,9 @@ def get_env(key, default=None):
     except FileNotFoundError:
         pass
     return default
+
+
+@cache  # her istekte .env okunmasın; değişiklik sunucu yeniden başlatılınca geçerli olur
+def public_league_id():
+    """Yayın modu: ayarlıysa site sadece bu ligi, sadece veritabanından gösterir ve şifre sormaz."""
+    return (get_env("PUBLIC_LEAGUE_ID") or "").strip()

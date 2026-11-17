@@ -111,3 +111,14 @@ class Matchup(Base):
     status: Mapped[str | None] = mapped_column(String(32))
     data: Mapped[dict] = mapped_column(JSONType)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class PublishedData(Base):
+    """Yayındaki site için hazır veri (bilgisayardaki panel yazar, buluttaki site okur)."""
+    __tablename__ = "published_data"
+
+    league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)  # players, rosters, matchups:week:5 ...
+    content_hash: Mapped[str] = mapped_column(String(64))
+    data: Mapped[dict | list] = mapped_column(JSONType)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
