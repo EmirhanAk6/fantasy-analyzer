@@ -20,7 +20,11 @@ def test_local_files_not_served(client):
 
 def test_csp(client):
     csp = client.get("/api/v1/health").headers["content-security-policy"]
-    assert "script-src 'self';" in csp and "cdn" not in csp
+    directives = {d.split()[0]: d for d in csp.split("; ")}
+    assert directives["script-src"] == "script-src 'self'"
+    # Dış adres sadece oyuncu fotoğrafları için, sadece img-src'de
+    assert "https://cdn.nba.com" in directives["img-src"]
+    assert all("cdn" not in d for k, d in directives.items() if k != "img-src")
     assert "cdn.jsdelivr.net" in client.get("/api/docs").headers["content-security-policy"]
 
 

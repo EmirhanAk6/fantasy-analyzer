@@ -6,6 +6,7 @@ import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
 import { Modal } from './Modal'
+import { PlayerPhoto } from './PlayerPhoto'
 import { TradeImpact } from './TradeImpact'
 
 type Side = 'A' | 'B'
@@ -62,6 +63,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                 <label key={p.PLAYER_ID} className={`list-group-item list-group-item-action d-flex align-items-center gap-2 py-1 small ${on ? 'active' : ''}`}>
                   <input type="checkbox" className="form-check-input m-0" checked={on}
                     onChange={() => (on ? removeFromTrade(key, p.PLAYER_ID) : addToTrade(key, p.PLAYER_ID))} />
+                  <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={24} />
                   <span className="flex-grow-1">
                     <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
                     <TrendBadge player={p} punts={punts} />
@@ -81,7 +83,8 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
           <ul className="list-unstyled small mb-2">
             <li className="text-secondary">Diğer takımlardan eklenenler:</li>
             {others.map((p) => (
-              <li key={p.PLAYER_ID}>
+              <li key={p.PLAYER_ID} className="mb-1">
+                <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={22} />
                 <strong>{p.PLAYER_NAME}</strong> <small className="text-secondary">{p.FANTASY_TEAM}</small>
                 <InjuryBadge player={p} />
                 {key === 'B' && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />} ({currentZ(p, punts, mode).toFixed(2)})

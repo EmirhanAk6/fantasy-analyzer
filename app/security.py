@@ -28,12 +28,13 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Strict-Transport-Security": "max-age=31536000",
-    # Arayüz tamamen yerelden sunulur (React derlemesi); dışarıdan script yok
+    # Arayüz tamamen yerelden sunulur (React derlemesi); dışarıdan script yok.
+    # Tek dış kaynak: oyuncu fotoğrafları (NBA'in resmî görsel sunucusu, sadece img)
     "Content-Security-Policy": (
         "default-src 'self'; "
         "script-src 'self'; "
         "style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data:; "
+        "img-src 'self' data: https://cdn.nba.com; "
         "font-src 'self' data:; "
         "connect-src 'self'; "
         "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"

@@ -7,6 +7,7 @@ import { ALL_CATS, CAT_LABEL } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, ZBadge } from './Badges'
 import { Modal } from './Modal'
+import { PlayerPhoto } from './PlayerPhoto'
 
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
 
@@ -18,7 +19,7 @@ export function PlayerModal({ player }: { player: Player }) {
   const points = history.data?.items ?? []
 
   return (
-    <Modal title={<>{player.PLAYER_NAME} <small className="text-secondary">{player.TEAM_ABBREVIATION} · {player.FANTASY_TEAM}</small></>}
+    <Modal title={<><PlayerPhoto id={player.PLAYER_ID} name={player.PLAYER_NAME} size={48} />{player.PLAYER_NAME} <small className="text-secondary">{player.TEAM_ABBREVIATION} · {player.FANTASY_TEAM}</small></>}
       onClose={() => openPlayer(null)} size="xl">
       <div className="d-flex flex-wrap gap-3 align-items-center mb-3">
         <span>Toplam Z: <ZBadge z={player.TOTAL_Z} /></span>
