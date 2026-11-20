@@ -42,8 +42,10 @@ def team_summaries(df, rosters, exclude_injured=False):
     if not rows:
         return []
     out = pd.DataFrame(rows)
-    for c in CATS:  # 1 = o kategoride ligin en iyisi (TOV zaten ters çevrildi)
-        out[f"{c}_RANK"] = out[f"{c}_Z"].rank(ascending=False, method="min").astype(int)
+    # Sıra, tabloda gösterilen değere göre (1 = ligin en iyisi). Z toplamına göre sıralamak yanlış:
+    # oyuncu sayıları farklı olduğundan Z toplamı ile değer toplamı aynı sırayı vermez.
+    for c in CATS:
+        out[f"{c}_RANK"] = out[c].rank(ascending=(c == "TOV"), method="min").astype(int)
     out = out.sort_values("TOTAL_Z", ascending=False)
     records = out.astype(object).where(pd.notna(out), None).to_dict(orient="records")
     for r in records:

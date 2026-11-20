@@ -89,6 +89,13 @@ def test_league_endpoints(client):
     # Dönüş tarihi olmayan sakat oyuncu null döner (pandas 3'te NaN hatası olmamalı)
     assert {"name": "Player2 Name", "status": "Day-To-Day", "return": None} in team0["INJURED"]
     assert 1 <= team0["PTS_RANK"] <= 3
+    # Kategori sırası gösterilen değere göre: yüksek değer iyi, TOV'da düşük değer iyi
+    for c in ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "FG_PCT", "FT_PCT", "TOV"]:
+        lower_better = c == "TOV"
+        for a in teams["items"]:
+            for b in teams["items"]:
+                if (a[c] < b[c]) if lower_better else (a[c] > b[c]):
+                    assert a[f"{c}_RANK"] < b[f"{c}_RANK"], c
 
     m = client.get("/api/v1/leagues/123/matchups", params={"week": 3}).json()
     assert m["week"] == "3" and m["items"][0]["teams"][0]["wins"] == 1
