@@ -71,6 +71,8 @@ class InjuredPlayer(BaseModel):
     name: str
     status: str
     return_date: str | None = Field(None, alias="return")
+    missed: float | None = Field(None, description="Sakatlıkla kaçırması beklenen maç")
+    excluded: bool = Field(False, description="Takımın ortalama/Z toplamına katılmadı")
 
 
 class TeamSummary(BaseModel):

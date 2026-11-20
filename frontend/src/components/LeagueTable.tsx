@@ -9,15 +9,22 @@ import { Alert, TeamInjuryBadge } from './Badges'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
 
-function cellValue(t: TeamSummary, cat: Cat) {
-  const v = num(t[cat])
-  return cat.endsWith('PCT') ? `${(v * 100).toFixed(1)}%` : v
+type TableMode = 'avg' | 'ros'
+
+/** mode='ros' -> kalan sezon tahmini sütunları (PTS_ROS, PTS_ROS_RANK ...) */
+const key = (cat: Cat, mode: TableMode) => (mode === 'ros' ? `${cat}_ROS` : cat)
+
+function cellValue(t: TeamSummary, cat: Cat, mode: TableMode) {
+  const v = num(t[key(cat, mode)])
+  if (cat.endsWith('PCT')) return `${(v * 100).toFixed(1)}%`
+  return mode === 'ros' ? Math.round(v).toLocaleString('tr-TR') : v
 }
 
 export function LeagueTable() {
   const { leagueId, punts } = useAppState()
   const [collapsed, setCollapsed] = useStoredState('fp.leagueCollapsed', false)
   const [excludeInjured, setExcludeInjured] = useStoredState('fp.excludeInjured', false)
+  const [mode, setMode] = useStoredState<TableMode>('fp.leagueMode', 'avg')
   const teams = useTeams(leagueId, excludeInjured)
 
   const rows = useMemo((): (TeamSummary & { CUR: number })[] => {
@@ -41,9 +48,17 @@ export function LeagueTable() {
       {!collapsed && (
         <div className="card-body pt-0">
           <p className="text-secondary small mb-3">
-            Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Renk: ligdeki kategori sırası
-            (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
+            {mode === 'avg'
+              ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz.</>
+              : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır.</>}
+            {' '}Renk: ligdeki kategori sırası (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
           </p>
+          <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Tablo görünümü">
+            {([['avg', 'Maç Başı'], ['ros', 'Kalan Sezon (ROS)']] as const).map(([id, label]) => (
+              <button key={id} type="button" className={`btn ${mode === id ? 'btn-primary' : 'btn-outline-secondary'}`}
+                aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
+            ))}
+          </div>
           <div className="form-check form-switch mb-3">
             <input className="form-check-input" type="checkbox" id="excludeInjured" checked={excludeInjured}
               onChange={(e) => setExcludeInjured(e.target.checked)} />
@@ -76,17 +91,20 @@ export function LeagueTable() {
                     <tr key={t.TEAM}>
                       <td>{i + 1}</td>
                       <td className="text-start">
-                        <strong>{t.TEAM}</strong> <small className="text-secondary">({t.PLAYERS})</small>
+                        <strong>{t.TEAM}</strong>{' '}
+                        <small className="text-secondary">
+                          ({mode === 'ros' ? `~${Math.round(num(t.GP_ROS))} maç` : t.PLAYERS})
+                        </small>
                         <TeamInjuryBadge injured={t.INJURED} />
                       </td>
                       <td>{t.RANK ?? '-'}</td>
                       <td>{t.RECORD ?? '-'}</td>
                       <td><span className={`badge ${t.CUR >= 0 ? 'bg-success' : 'bg-danger'}`}>{t.CUR.toFixed(2)}</span></td>
                       {ALL_CATS.map((c) => {
-                        const rank = num(t[`${c}_RANK`])
+                        const rank = num(t[`${key(c, mode)}_RANK`])
                         return (
                           <td key={c} style={{ color: rankColor(rank, n), opacity: punts.includes(c) ? 0.35 : 1 }}>
-                            {cellValue(t, c)}<small className="text-secondary ms-1">#{rank}</small>
+                            {cellValue(t, c, mode)}<small className="text-secondary ms-1">#{rank}</small>
                           </td>
                         )
                       })}
