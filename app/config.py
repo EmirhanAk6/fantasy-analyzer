@@ -44,6 +44,7 @@ ESPN_INJURIES_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nb
 SEASON_END_MONTH_DAY = (4, 12)   # normal sezonun yaklaşık bitişi (12 Nisan)
 DEFAULT_OUT_DAYS = 10            # "Out" ama dönüş tarihi yok -> varsayılan
 DEFAULT_DTD_GAMES = 1            # "Day-To-Day" ve dönüş tarihi yok -> 1 maç
+LONG_INJURY_GAMES = 3            # Bundan fazla maç kaçıracak oyuncu takımın ortalama/Z toplamına katılmaz
 
 # ---------- Önbellek süreleri (saniye) ----------
 STATS_CACHE_SECONDS = 600

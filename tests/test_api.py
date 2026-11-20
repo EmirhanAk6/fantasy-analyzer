@@ -87,7 +87,8 @@ def test_league_endpoints(client):
     assert teams["unmatched"] == ["Ghost Player (Team 0)"]
     team0 = next(t for t in teams["items"] if t["TEAM"] == "Team 0")
     # Dönüş tarihi olmayan sakat oyuncu null döner (pandas 3'te NaN hatası olmamalı)
-    assert {"name": "Player2 Name", "status": "Day-To-Day", "return": None} in team0["INJURED"]
+    p2 = next(i for i in team0["INJURED"] if i["name"] == "Player2 Name")
+    assert p2["status"] == "Day-To-Day" and p2["return"] is None and p2["excluded"] is False
     assert 1 <= team0["PTS_RANK"] <= 3
     # Kategori sırası gösterilen değere göre: yüksek değer iyi, TOV'da düşük değer iyi
     for c in ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "FG_PCT", "FT_PCT", "TOV"]:
@@ -102,7 +103,22 @@ def test_league_endpoints(client):
     assert client.get("/api/v1/leagues/abc/teams").status_code == 422
 
 
-def test_exclude_injured_lowers_totals(client):
+def test_long_injury_excluded_from_averages(client):
+    """3 maçtan fazla kaçıracak oyuncu (Player1, dönüş 2099) ortalama/Z'ye katılmaz, ROS toplamı yine gelir."""
+    players = {p["PLAYER_NAME"]: p for p in client.get("/api/v1/players", params={"fantasy_team": "Team 0", "min_minutes": 0}).json()["items"]}
+    team0 = next(t for t in client.get("/api/v1/leagues/123/teams").json()["items"] if t["TEAM"] == "Team 0")
+    kept = [p for n, p in players.items() if n != "Player1 Name"]
+    assert team0["PLAYERS"] == len(kept)
+    assert team0["PTS"] == round(sum(p["PTS"] for p in kept), 1)
+    assert next(i for i in team0["INJURED"] if i["name"] == "Player1 Name")["excluded"] is True
+    # Kalan sezon: tüm kadronun ROS toplamı + sırası
+    assert team0["PTS_ROS"] == round(sum(p["PTS_ROS"] for p in players.values()), 0)
+    assert 1 <= team0["PTS_ROS_RANK"] <= 3 and 0 <= team0["FG_PCT_ROS"] <= 1
+
+
+def test_exclude_injured_lowers_totals(client, monkeypatch):
+    from app.services import teams
+    monkeypatch.setattr(teams, "LONG_INJURY_GAMES", 10_000)  # uzun sakatlık kuralı devre dışı: sadece Out filtresini test et
     a = client.get("/api/v1/leagues/123/teams").json()["items"]
     b = client.get("/api/v1/leagues/123/teams", params={"exclude_injured": True}).json()["items"]
     pa = next(t for t in a if t["TEAM"] == "Team 0")["PLAYERS"]

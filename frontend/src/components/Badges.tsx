@@ -46,7 +46,12 @@ export function InjuryBadge({ player }: { player: Player }) {
 export function TeamInjuryBadge({ injured }: { injured: InjuredPlayer[] }) {
   if (!injured.length) return null
   const outs = injured.filter((i) => isOut(i.status)).length
-  const title = injured.map((i) => `${i.name}: ${i.status}${i.return ? ` (dönüş ${i.return})` : ''}`).join('\n')
+  const title = injured.map((i) => [
+    `${i.name}: ${i.status}`,
+    i.return ? ` (dönüş ${i.return})` : '',
+    i.missed ? `, ~${i.missed} maç` : '',
+    i.excluded ? ' – ortalamaya katılmadı' : '',
+  ].join('')).join('\n')
   return (
     <span className={`badge ${outs ? 'bg-danger' : 'bg-warning text-dark'} ms-1`} style={{ cursor: 'help' }} title={title}>
       🚑 {injured.length}

@@ -50,6 +50,10 @@ export interface InjuredPlayer {
   name: string
   status: string
   return: string | null
+  /** Sakatlıkla kaçırması beklenen maç */
+  missed?: number | null
+  /** Takımın ortalama/Z toplamına katılmadı (uzun süreli sakatlık veya Out filtresi) */
+  excluded?: boolean
 }
 
 export interface TeamSummary {
