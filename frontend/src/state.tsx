@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 
 import type { Cat } from './api/types'
 import { useStoredState } from './lib/storage'
-import type { StatMode } from './lib/stats'
+import { DEFAULT_CATS, orderCats, type StatMode } from './lib/stats'
 
 interface AppState {
   leagueId: string
@@ -12,6 +12,9 @@ interface AppState {
   setStatMode: (m: StatMode) => void
   punts: Cat[]
   togglePunt: (c: Cat) => void
+  /** Seçili ligin puanlanan kategorileri, gösterim sırasında (oyuncu listesinden gelir; bilinmiyorsa standart 9) */
+  cats: Cat[]
+  setLeagueCats: (c: Cat[] | undefined) => void
   tradeA: number[]
   tradeB: number[]
   /** Verilen oyuncu → gideceği takım (eklendiği andaki karşı takım). Birden çok takımla takas için. */
@@ -33,6 +36,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [leagueId, setLeagueId] = useStoredState('fp.leagueId', '')
   const [statMode, setStatMode] = useStoredState<StatMode>('fp.statMode', 'avg')
   const [punts, setPunts] = useStoredState<Cat[]>('fp.punts', [])
+  const [leagueCats, setLeagueCatsRaw] = useState<Cat[]>(DEFAULT_CATS)
+  const cats = useMemo(() => orderCats(leagueCats), [leagueCats])
+  const setLeagueCats = useCallback((c: Cat[] | undefined) => {
+    const next = c && c.length ? c : DEFAULT_CATS
+    setLeagueCatsRaw((prev) => (prev.join() === next.join() ? prev : next))
+  }, [])
   const [tradeA, setTradeA] = useState<number[]>([])
   const [tradeB, setTradeB] = useState<number[]>([])
   const [tradeTeams, setTradeTeams] = useState<{ A: string; B: string }>({ A: '', B: '' })
@@ -82,10 +91,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt,
+      leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
     }),
-    [leagueId, setLeagueId, statMode, punts, togglePunt, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

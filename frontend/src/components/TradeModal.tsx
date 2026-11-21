@@ -20,13 +20,13 @@ function DestBadge({ team }: { team: string }) {
 
 export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamName: string | null }) {
   const {
-    tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts,
+    tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts, cats,
   } = useAppState()
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
   const teamA = tradeA.map((id) => byId.get(id)).filter((p): p is Player => !!p)
   const teamB = tradeB.map((id) => byId.get(id)).filter((p): p is Player => !!p)
-  const zA = teamA.reduce((s, p) => s + currentZ(p, punts, mode), 0)
-  const zB = teamB.reduce((s, p) => s + currentZ(p, punts, mode), 0)
+  const zA = teamA.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
+  const zB = teamB.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
   const diff = zA - zB
   const empty = !teamA.length && !teamB.length
   const injured = [...teamA.map((p) => ['A', p] as const), ...teamB.map((p) => ['B', p] as const)].filter(([, p]) => p.INJ_STATUS)
@@ -41,7 +41,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
   }, [selB, tradeTeams.B, setTradeTeam])
 
   const side = (key: Side, label: string, cls: string, team: string, picked: Player[], z: number) => {
-    const roster = teamRoster(players, team, punts, mode)
+    const roster = teamRoster(players, team, punts, mode, cats)
     const pickedIds = new Set(picked.map((p) => p.PLAYER_ID))
     // Oyuncu tablosundan eklenmiş, seçili takımda olmayan oyuncular
     const others = picked.filter((p) => p.FANTASY_TEAM !== team)
@@ -70,7 +70,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                     <InjuryBadge player={p} />
                     {key === 'B' && on && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />}
                   </span>
-                  <span className="font-monospace">{currentZ(p, punts, mode).toFixed(2)}</span>
+                  <span className="font-monospace">{currentZ(p, punts, mode, cats).toFixed(2)}</span>
                 </label>
               )
             })}
@@ -87,7 +87,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                 <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={22} />
                 <strong>{p.PLAYER_NAME}</strong> <small className="text-secondary">{p.FANTASY_TEAM}</small>
                 <InjuryBadge player={p} />
-                {key === 'B' && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />} ({currentZ(p, punts, mode).toFixed(2)})
+                {key === 'B' && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />} ({currentZ(p, punts, mode, cats).toFixed(2)})
                 <button className="btn btn-sm text-danger py-0" title="Çıkar" onClick={() => removeFromTrade(key, p.PLAYER_ID)}>[x]</button>
               </li>
             ))}
@@ -148,7 +148,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                 </tr>
               </thead>
               <tbody>
-                {tradeCategories(teamA, teamB, mode).map((r) => (
+                {tradeCategories(teamA, teamB, mode, cats).map((r) => (
                   <tr key={r.label}>
                     <td className="fw-bold">{r.label}</td>
                     <td>{r.a}{r.subA && <><br /><small className="text-secondary">{r.subA}</small></>}</td>

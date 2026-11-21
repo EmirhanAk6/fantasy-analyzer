@@ -3,7 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { ApiError } from '../api/client'
 import { usePlayerHistory, usePlayerInjuries } from '../api/hooks'
 import type { Player } from '../api/types'
-import { ALL_CATS, CAT_LABEL } from '../lib/stats'
+import { CAT_LABEL, CAT_TITLE, fmtCat } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, ZBadge } from './Badges'
 import { Modal } from './Modal'
@@ -12,7 +12,7 @@ import { PlayerPhoto } from './PlayerPhoto'
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
 
 export function PlayerModal({ player }: { player: Player }) {
-  const { openPlayer } = useAppState()
+  const { openPlayer, cats } = useAppState()
   const history = usePlayerHistory(player.PLAYER_ID)
   const injuries = usePlayerInjuries(player.PLAYER_ID)
   const noDb = history.error instanceof ApiError && history.error.status === 503
@@ -29,10 +29,10 @@ export function PlayerModal({ player }: { player: Player }) {
       </div>
       <div className="table-responsive mb-3">
         <table className="table table-sm table-bordered text-center mb-0 small">
-          <thead><tr><th></th>{ALL_CATS.map((c) => <th key={c}>{CAT_LABEL[c]}</th>)}</tr></thead>
+          <thead><tr><th></th>{cats.map((c) => <th key={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</th>)}</tr></thead>
           <tbody>
-            <tr><th>Maç başı</th>{ALL_CATS.map((c) => <td key={c}>{c.endsWith('PCT') ? `${((player[c] as number) * 100).toFixed(1)}%` : (player[c] as number)?.toFixed(1)}</td>)}</tr>
-            <tr><th>Z</th>{ALL_CATS.map((c) => <td key={c}>{(player[`${c}_Z`] as number)?.toFixed(2)}</td>)}</tr>
+            <tr><th>Maç başı</th>{cats.map((c) => <td key={c}>{fmtCat(typeof player[c] === 'number' ? (player[c] as number) : null, c, 'avg')}</td>)}</tr>
+            <tr><th>Z</th>{cats.map((c) => <td key={c}>{(player[`${c}_Z`] as number)?.toFixed(2) ?? '-'}</td>)}</tr>
           </tbody>
         </table>
       </div>

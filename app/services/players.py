@@ -8,7 +8,9 @@ import pandas as pd
 from app.config import (
     BASE_COLS,
     CATS,
-    COUNTING,
+    COUNTING_ALL,
+    LOWER_IS_BETTER,
+    RATIO_CATS,
     FORM_DAYS,
     FORM_FULL_GAMES,
     FORM_WEIGHT,
@@ -70,6 +72,14 @@ def _compute_player_table():
         recent = pd.DataFrame(columns=["PLAYER_ID", "GP"] + TOTAL_COLS)
 
     df = raw[["PLAYER_ID", "TEAM_ID"] + BASE_COLS].copy()
+    # Double/triple-double sayıları maç başı modda da toplam gelebilir: maç başı değeri toplamdan hesaplanır
+    dd = totals[["PLAYER_ID", "DD2", "TD3"]].rename(columns={"DD2": "_DD2", "TD3": "_TD3"})
+    df = df.merge(dd, on="PLAYER_ID", how="left")
+    gp = df["GP"].replace(0, float("nan"))
+    for c in ("DD2", "TD3"):
+        df[c] = (df[f"_{c}"].fillna(0) / gp).fillna(0).round(2)
+    df = df.drop(columns=["_DD2", "_TD3"])
+    df["ATO"] = (df["AST"] / df["TOV"].replace(0, float("nan"))).round(2)
     # Pozisyonlar (G, F, C, G-F ...); kaynak hata verirse "-" kalır
     try:
         positions = nba_stats.player_positions(season)
@@ -105,55 +115,71 @@ def _compute_player_table():
     # Form ağırlığı: son 15 günde maç sayısı arttıkça 0 -> FORM_WEIGHT
     df["FORM_W"] = (FORM_WEIGHT * (df["GP_L15"] / FORM_FULL_GAMES).clip(upper=1)).round(2)
 
+    # Yeni sütunlar sözlükte toplanıp tek seferde eklenir (pandas'ta tek tek eklemek yavaş)
+    new = {}
     for c in TOTAL_COLS:
         df[f"{c}_TOT"] = df[f"{c}_TOT"].fillna(0)
         season_pg = df[f"{c}_TOT"] / df["GP"].replace(0, float("nan"))
         form_pg = df[f"{c}_L15T"] / gp15
-        df[f"{c}_L15"] = form_pg.fillna(0).round(1)
+        new[f"{c}_L15"] = form_pg.fillna(0).round(1)
         blended = (1 - df["FORM_W"]) * season_pg + df["FORM_W"] * form_pg.fillna(season_pg)
-        df[f"{c}_ROS"] = (blended * df["GP_ROS"]).fillna(0).round(1)
-        df.drop(columns=f"{c}_L15T", inplace=True)
+        new[f"{c}_ROS"] = (blended * df["GP_ROS"]).fillna(0).round(1)
+    df = _add(df.drop(columns=[f"{c}_L15T" for c in TOTAL_COLS]), new)
 
-    for made, att, out in [("FGM", "FGA", "FG_PCT_L15"), ("FTM", "FTA", "FT_PCT_L15")]:
-        df[out] = (df[f"{made}_L15"] / df[f"{att}_L15"].replace(0, float("nan"))).fillna(0).round(3)
+    # Oran kategorilerinin son 15 gün değeri (FG%, FT%, 3PT%, A/T)
+    new = {}
+    for cat, (made, att) in RATIO_CATS.items():
+        digits = 2 if cat == "ATO" else 3
+        new[f"{cat}_L15"] = (df[f"{made}_L15"] / df[f"{att}_L15"].replace(0, float("nan"))).fillna(0).round(digits)
+    df = _add(df, new)
 
     # Ortalama/standart sapma sadece 15+ dakika oynayan havuzdan,
-    # ama skorlar herkese uygulanır (kadrodaki yedekler de değer alsın diye)
+    # ama skorlar herkese uygulanır (kadrodaki yedekler de değer alsın diye).
+    # Oranlar hacim ağırlıklı: impact = pay − payda × lig oranı (az şut atıp yüksek yüzde tutturan şişmesin)
     pool = df[df["MIN"] >= MIN_MINUTES]
-    lg_fg = pool["FGM"].sum() / pool["FGA"].sum()
-    lg_ft = pool["FTM"].sum() / pool["FTA"].sum()
-    df["FG_IMPACT"] = df["FGM"] - df["FGA"] * lg_fg
-    df["FT_IMPACT"] = df["FTM"] - df["FTA"] * lg_ft
+    league_ratio = {cat: pool[made].sum() / pool[att].sum() for cat, (made, att) in RATIO_CATS.items()}
+    df = _add(df, {f"{cat}_IMPACT": df[made] - df[att] * league_ratio[cat] for cat, (made, att) in RATIO_CATS.items()})
     pool = df[df["MIN"] >= MIN_MINUTES]
 
-    for cat in COUNTING:
-        z = (df[cat] - pool[cat].mean()) / pool[cat].std()
-        df[f"{cat}_Z"] = -z if cat == "TOV" else z
-    for raw_cat, impact in [("FG_PCT", "FG_IMPACT"), ("FT_PCT", "FT_IMPACT")]:
-        df[f"{raw_cat}_Z"] = (df[impact] - pool[impact].mean()) / pool[impact].std()
+    def zscore(values, ref):
+        std = ref.std()
+        return (values - ref.mean()) / std if std else values * 0
 
-    z_cols = [f"{c}_Z" for c in CATS]
-    df[z_cols] = df[z_cols].fillna(0)
-    df["TOTAL_Z"] = df[z_cols].sum(axis=1)
-
-    # Son 15 gün Z-skoru (aynı lig ortalamasına göre) ve form trendi
-    for cat in COUNTING:
-        z = (df[f"{cat}_L15"] - pool[cat].mean()) / pool[cat].std()
-        df[f"{cat}_Z_L15"] = -z if cat == "TOV" else z
-    for raw_cat, made, att, impact, lg in [
-        ("FG_PCT", "FGM", "FGA", "FG_IMPACT", lg_fg),
-        ("FT_PCT", "FTM", "FTA", "FT_IMPACT", lg_ft),
-    ]:
-        imp15 = df[f"{made}_L15"] - df[f"{att}_L15"] * lg
-        df[f"{raw_cat}_Z_L15"] = (imp15 - pool[impact].mean()) / pool[impact].std()
-    z15 = [f"{c}_Z_L15" for c in CATS]
-    df[z15] = df[z15].fillna(0)
-    has_form = df["GP_L15"] > 0
-    df["TOTAL_Z_L15"] = df[z15].sum(axis=1).where(has_form, 0).round(2)
-    df["FORM_TREND"] = (df["TOTAL_Z_L15"] - df["TOTAL_Z"]).where(has_form, 0).round(2)
+    new = {}
+    for cat in COUNTING_ALL:
+        sign = -1 if cat in LOWER_IS_BETTER else 1
+        new[f"{cat}_Z"] = sign * zscore(df[cat], pool[cat])
+        # Son 15 gün Z-skoru (aynı lig ortalamasına göre)
+        new[f"{cat}_Z_L15"] = sign * zscore(df[f"{cat}_L15"], pool[cat])
+    for cat, (made, att) in RATIO_CATS.items():
+        impact = pool[f"{cat}_IMPACT"]
+        new[f"{cat}_Z"] = zscore(df[f"{cat}_IMPACT"], impact)
+        new[f"{cat}_Z_L15"] = zscore(df[f"{made}_L15"] - df[f"{att}_L15"] * league_ratio[cat], impact)
+    df = _add(df, {k: v.fillna(0) for k, v in new.items()})
+    # Toplam Z varsayılan 9 kategoriyle; lige özel toplam apply_categories() ile
+    apply_categories(df, CATS)
 
     df["NORM"] = df["PLAYER_NAME"].map(norm)
     df["SHORT"] = df["NORM"].map(short_key)
+    return df
+
+
+def _add(df, cols):
+    """Sütunları tek seferde ekler (varsa üzerine yazar)."""
+    return pd.concat([df.drop(columns=[c for c in cols if c in df]), pd.DataFrame(cols, index=df.index)], axis=1)
+
+
+def apply_categories(df, cats):
+    """TOTAL_Z, TOTAL_Z_L15 ve FORM_TREND'i verilen kategorilerle (ligin kategorileri) yeniden hesaplar.
+    Eski yayın verisinde olmayan kategori sütunları 0 sayılır. df'yi değiştirir ve döndürür."""
+    def total(suffix):
+        cols = [f"{c}_Z{suffix}" for c in cats]
+        return df.reindex(columns=cols).fillna(0).sum(axis=1)
+
+    df["TOTAL_Z"] = total("")
+    has_form = df["GP_L15"] > 0 if "GP_L15" in df else pd.Series(False, index=df.index)
+    df["TOTAL_Z_L15"] = total("_L15").where(has_form, 0).round(2)
+    df["FORM_TREND"] = (df["TOTAL_Z_L15"] - df["TOTAL_Z"]).where(has_form, 0).round(2)
     return df
 
 

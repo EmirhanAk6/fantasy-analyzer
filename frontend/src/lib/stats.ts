@@ -1,11 +1,37 @@
 // İstatistik görünümü, Z-skor ve takas hesapları (saf fonksiyonlar)
 import type { Cat, Player } from '../api/types'
 
-export const ALL_CATS: Cat[] = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV']
-export const COUNTING_CATS: Cat[] = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'TOV']
+/** Standart Yahoo 9 kategori (lig kategorileri bilinmiyorsa). */
+export const DEFAULT_CATS: Cat[] = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV']
+/** Geriye uyumluluk: varsayılan kategoriler */
+export const ALL_CATS = DEFAULT_CATS
 export const CAT_LABEL: Record<Cat, string> = {
   PTS: 'PTS', REB: 'REB', AST: 'AST', STL: 'STL', BLK: 'BLK', FG3M: '3PM', FG_PCT: 'FG%', FT_PCT: 'FT%', TOV: 'TOV',
+  FG3_PCT: '3P%', DD2: 'DD', TD3: 'TD', OREB: 'OREB', DREB: 'DREB', ATO: 'A/T', FGM: 'FGM', FTM: 'FTM',
 }
+export const CAT_TITLE: Partial<Record<Cat, string>> = {
+  FG3_PCT: 'Üçlük yüzdesi', DD2: 'Double-double', TD3: 'Triple-double', OREB: 'Hücum ribaundu',
+  DREB: 'Savunma ribaundu', ATO: 'Asist / top kaybı oranı',
+}
+/** Oran kategorileri: [pay, payda]. Takım değeri toplamlardan hesaplanır. */
+export const RATIO: Partial<Record<Cat, [string, string]>> = {
+  FG_PCT: ['FGM', 'FGA'], FT_PCT: ['FTM', 'FTA'], FG3_PCT: ['FG3M', 'FG3A'], ATO: ['AST', 'TOV'],
+}
+export const isRatio = (c: Cat) => c in RATIO
+/** Yüzde olarak gösterilen kategoriler (A/T oran ama yüzde değil) */
+export const isPct = (c: Cat) => c === 'FG_PCT' || c === 'FT_PCT' || c === 'FG3_PCT'
+export const lowerIsBetter = (c: Cat) => c === 'TOV'
+/** Tablolardaki sütun sırası: sayaçlar, oranlar, en sonda TOV */
+const DISPLAY_ORDER: Cat[] = [
+  'PTS', 'REB', 'OREB', 'DREB', 'AST', 'STL', 'BLK', 'FG3M', 'FGM', 'FTM', 'DD2', 'TD3',
+  'FG_PCT', 'FT_PCT', 'FG3_PCT', 'ATO', 'TOV',
+]
+/** Ligin kategorileri gösterim sırasında (bilinmeyenler atılır). */
+export function orderCats(cats: Cat[]): Cat[] {
+  return DISPLAY_ORDER.filter((c) => cats.includes(c))
+}
+/** Sadece sayaç kategorileri (oranlar hariç) */
+export const COUNTING_CATS: Cat[] = DEFAULT_CATS.filter((c) => !isRatio(c))
 
 export type StatMode = 'avg' | 'l15' | 'tot' | 'ros'
 export const MODES: { id: StatMode; label: string }[] = [
@@ -39,26 +65,44 @@ export function fmtVal(v: number, mode: StatMode): string {
   return isPerGame(mode) ? v.toFixed(1) : Math.round(v).toString()
 }
 
+/** Kategori değerini gösterir: yüzde, A/T oranı (2 basamak), DD/TD maç başı 2 basamak, diğer sayaçlar fmtVal. */
+export function fmtCat(v: number | null, cat: Cat, mode: StatMode): string {
+  if (v === null) return '-'
+  if (isPct(cat)) return `${(v * 100).toFixed(1)}%`
+  if (cat === 'ATO') return v.toFixed(2)
+  if ((cat === 'DD2' || cat === 'TD3') && isPerGame(mode)) return v.toFixed(2)
+  return fmtVal(v, mode)
+}
+
 /** Kategori Z-skoru; son 15 gün görünümünde form Z-skoru. */
 export function zOf(p: Player, cat: Cat, mode: StatMode): number {
   return num(mode === 'l15' ? p[`${cat}_Z_L15`] : p[`${cat}_Z`])
 }
 
-/** Yüzde kategorisi değeri (0-1). */
-export function pctOf(p: Player, cat: 'FG_PCT' | 'FT_PCT', mode: StatMode): number {
-  return num(mode === 'l15' ? p[`${cat}_L15`] : p[cat])
+/** Oran kategorisi değeri (FG%, 3P% 0-1; A/T). Toplam/kalan sezon görünümünde pay/payda toplamından. */
+export function pctOf(p: Player, cat: Cat, mode: StatMode): number {
+  if (mode === 'avg') return num(p[cat])
+  if (mode === 'l15') return num(p[`${cat}_L15`])
+  const [made, att] = RATIO[cat] ?? [cat, '']
+  const a = statVal(p, att, mode)
+  return a > 0 ? statVal(p, made, mode) / a : 0
 }
 
-/** Punt edilen kategoriler hariç toplam Z. */
-export function currentZ(p: Player, punts: Cat[], mode: StatMode): number {
-  const z = ALL_CATS.filter((c) => !punts.includes(c)).reduce((s, c) => s + zOf(p, c, mode), 0)
+/** Oyuncunun kategori değeri (sayaç ya da oran). */
+export function catVal(p: Player, cat: Cat, mode: StatMode): number {
+  return isRatio(cat) ? pctOf(p, cat, mode) : statVal(p, cat, mode)
+}
+
+/** Punt edilen kategoriler hariç, ligin kategorileriyle toplam Z. */
+export function currentZ(p: Player, punts: Cat[], mode: StatMode, cats: Cat[] = DEFAULT_CATS): number {
+  const z = cats.filter((c) => !punts.includes(c)).reduce((s, c) => s + zOf(p, c, mode), 0)
   return Math.round(z * 100) / 100
 }
 
 /** Form trendi: (son 15 gün Z − sezon Z), punt hariç. Son 15 günde maç yoksa null. */
-export function formTrend(p: Player, punts: Cat[]): number | null {
+export function formTrend(p: Player, punts: Cat[], cats: Cat[] = DEFAULT_CATS): number | null {
   if (!p.GP_L15) return null
-  return ALL_CATS.filter((c) => !punts.includes(c)).reduce(
+  return cats.filter((c) => !punts.includes(c)).reduce(
     (s, c) => s + num(p[`${c}_Z_L15`]) - num(p[`${c}_Z`]), 0,
   )
 }
@@ -92,11 +136,20 @@ export function fantasyTeams(players: Player[]): string[] {
 }
 
 /** Bir fantazi takımının oyuncuları, seçili görünümdeki Z-skora göre büyükten küçüğe. */
-export function teamRoster(players: Player[], team: string, punts: Cat[], mode: StatMode): Player[] {
+export function teamRoster(players: Player[], team: string, punts: Cat[], mode: StatMode, cats: Cat[] = DEFAULT_CATS): Player[] {
   if (!team) return []
   return players
     .filter((p) => p.FANTASY_TEAM === team)
-    .sort((a, b) => currentZ(b, punts, mode) - currentZ(a, punts, mode))
+    .sort((a, b) => currentZ(b, punts, mode, cats) - currentZ(a, punts, mode, cats))
+}
+
+/** Oyuncu grubunun kategori değeri: sayaçlarda toplam, oranlarda pay/payda toplamı (payda yoksa null). */
+export function groupVal(group: Player[], cat: Cat, mode: StatMode): number | null {
+  const sum = (key: string) => group.reduce((s, p) => s + statVal(p, key, mode), 0)
+  const ratio = RATIO[cat]
+  if (!ratio) return sum(cat)
+  const att = sum(ratio[1])
+  return att > 0 ? sum(ratio[0]) / att : null
 }
 
 export interface CategoryDiff {
@@ -109,35 +162,33 @@ export interface CategoryDiff {
   subB?: string
 }
 
-export function tradeCategories(teamA: Player[], teamB: Player[], mode: StatMode): CategoryDiff[] {
+/** Fark metni ve iyi/kötü: yüzdelerde "puan", A/T'de 2 basamak, sayaçlarda görünüme göre. */
+function diffOf(cat: Cat, a: number | null, b: number | null, mode: StatMode): { diff: string; good: boolean | null } {
+  if (a === null || b === null) return { diff: '-', good: null }
+  const pct = isPct(cat)
+  const d = pct ? (a - b) * 100 : a - b
+  const eps = pct ? 0.05 : cat === 'ATO' ? 0.005 : 1e-9
+  const sign = d > 0 ? '+' : ''
+  const text = pct ? `${sign}${d.toFixed(1)} puan` : cat === 'ATO' ? `${sign}${d.toFixed(2)}` : `${sign}${fmtCat(d, cat, mode)}`
+  return { diff: text, good: Math.abs(d) < eps ? null : lowerIsBetter(cat) ? d < 0 : d > 0 }
+}
+
+/** İki oyuncu grubunun (alınan / verilen) ligin kategorilerindeki karşılaştırması. */
+export function tradeCategories(teamA: Player[], teamB: Player[], mode: StatMode, cats: Cat[] = DEFAULT_CATS): CategoryDiff[] {
   const sum = (team: Player[], key: string) => team.reduce((s, p) => s + statVal(p, key, mode), 0)
-  const rows: CategoryDiff[] = COUNTING_CATS.map((cat) => {
-    const a = sum(teamA, cat)
-    const b = sum(teamB, cat)
-    const d = a - b
-    const good = Math.abs(d) < 1e-9 ? null : cat === 'TOV' ? d < 0 : d > 0
-    return { label: CAT_LABEL[cat], a: fmtVal(a, mode), b: fmtVal(b, mode), diff: `${d > 0 ? '+' : ''}${fmtVal(d, mode)}`, good }
-  })
-  // FG% ve FT%: isabet / deneme toplamından
-  for (const [label, made, att] of [['FG%', 'FGM', 'FGA'], ['FT%', 'FTM', 'FTA']] as const) {
-    const mA = sum(teamA, made), aA = sum(teamA, att), mB = sum(teamB, made), aB = sum(teamB, att)
-    const pA = aA > 0 ? mA / aA : null
-    const pB = aB > 0 ? mB / aB : null
-    const fmt = (p: number | null) => (p === null ? '-' : `${(p * 100).toFixed(1)}%`)
-    let diff = '-'
-    let good: boolean | null = null
-    if (pA !== null && pB !== null) {
-      const d = (pA - pB) * 100
-      diff = `${d > 0 ? '+' : ''}${d.toFixed(1)} puan`
-      good = Math.abs(d) < 0.05 ? null : d > 0
+  const ordered = orderCats(cats)
+  // Sayaçlar önce, oranlar sonra (eski düzen: TOV sayaçlarla birlikte)
+  return [...ordered.filter((c) => !isRatio(c)), ...ordered.filter(isRatio)].map((cat) => {
+    const a = groupVal(teamA, cat, mode)
+    const b = groupVal(teamB, cat, mode)
+    const row: CategoryDiff = { label: CAT_LABEL[cat], a: fmtCat(a, cat, mode), b: fmtCat(b, cat, mode), ...diffOf(cat, a, b, mode) }
+    const ratio = RATIO[cat]
+    if (ratio && isPct(cat)) {
+      if (a !== null) row.subA = `${fmtVal(sum(teamA, ratio[0]), mode)}/${fmtVal(sum(teamA, ratio[1]), mode)}`
+      if (b !== null) row.subB = `${fmtVal(sum(teamB, ratio[0]), mode)}/${fmtVal(sum(teamB, ratio[1]), mode)}`
     }
-    rows.push({
-      label, a: fmt(pA), b: fmt(pB), diff, good,
-      subA: pA === null ? undefined : `${fmtVal(mA, mode)}/${fmtVal(aA, mode)}`,
-      subB: pB === null ? undefined : `${fmtVal(mB, mode)}/${fmtVal(aB, mode)}`,
-    })
-  }
-  return rows
+    return row
+  })
 }
 
 // ---------- Takas sonrası takım durumu ----------
@@ -145,9 +196,8 @@ export interface TeamTotals {
   team: string
   players: number
   z: number
-  /** Sayaç kategorileri toplam; FG_PCT / FT_PCT oran (0-1), deneme yoksa null. */
-  cats: Record<Cat, number | null>
-  made: Record<'FG' | 'FT', [number, number]>
+  /** Sayaç kategorileri toplam; oran kategorileri (FG%, 3P%, A/T) pay/payda, payda yoksa null. */
+  cats: Partial<Record<Cat, number | null>>
 }
 
 /** Verilen oyuncunun gideceği takım: eklendiği andaki karşı takım, yoksa şu an seçili karşı takım. */
@@ -174,29 +224,24 @@ export function applyTrade(
 }
 
 /** Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si. */
-export function teamTotals(players: Player[], team: string, punts: Cat[], mode: StatMode): TeamTotals {
+export function teamTotals(players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS): TeamTotals {
   const roster = players.filter((p) => p.FANTASY_TEAM === team)
-  const sum = (key: string) => roster.reduce((s, p) => s + statVal(p, key, mode), 0)
-  const cats = {} as Record<Cat, number | null>
-  for (const c of COUNTING_CATS) cats[c] = sum(c)
-  const fg: [number, number] = [sum('FGM'), sum('FGA')]
-  const ft: [number, number] = [sum('FTM'), sum('FTA')]
-  cats.FG_PCT = fg[1] > 0 ? fg[0] / fg[1] : null
-  cats.FT_PCT = ft[1] > 0 ? ft[0] / ft[1] : null
-  const z = Math.round(roster.reduce((s, p) => s + currentZ(p, punts, mode), 0) * 100) / 100
-  return { team, players: roster.length, z, cats, made: { FG: fg, FT: ft } }
+  const cats: Partial<Record<Cat, number | null>> = {}
+  for (const c of leagueCats) cats[c] = groupVal(roster, c, mode)
+  const z = Math.round(roster.reduce((s, p) => s + currentZ(p, punts, mode, leagueCats), 0) * 100) / 100
+  return { team, players: roster.length, z, cats }
 }
 
 /** Ligdeki sıra (1 = en iyi). TOV'da az olan iyidir; değeri olmayan takım en sona. */
 export function leagueRank(all: TeamTotals[], team: string, key: Cat | 'Z'): number {
-  const val = (t: TeamTotals) => (key === 'Z' ? t.z : t.cats[key])
+  const val = (t: TeamTotals) => (key === 'Z' ? t.z : t.cats[key] ?? null)
   const me = all.find((t) => t.team === team)
   if (!me) return 0
   const v = val(me)
   if (v === null) return all.length
   const better = all.filter((t) => {
     const o = val(t)
-    return o !== null && (key === 'TOV' ? o < v - 1e-9 : o > v + 1e-9)
+    return o !== null && (key !== 'Z' && lowerIsBetter(key) ? o < v - 1e-9 : o > v + 1e-9)
   })
   return better.length + 1
 }
@@ -228,13 +273,12 @@ export interface TeamImpact {
 /** Takas öncesi/sonrası takım durumu: kategori toplamları, lig sıraları ve yeni kadro. */
 export function tradeImpact(
   players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, punts: Cat[], mode: StatMode,
-  giveTo: Record<number, string> = {},
+  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS,
 ): TeamImpact[] {
   const after = applyTrade(players, receive, give, myTeam, otherTeam, giveTo)
   const teams = fantasyTeams(players)
-  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode))
-  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode))
-  const pct = (v: number | null) => (v === null ? '-' : `${(v * 100).toFixed(1)}%`)
+  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats))
+  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats))
 
   // Takasa katılan tüm takımlar: benim takımım, seçili karşı takım, alınan oyuncuların takımları, verilenlerin hedefleri
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
@@ -246,28 +290,19 @@ export function tradeImpact(
   return [...new Set(involved)].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
     const b = allBefore.find((t) => t.team === team)!
     const a = allAfter.find((t) => t.team === team)!
-    const rows: ImpactRow[] = ALL_CATS.map((cat) => {
-      const vb = b.cats[cat], va = a.cats[cat]
-      const isPct = cat === 'FG_PCT' || cat === 'FT_PCT'
-      let diff = '-'
-      let good: boolean | null = null
-      if (vb !== null && va !== null) {
-        const d = isPct ? (va - vb) * 100 : va - vb
-        const eps = isPct ? 0.05 : 1e-9
-        diff = isPct ? `${d > 0 ? '+' : ''}${d.toFixed(1)} puan` : `${d > 0 ? '+' : ''}${fmtVal(d, mode)}`
-        good = Math.abs(d) < eps ? null : cat === 'TOV' ? d < 0 : d > 0
-      }
+    const rows: ImpactRow[] = orderCats(cats).map((cat) => {
+      const vb = b.cats[cat] ?? null, va = a.cats[cat] ?? null
       return {
         cat, label: CAT_LABEL[cat],
-        before: isPct ? pct(vb) : fmtVal(vb ?? 0, mode),
-        after: isPct ? pct(va) : fmtVal(va ?? 0, mode),
-        diff, good, punted: punts.includes(cat),
+        before: fmtCat(vb, cat, mode),
+        after: fmtCat(va, cat, mode),
+        ...diffOf(cat, va, vb, mode), punted: punts.includes(cat),
         rankBefore: leagueRank(allBefore, team, cat),
         rankAfter: leagueRank(allAfter, team, cat),
       }
     })
     const beforeIds = new Set(players.filter((p) => p.FANTASY_TEAM === team).map((p) => p.PLAYER_ID))
-    const roster = teamRoster(after, team, punts, mode).map((p) => ({ player: p, incoming: !beforeIds.has(p.PLAYER_ID) }))
+    const roster = teamRoster(after, team, punts, mode, cats).map((p) => ({ player: p, incoming: !beforeIds.has(p.PLAYER_ID) }))
     const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
     const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))
     return {

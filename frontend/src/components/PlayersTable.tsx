@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import type { Cat, Player } from '../api/types'
 import { useStoredState } from '../lib/storage'
 import {
-  CAT_LABEL, COUNTING_CATS, currentZ, fmtVal, FREE_AGENT, isOut, isPerGame, pctOf, statVal, zOf, type StatMode,
+  CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, statVal, zOf, type StatMode,
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
@@ -29,9 +29,7 @@ function sortValue(r: Row, key: SortKey, mode: StatMode): number | string {
     case 'OWNER': return r.p.FANTASY_TEAM
     case 'GP': return mode === 'ros' ? r.p.GP_ROS : mode === 'l15' ? r.p.GP_L15 : r.p.GP
     case 'MIN': return statVal(r.p, 'MIN', mode)
-    case 'FG_PCT':
-    case 'FT_PCT': return pctOf(r.p, key, mode)
-    default: return statVal(r.p, key, mode)
+    default: return catVal(r.p, key, mode)
   }
 }
 
@@ -41,7 +39,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
   injuryFilter: InjuryFilter
   search: string
 }) {
-  const { statMode: mode, punts, addToTrade, openPlayer } = useAppState()
+  const { statMode: mode, punts, cats, addToTrade, openPlayer } = useAppState()
   const [sort, setSort] = useStoredState<{ key: SortKey; desc: boolean }>('fp.playersSort', { key: 'Z', desc: true })
   const [pageSize, setPageSize] = useStoredState('fp.pageSize', 25)
   const [page, setPage] = useState(0)
@@ -56,16 +54,18 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
       if (q && !p.PLAYER_NAME.toLocaleLowerCase('tr').includes(q)) return false
       return true
     })
-    const out: Row[] = filtered.map((p) => ({ p, z: currentZ(p, punts, mode) }))
+    const out: Row[] = filtered.map((p) => ({ p, z: currentZ(p, punts, mode, cats) }))
     const dir = sort.desc ? -1 : 1
+    // Kayıtlı sıralama başka ligin kategorisiyse (bu ligde sütun yok) değere göre sırala
+    const key: SortKey = (CAT_LABEL as Record<string, string>)[sort.key] && !cats.includes(sort.key as Cat) ? 'Z' : sort.key
     out.sort((a, b) => {
-      const va = sortValue(a, sort.key, mode)
-      const vb = sortValue(b, sort.key, mode)
+      const va = sortValue(a, key, mode)
+      const vb = sortValue(b, key, mode)
       if (typeof va === 'string' || typeof vb === 'string') return String(va).localeCompare(String(vb), 'tr') * dir
       return (va - vb) * dir
     })
     return out
-  }, [players, teamFilter, injuryFilter, search, punts, mode, sort])
+  }, [players, teamFilter, injuryFilter, search, punts, mode, sort, cats])
 
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pages - 1)
@@ -79,14 +79,18 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
     </th>
   )
 
-  const pctCell = (p: Player, cat: 'FG_PCT' | 'FT_PCT', made: string, att: string) => (
-    <>
-      <ZText z={zOf(p, cat, mode)}>{(pctOf(p, cat, mode) * 100).toFixed(1)}%</ZText>
-      {!isPerGame(mode) && (
-        <><br /><small className="text-secondary">{fmtVal(statVal(p, made, mode), mode)}/{fmtVal(statVal(p, att, mode), mode)}</small></>
-      )}
-    </>
-  )
+  // Ligin kategorileri (ör. 3P%, DD); yüzdelerde toplam/kalan sezon görünümünde isabet/deneme de yazılır
+  const catCell = (p: Player, cat: Cat) => {
+    const ratio = RATIO[cat]
+    return (
+      <>
+        <ZText z={zOf(p, cat, mode)}>{fmtCat(catVal(p, cat, mode), cat, mode)}</ZText>
+        {ratio && isPct(cat) && !isPerGame(mode) && (
+          <><br /><small className="text-secondary">{fmtVal(statVal(p, ratio[0], mode), mode)}/{fmtVal(statVal(p, ratio[1], mode), mode)}</small></>
+        )}
+      </>
+    )
+  }
 
   return (
     <>
@@ -101,10 +105,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
               <Th k="POS">Pozisyon</Th>
               <Th k="GP">GP</Th>
               <Th k="MIN">MIN</Th>
-              {COUNTING_CATS.filter((c) => c !== 'TOV').map((c) => <Th key={c} k={c}>{CAT_LABEL[c]}</Th>)}
-              <Th k="FG_PCT">FG%</Th>
-              <Th k="FT_PCT">FT%</Th>
-              <Th k="TOV">TOV</Th>
+              {cats.map((c) => <Th key={c} k={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</Th>)}
               <Th k="OWNER">Sahibi</Th>
             </tr>
           </thead>
@@ -120,7 +121,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                   <button className="btn btn-link p-0 text-white fw-bold text-decoration-none" title="Geçmişi göster" onClick={() => openPlayer(p.PLAYER_ID)}>
                     {p.PLAYER_NAME}
                   </button>
-                  <TrendBadge player={p} punts={punts} />
+                  <TrendBadge player={p} punts={punts} cats={cats} />
                   <InjuryBadge player={p} />
                 </td>
                 <td><ZBadge z={z} /></td>
@@ -135,16 +136,11 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                   ) : mode === 'l15' ? p.GP_L15 : p.GP}
                 </td>
                 <td>{fmtVal(statVal(p, 'MIN', mode), mode)}</td>
-                {COUNTING_CATS.filter((c) => c !== 'TOV').map((c) => (
-                  <td key={c}><ZText z={zOf(p, c, mode)}>{fmtVal(statVal(p, c, mode), mode)}</ZText></td>
-                ))}
-                <td>{pctCell(p, 'FG_PCT', 'FGM', 'FGA')}</td>
-                <td>{pctCell(p, 'FT_PCT', 'FTM', 'FTA')}</td>
-                <td><ZText z={zOf(p, 'TOV', mode)}>{fmtVal(statVal(p, 'TOV', mode), mode)}</ZText></td>
+                {cats.map((c) => <td key={c}>{catCell(p, c)}</td>)}
                 <td>{p.FANTASY_TEAM === FREE_AGENT ? <span className="badge bg-success">Free Agent</span> : <small>{p.FANTASY_TEAM}</small>}</td>
               </tr>
             ))}
-            {!visible.length && <tr><td colSpan={18} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
+            {!visible.length && <tr><td colSpan={9 + cats.length} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
           </tbody>
         </table>
       </div>

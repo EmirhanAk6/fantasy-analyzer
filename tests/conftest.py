@@ -14,7 +14,7 @@ NAMES = [f"Player{i} Name" for i in range(N)]
 NAMES[3] = "Yanic Konan Niederhäuser"
 NAMES[7] = "Darius Acuff Jr."
 STAT_RANGES = [("PTS", 30), ("REB", 12), ("AST", 9), ("STL", 2), ("BLK", 2), ("FG3M", 4), ("TOV", 4), ("FGM", 11), ("FTM", 7)]
-TOTAL = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "FGM", "FGA", "FTM", "FTA", "TOV"]
+TOTAL = ["MIN", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "FG3M", "FG3A", "FGM", "FGA", "FTM", "FTA", "TOV", "DD2", "TD3"]
 
 
 def _frames():
@@ -31,6 +31,14 @@ def _frames():
     pg["FTA"] = (pg["FTM"] * rng.uniform(1.1, 1.5, N)).round(1)
     pg["FG_PCT"] = (pg["FGM"] / pg["FGA"]).round(3)
     pg["FT_PCT"] = (pg["FTM"] / pg["FTA"]).round(3)
+    # Ek kategoriler (3PT%, DD, TD, OREB/DREB) ayrı üreteçle: mevcut değerler değişmesin
+    rng2 = np.random.default_rng(2)
+    pg["FG3A"] = (pg["FG3M"] * rng2.uniform(2.2, 3.2, N)).round(1)
+    pg["FG3_PCT"] = (pg["FG3M"] / pg["FG3A"]).round(3)
+    pg["OREB"] = (pg["REB"] * rng2.uniform(0.15, 0.35, N)).round(1)
+    pg["DREB"] = (pg["REB"] - pg["OREB"]).round(1)
+    pg["DD2"] = rng2.uniform(0, 0.8, N).round(2)
+    pg["TD3"] = rng2.uniform(0, 0.1, N).round(2)
     tot = pg.copy()
     for c in TOTAL:
         tot[c] = (pg[c] * gp).round(0)
@@ -102,7 +110,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "database_url", lambda: None)
     db.set_engine(None)
 
-    for cache in (players._cache, rosters._cache, matchups._cache, leagues._cache):
+    from app.services import categories
+    for cache in (players._cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 

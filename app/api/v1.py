@@ -15,7 +15,8 @@ from app.db import session as db
 from app.services import leagues, matchups, public
 from app.services.injuries import injury_error
 from app.services.names import norm
-from app.services.players import attach_owners, build_player_table, player_rows, to_records
+from app.services.categories import league_categories
+from app.services.players import apply_categories, attach_owners, build_player_table, player_rows, to_records
 from app.services.rosters import default_league_id, load_rosters, yahoo_api_status
 from app.services.season import current_season
 from app.services.teams import team_summaries
@@ -125,7 +126,8 @@ def list_players(
     except Exception as e:
         rosters, rosters_error = {}, str(e)
 
-    df, _ = attach_owners(_player_table(), rosters)
+    cats = league_categories(lid) if lid else list(CATS)
+    df, _ = attach_owners(apply_categories(_player_table(), cats), rosters)
     df = player_rows(df, min_minutes)
     if fantasy_team:
         df = df[df["FANTASY_TEAM"] == fantasy_team]
@@ -140,7 +142,7 @@ def list_players(
     total = len(df)
     df = df.iloc[offset: offset + limit] if limit else df.iloc[offset:]
     items = to_records(df)
-    return {"league_id": lid, "rosters_error": rosters_error, "total": total, "count": len(items), "items": items}
+    return {"league_id": lid, "categories": cats, "rosters_error": rosters_error, "total": total, "count": len(items), "items": items}
 
 
 @router.get("/players/{player_id}", response_model=schemas.Player, tags=["oyuncular"])
@@ -152,7 +154,7 @@ def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
         rosters, _ = load_rosters(lid) if lid else ({}, None)
     except Exception:
         rosters = {}
-    df, _ = attach_owners(_player_table(), rosters)
+    df, _ = attach_owners(apply_categories(_player_table(), league_categories(lid) if lid else CATS), rosters)
     row = df[df["PLAYER_ID"] == player_id]
     if row.empty:
         raise HTTPException(404, "Oyuncu bulunamadı.")
@@ -239,14 +241,16 @@ def league_rosters(league_id: str = LEAGUE_ID):
 def league_teams(league_id: str = LEAGUE_ID, exclude_injured: bool = Query(False, description="Şu an 'Out' olanları toplamlara katma")):
     """Fantazi takımların kategori toplamları, Z-skorları ve kategori sıraları."""
     rosters, source = _rosters(league_id)
-    df, unmatched = attach_owners(_player_table(), rosters)
+    cats = league_categories(league_id)
+    df, unmatched = attach_owners(apply_categories(_player_table(), cats), rosters)
     return {
         "league_id": league_id,
+        "categories": cats,
         "source": source,
         "exclude_injured": exclude_injured,
         "injury_error": injury_error(),
         "unmatched": unmatched,
-        "items": team_summaries(df, rosters, exclude_injured),
+        "items": team_summaries(df, rosters, exclude_injured, cats),
     }
 
 

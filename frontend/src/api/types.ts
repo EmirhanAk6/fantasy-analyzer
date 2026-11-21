@@ -1,6 +1,9 @@
 // /api/v1 yanıt tipleri (backend: app/schemas.py)
 
-export type Cat = 'PTS' | 'REB' | 'AST' | 'STL' | 'BLK' | 'FG3M' | 'FG_PCT' | 'FT_PCT' | 'TOV'
+/** Kategori iç adları. Standart 9 kategori + bazı liglerin kullandığı ekler (3PT%, DD, TD, OREB, DREB, A/T, FGM, FTM). */
+export type Cat =
+  | 'PTS' | 'REB' | 'AST' | 'STL' | 'BLK' | 'FG3M' | 'FG_PCT' | 'FT_PCT' | 'TOV'
+  | 'FG3_PCT' | 'DD2' | 'TD3' | 'OREB' | 'DREB' | 'ATO' | 'FGM' | 'FTM'
 
 /** Oyuncu satırı. Hesaplanan tüm sütunlar gelir (PTS, PTS_Z, PTS_L15, PTS_TOT, PTS_ROS, ...). */
 export interface Player {
@@ -24,6 +27,8 @@ export interface Player {
 
 export interface PlayerList {
   league_id: string | null
+  /** Ligin puanlanan kategorileri (TOTAL_Z bunlarla) */
+  categories?: Cat[]
   rosters_error: string | null
   total: number
   count: number
@@ -80,6 +85,7 @@ export interface TeamSummary {
 }
 
 export interface TeamList {
+  categories?: Cat[]
   league_id: string
   source: string | null
   exclude_injured: boolean

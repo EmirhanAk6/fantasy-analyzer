@@ -21,15 +21,32 @@ CHROME_PROFILE_DIR = ROOT_DIR / "chrome_profile"
 FRONTEND_DIST = ROOT_DIR / "frontend" / "dist"   # React derleme çıktısı (npm run build)
 
 # ---------- Fantazi kategorileri ----------
+# Varsayılan lig (Yahoo standart 9 kategori). Lig başka kategorilerle oynanıyorsa (ör. 3PT%, DD)
+# kategoriler ligin eşleşme sayfasından okunur: app/services/categories.py
 CATS = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "FG_PCT", "FT_PCT", "TOV"]
 COUNTING = ["PTS", "REB", "AST", "STL", "BLK", "FG3M", "TOV"]
+# Desteklenen diğer kategoriler
+EXTRA_COUNTING = ["DD2", "TD3", "OREB", "DREB", "FGM", "FTM"]   # double-double, triple-double, hücum/savunma ribaundu
+COUNTING_ALL = COUNTING + EXTRA_COUNTING
+# Oran kategorileri: (pay, payda). Z-skoru hacim ağırlıklı "impact" ile (pay − payda × lig oranı)
+RATIO_CATS = {"FG_PCT": ("FGM", "FGA"), "FT_PCT": ("FTM", "FTA"), "FG3_PCT": ("FG3M", "FG3A"), "ATO": ("AST", "TOV")}
+ALL_CATS = COUNTING_ALL + list(RATIO_CATS)
+LOWER_IS_BETTER = {"TOV"}
+# Yahoo kategori adı -> iç ad (sadece puanlanan kategoriler; FGM/A gibi gösterim sütunları yok)
+YAHOO_CATS = {
+    "PTS": "PTS", "REB": "REB", "AST": "AST", "ST": "STL", "STL": "STL", "BLK": "BLK",
+    "3PTM": "FG3M", "3PM": "FG3M", "TO": "TOV", "TOV": "TOV",
+    "FG%": "FG_PCT", "FT%": "FT_PCT", "3PT%": "FG3_PCT", "A/T": "ATO",
+    "DD": "DD2", "TD": "TD3", "OREB": "OREB", "DREB": "DREB", "FGM": "FGM", "FTM": "FTM",
+}
 BASE_COLS = [
     "PLAYER_NAME", "TEAM_ABBREVIATION", "GP", "MIN",
-    "PTS", "REB", "AST", "STL", "BLK", "FG3M",
-    "FGM", "FGA", "FG_PCT", "FTM", "FTA", "FT_PCT", "TOV",
+    "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "FG3M", "FG3A", "FG3_PCT",
+    "FGM", "FGA", "FG_PCT", "FTM", "FTA", "FT_PCT", "TOV", "DD2", "TD3",
 ]
 # Toplam ve kalan sezon tahmini hesaplanan sayaç istatistikleri
-TOTAL_COLS = ["MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "FGM", "FGA", "FTM", "FTA", "TOV"]
+TOTAL_COLS = ["MIN", "PTS", "REB", "OREB", "DREB", "AST", "STL", "BLK", "FG3M", "FG3A",
+              "FGM", "FGA", "FTM", "FTA", "TOV", "DD2", "TD3"]
 
 MIN_MINUTES = 15          # Z-skor havuzu ve oyuncu listesi için dakika sınırı
 SEASON_GAMES = 82
@@ -53,6 +70,7 @@ INJURY_RETRY_SECONDS = 120       # ESPN hata verirse tekrar deneme aralığı
 ROSTERS_CACHE_SECONDS = 300      # kadro + puan durumu
 MATCHUP_CACHE_SECONDS = 120      # canlı haftalık skor
 LEAGUES_CACHE_SECONDS = 600
+CATEGORIES_CACHE_SECONDS = 6 * 3600  # ligin kategorileri (eşleşme sayfasından)
 YAHOO_API_RETRY_SECONDS = 600    # Yahoo API hata verirse bu süre denenmez
 
 # ---------- Veritabanı (PostgreSQL) ----------
