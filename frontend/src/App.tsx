@@ -37,11 +37,13 @@ export default function App() {
   const isPublic = !!config.data?.public
 
   // İlk açılış: kayıtlı lig yoksa varsayılan lig, o da yoksa hesaptaki ilk lig.
-  // Yayın modunda her zaman yayındaki lig.
+  // Yayın modunda kayıtlı lig yayında değilse (ya da liste alınamadıysa) varsayılan lig.
   useEffect(() => {
     const publicLeague = config.data?.public ? config.data.default_league_id : null
-    if (publicLeague && leagueId !== publicLeague) {
-      setLeagueId(publicLeague)
+    if (publicLeague) {
+      if (leagues.isLoading) return
+      const published = leagues.data?.some((l) => l.id === leagueId)
+      if (!published && leagueId !== publicLeague) setLeagueId(publicLeague)
       return
     }
     if (leagueId || config.isLoading || leagues.isLoading) return

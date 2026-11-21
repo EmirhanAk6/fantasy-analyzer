@@ -60,8 +60,10 @@ SNAPSHOT_INTERVAL_SECONDS = 6 * 3600   # arka planda kayıt aralığı (aynı g�
 SNAPSHOT_START_DELAY_SECONDS = 60      # sunucu açıldıktan sonra ilk kayıt
 
 # ---------- Yayın (Render + Supabase) ----------
-# Bilgisayardaki panel (yayıncı) PUBLISH_LEAGUE_ID ligini PUBLISH_DATABASE_URL'e yazar.
-# Buluttaki site (yayın modu) PUBLIC_LEAGUE_ID ayarlıysa veriyi sadece DATABASE_URL'den okur, şifre sormaz.
+# Bilgisayardaki panel (yayıncı) PUBLISH_LEAGUE_ID'deki ligleri (virgülle ayrılmış) PUBLISH_DATABASE_URL'e yazar.
+# Buluttaki site (yayın modu) PUBLIC_LEAGUE_ID ayarlıysa veriyi sadece DATABASE_URL'den okur, şifre sormaz;
+# yayındaki tüm ligler menüde görünür, PUBLIC_LEAGUE_ID ilk açılışta seçili olan ligdir.
+PUBLISH_SHARED_ID = "_ortak"           # liglerden bağımsız yayın verisinin (oyuncu tablosu, geçmiş) league_id'si
 PUBLISH_INTERVAL_SECONDS = 15 * 60     # yayına gönderme aralığı (sadece değişen veri gönderilir)
 PUBLISH_START_DELAY_SECONDS = 30
 PUBLISH_HISTORY_EVERY_SECONDS = 6 * 3600  # oyuncu geçmişi bu aralıkla gönderilir

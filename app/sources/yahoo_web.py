@@ -126,6 +126,19 @@ def my_leagues():
     return parse_my_leagues(get_html(s, f"{BASE}/nba"))
 
 
+def parse_league_name(html):
+    """Lig ana sayfasının başlığından lig adı (ör. "DÜZGÜN LİG | Yahoo Fantasy Basketball"); bulunamazsa None."""
+    soup = BeautifulSoup(html, "html.parser")
+    title = _clean(soup.title.get_text()) if soup.title else ""
+    name = _clean(re.split(r"\s[|\-–]\s", title)[0]) if title else ""
+    return None if not name or "yahoo" in name.lower() else name
+
+
+def league_name(league_id):
+    """Hesabın üyesi olmadığı ligler için lig adı (lig sayfasından)."""
+    return parse_league_name(get_html(session(), f"{BASE}/nba/{league_id}"))
+
+
 def league_rosters(league_id):
     """Ligin tüm takımları: {takım adı: {team_id, rank, record, players}}."""
     league_id = str(league_id).strip()

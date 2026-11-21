@@ -31,9 +31,9 @@ export function NavBar({ view, leagues, isPublic = false, leagueName }: {
               </li>
             ))}
           </ul>
-          {isPublic
+          {isPublic && leagues.length <= 1
             ? <span className="text-secondary small text-nowrap me-lg-3 my-2 my-lg-0">🏟️ {leagueName}</span>
-            : <LeagueSelector leagues={leagues} />}
+            : <LeagueSelector leagues={leagues} isPublic={isPublic} />}
           <button className="btn btn-warning btn-sm text-nowrap" onClick={() => setTradeOpen(true)}>
             ⚖️ Takas Analizi ({tradeA.length + tradeB.length})
           </button>
@@ -43,7 +43,8 @@ export function NavBar({ view, leagues, isPublic = false, leagueName }: {
   )
 }
 
-function LeagueSelector({ leagues }: { leagues: League[] }) {
+/** Lig menüsü. Yayındaki sitede sadece yayına gönderilmiş ligler var; ID ile lig açılamaz. */
+function LeagueSelector({ leagues, isPublic }: { leagues: League[]; isPublic: boolean }) {
   const { leagueId, setLeagueId } = useAppState()
   const [custom, setCustom] = useStoredState<string[]>('fp.customLeagues', [])
   const [adding, setAdding] = useState(false)
@@ -51,8 +52,8 @@ function LeagueSelector({ leagues }: { leagues: League[] }) {
   const [error, setError] = useState('')
 
   const known = new Set(leagues.map((l) => l.id))
-  const customIds = custom.filter((id) => !known.has(id))
-  if (leagueId && !known.has(leagueId) && !customIds.includes(leagueId)) customIds.unshift(leagueId)
+  const customIds = isPublic ? [] : custom.filter((id) => !known.has(id))
+  if (!isPublic && leagueId && !known.has(leagueId) && !customIds.includes(leagueId)) customIds.unshift(leagueId)
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -78,7 +79,8 @@ function LeagueSelector({ leagues }: { leagues: League[] }) {
           else setLeagueId(e.target.value)
         }}>
         {!leagueId && <option value="">Lig seç…</option>}
-        {leagues.length > 0 && (
+        {isPublic && leagues.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        {!isPublic && leagues.length > 0 && (
           <optgroup label="Liglerim">
             {leagues.map((l) => (
               <option key={l.id} value={l.id}>{l.name}{l.my_team_name ? ` — ${l.my_team_name}` : ''}</option>
@@ -90,7 +92,7 @@ function LeagueSelector({ leagues }: { leagues: League[] }) {
             {customIds.map((id) => <option key={id} value={id}>Lig {id}</option>)}
           </optgroup>
         )}
-        <option value="__add__">➕ ID ile lig aç…</option>
+        {!isPublic && <option value="__add__">➕ ID ile lig aç…</option>}
       </select>
       {adding && (
         <form className="input-group input-group-sm" style={{ width: 200 }} onSubmit={submit}>
