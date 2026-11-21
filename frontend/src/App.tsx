@@ -1,12 +1,20 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 
-import { useConfig, useLeagues, useMatchups, usePlayers } from './api/hooks'
+import { ApiError } from './api/client'
+import type { League } from './api/types'
+import { useConfig, useLeague, useLeagues, useMatchups, usePlayers } from './api/hooks'
 import { Alert } from './components/Badges'
 import { NavBar, VIEW_HASH, type View } from './components/NavBar'
 import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
+import { rememberLeague, type RecentLeague } from './lib/leagueUrl'
+import { useStoredState } from './lib/storage'
 import { useAppState } from './state'
+import { useUrlLeague } from './urlLeague'
 import { CompareView } from './views/CompareView'
+import { LeagueRequestView } from './views/LeagueRequestView'
+import { StartView } from './views/StartView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
 const PlayerModal = lazy(() => import('./components/PlayerModal').then((m) => ({ default: m.PlayerModal })))
@@ -25,8 +33,18 @@ export default function App() {
 
   const config = useConfig()
   const leagues = useLeagues()
-  const players = usePlayers(leagueId)
-  const matchups = useMatchups(leagueId, week, view !== 'players')
+  const isPublic = !!config.data?.public
+  const queryClient = useQueryClient()
+
+  // Yayındaki sitede lig adreste (?lig=); yoksa başlangıç sayfası. Lig yayında değilse istek ekranı.
+  const [urlLeague, goLeague] = useUrlLeague()
+  const [recent, setRecent] = useStoredState<RecentLeague[]>('fp.recentLeagues', [])
+  const leagueCheck = useLeague(leagueId, isPublic)
+  const notPublished = isPublic && leagueCheck.error instanceof ApiError && leagueCheck.error.status === 404
+  const ready = !!config.data && (!isPublic || (!!leagueId && leagueId === urlLeague && !!leagueCheck.data))
+
+  const players = usePlayers(leagueId, ready)
+  const matchups = useMatchups(ready ? leagueId : '', week, view !== 'players')
 
   useEffect(() => {
     const onHash = () => { setView(viewFromHash()); window.scrollTo(0, 0) }
@@ -34,37 +52,64 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  const isPublic = !!config.data?.public
-
   // İlk açılış: kayıtlı lig yoksa varsayılan lig, o da yoksa hesaptaki ilk lig.
-  // Yayın modunda kayıtlı lig yayında değilse (ya da liste alınamadıysa) varsayılan lig.
+  // Yayın modunda lig her zaman adresten gelir.
   useEffect(() => {
-    const publicLeague = config.data?.public ? config.data.default_league_id : null
-    if (publicLeague) {
-      if (leagues.isLoading) return
-      const published = leagues.data?.some((l) => l.id === leagueId)
-      if (!published && leagueId !== publicLeague) setLeagueId(publicLeague)
+    if (config.isLoading) return
+    if (isPublic) {
+      if (leagueId !== urlLeague) setLeagueId(urlLeague)
       return
     }
-    if (leagueId || config.isLoading || leagues.isLoading) return
+    if (leagueId || leagues.isLoading) return
     const first = config.data?.default_league_id || leagues.data?.[0]?.id
     if (first) setLeagueId(first)
-  }, [leagueId, config.isLoading, leagues.isLoading, config.data, leagues.data, setLeagueId])
+  }, [leagueId, urlLeague, isPublic, config.isLoading, leagues.isLoading, config.data, leagues.data, setLeagueId])
+
+  // Açılan ligi "Son açtıkların" listesine ekle
+  const opened = isPublic ? leagueCheck.data : undefined
+  useEffect(() => {
+    if (opened) setRecent((list) => rememberLeague(list, { id: opened.id, name: opened.name }))
+  }, [opened, setRecent])
+
+  const openLeague = useCallback((id: string) => {
+    goLeague(id)
+    setView(viewFromHash())
+  }, [goLeague])
+  // İstenen lig yayına girdi: lig ve (404 almış) diğer sorgular yenilenir
+  const onLeagueReady = useCallback(() => { queryClient.invalidateQueries() }, [queryClient])
 
   // Lig değişince hafta sıfırlanır
   useEffect(() => setWeek(''), [leagueId])
 
-  const league = leagues.data?.find((l) => l.id === leagueId)
-  const leagueName = league?.name ?? (leagueId ? `Lig ${leagueId}` : 'Lig seçilmedi')
+  const league = leagues.data?.find((l) => l.id === leagueId) ?? (isPublic ? leagueCheck.data : undefined)
+  const leagueName = league?.name ?? (leagueId ? `Lig ${leagueId}` : isPublic ? 'Başlangıç' : 'Lig seçilmedi')
   useEffect(() => { document.title = `${leagueName} · NBA Fantazi Paneli` }, [leagueName])
 
   const allPlayers = players.data?.items ?? []
   const modalPlayer = playerModal === null ? undefined : allPlayers.find((p) => p.PLAYER_ID === playerModal)
 
+  // Yayındaki site: başlangıç sayfası / lig isteği / yükleniyor
+  let gate: React.ReactNode = null
+  if (isPublic && !urlLeague) {
+    gate = <StartView featured={leagues.data ?? []} recent={recent} onOpen={openLeague} />
+  } else if (isPublic && notPublished) {
+    gate = <LeagueRequestView leagueId={urlLeague} onReady={onLeagueReady} onBack={() => openLeague('')} />
+  } else if (isPublic && leagueCheck.error) {
+    gate = <Alert>{leagueCheck.error.message}</Alert>
+  } else if (isPublic && !ready) {
+    gate = <div className="text-secondary">Yükleniyor…</div>
+  }
+
+  const current = league ?? (isPublic && urlLeague ? { id: urlLeague, name: `Lig ${urlLeague}` } : undefined)
+  const navLeagues = isPublic ? publicMenu(leagues.data ?? [], recent, current) : leagues.data ?? []
+
   return (
     <>
-      <NavBar view={view} leagues={leagues.data ?? []} isPublic={isPublic} leagueName={leagueName} />
+      <NavBar view={view} leagues={navLeagues} isPublic={isPublic} leagueName={leagueName}
+        onSelectLeague={isPublic ? openLeague : undefined} showViews={!gate} />
       <div className="container-fluid px-4 pb-4">
+        {gate}
+        {!gate && <>
         {leagues.error && !isPublic && (
           <Alert small>
             Yahoo lig listesi alınamadı: {leagues.error.message}
@@ -85,10 +130,22 @@ export default function App() {
             </>
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}
+        </>}
       </div>
 
-      {tradeOpen && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}
+      {tradeOpen && !gate && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}
       {modalPlayer && <Suspense fallback={null}><PlayerModal player={modalPlayer} /></Suspense>}
     </>
   )
+}
+
+/** Yayındaki sitenin lig menüsü: öne çıkan ligler, son açılanlar ve açık olan lig (tekrarsız). */
+function publicMenu(featured: League[], recent: RecentLeague[], current?: RecentLeague): League[] {
+  const out: League[] = [...featured]
+  const add = (l: { id: string; name: string }) => {
+    if (!out.some((x) => x.id === l.id)) out.push({ id: l.id, name: l.name, my_team_id: null, my_team_name: null })
+  }
+  if (current) add(current)
+  recent.forEach(add)
+  return out
 }

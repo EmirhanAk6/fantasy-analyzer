@@ -18,6 +18,9 @@ from sqlalchemy import create_engine
 from app.config import (
     PUBLISH_HISTORY_DAYS,
     PUBLISH_SHARED_ID,
+    REQUEST_ACTIVE_DAYS,
+    REQUEST_BATCH,
+    REQUEST_POLL_SECONDS,
     PUBLISH_HISTORY_EVERY_SECONDS,
     PUBLISH_INJURY_DAYS,
     PUBLISH_INTERVAL_SECONDS,
@@ -25,6 +28,7 @@ from app.config import (
     get_env,
 )
 from app.db import published, queries
+from app.db import requests as lreq
 from app.db import session as db
 from app.services import leagues, matchups
 from app.services.players import build_player_table, to_records
@@ -35,6 +39,7 @@ from app.sources import yahoo_web
 log = logging.getLogger("fantazi.publish")
 _engine = {"obj": None, "url": None}
 _state = {"history_at": 0.0, "last": None}
+_run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
 
 
 def target_url():
@@ -96,8 +101,9 @@ def _league_name(league_id):
     return yahoo_web.league_name(league_id)
 
 
-def build_payloads(league_id, existing_keys=()):
-    """Bir ligin kayıtları {key: data} ve bölüm hataları {bölüm: hata}."""
+def build_payloads(league_id, existing_keys=(), featured=True):
+    """Bir ligin kayıtları {key: data} ve bölüm hataları {bölüm: hata}.
+    featured: yayıncının kendi listesindeki lig (sitede menüde görünür); ziyaretçinin açtığı lig değil."""
     payloads, errors = {}, {}
 
     try:
@@ -107,11 +113,11 @@ def build_payloads(league_id, existing_keys=()):
         errors["rosters"] = str(e)
 
     try:
-        payloads["league"] = {"name": _league_name(league_id)}
+        payloads["league"] = {"name": _league_name(league_id), "featured": featured}
     except Exception as e:
         errors["league"] = str(e)
         if "league" not in existing_keys:
-            payloads["league"] = {"name": None}
+            payloads["league"] = {"name": None, "featured": featured}
 
     try:
         current = matchups.get_matchups(league_id, "")
@@ -141,7 +147,12 @@ def _write(engine, league_id, payloads):
 
 
 def publish(include_history=None):
-    """Ortak veriyi ve PUBLISH_LEAGUE_ID'deki her ligi yayına gönderir.
+    with _run_lock:
+        return _publish(include_history)
+
+
+def _publish(include_history):
+    """Ortak veriyi, PUBLISH_LEAGUE_ID'deki her ligi ve son REQUEST_ACTIVE_DAYS günde ziyaretçilerin açtığı ligleri gönderir.
     Dönen sözlük: {sent: {league_id: [...]}, errors: {league_id: {bölüm: hata}}} (ortak veri: PUBLISH_SHARED_ID).
     Bir ligin hatası diğerlerini durdurmaz."""
     if not enabled():
@@ -158,9 +169,16 @@ def publish(include_history=None):
     if errs:
         errors[PUBLISH_SHARED_ID] = errs
 
-    for league_id in target_leagues():
+    featured = target_leagues()
+    try:
+        requested = [lid for lid in lreq.active(engine, REQUEST_ACTIVE_DAYS) if lid not in featured]
+    except Exception as e:  # tablo yoksa (migration yapılmamış)
+        print(f"⚠️  Lig istekleri okunamadı (python -m app.publish --migrate?): {e}")
+        requested = []
+    for league_id in featured + requested:
         try:
-            payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)))
+            payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)),
+                                            featured=league_id in featured)
             sent[league_id] = _write(engine, league_id, payloads)
         except Exception as e:
             sent[league_id], errs = [], {"yayın": str(e)}
@@ -173,8 +191,47 @@ def publish(include_history=None):
 
 
 def remove_league(league_id):
-    """Ligi yayından kaldırır (tüm kayıtları silinir). Silinen kayıt sayısı."""
-    return published.delete_league(_target_engine(), league_id)
+    """Ligi yayından kaldırır (tüm kayıtları ve ziyaretçi isteği silinir). Silinen yayın kaydı sayısı."""
+    engine = _target_engine()
+    lreq.delete(engine, league_id)
+    return published.delete_league(engine, league_id)
+
+
+PRIVATE_ERROR = "Lig açılamadı: lig bulunamadı ya da özel (private). Sadece herkese açık ligler açılabilir."
+
+
+def process_requests(limit=REQUEST_BATCH):
+    """Ziyaretçilerin sitede ID ile açtığı ligleri işler: Yahoo girişiyle görülebiliyorsa (herkese açık lig)
+    yayına gönderir ve 'ready', göremiyorsa 'error' yazar. Yahoo oturumu kapalıysa istekler sırada kalır.
+    Dönen liste: [(league_id, durum)]."""
+    with _run_lock:
+        engine = _target_engine()
+        done = []
+        for league_id in lreq.pending(engine, limit):
+            try:
+                rosters, _ = load_rosters(league_id)
+            except yahoo_web.LoginRequired as e:
+                print(f"⚠️  Lig isteği {league_id} bekliyor, Yahoo girişi gerekli: {e}")
+                break
+            except Exception as e:
+                print(f"⚠️  Lig isteği {league_id} açılamadı: {e}")
+                rosters = None
+            if not rosters:
+                lreq.set_status(engine, league_id, lreq.ERROR, PRIVATE_ERROR)
+                done.append((league_id, lreq.ERROR))
+                continue
+            try:
+                payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)), featured=False)
+                _write(engine, league_id, payloads)
+                if errs:
+                    print(f"⚠️  Lig {league_id} kısmen gönderildi: {errs}")
+                lreq.set_status(engine, league_id, lreq.READY)
+                done.append((league_id, lreq.READY))
+            except Exception as e:
+                print(f"⚠️  Lig isteği {league_id} gönderilemedi: {e}")
+                lreq.set_status(engine, league_id, lreq.ERROR, f"Lig gönderilemedi: {e}")
+                done.append((league_id, lreq.ERROR))
+        return done
 
 
 def last_result():
@@ -184,8 +241,8 @@ def last_result():
 class PublishScheduler:
     """Panel açıkken arka planda düzenli olarak yayına gönderir (PUBLISH_* ayarlıysa)."""
 
-    def __init__(self, interval=PUBLISH_INTERVAL_SECONDS, delay=PUBLISH_START_DELAY_SECONDS):
-        self.interval, self.delay = interval, delay
+    def __init__(self, interval=PUBLISH_INTERVAL_SECONDS, delay=PUBLISH_START_DELAY_SECONDS, poll=REQUEST_POLL_SECONDS):
+        self.interval, self.delay, self.poll = interval, delay, poll
         self._stop = threading.Event()
         self._thread = None
 
@@ -201,13 +258,22 @@ class PublishScheduler:
     def _run(self):
         if self._stop.wait(self.delay):
             return
+        next_full = 0.0
         while not self._stop.is_set():
+            if time.time() >= next_full:
+                next_full = time.time() + self.interval
+                try:
+                    res = publish()
+                    n = sum(len(keys) for keys in res["sent"].values())
+                    print(f"📤 Yayın: {n} kayıt gönderildi ({len(res['sent']) - 1} lig)"
+                          + (f", hatalar: {res['errors']}" if res["errors"] else ""))
+                except Exception as e:
+                    print(f"⚠️  Yayına gönderilemedi: {e}")
+            # Ziyaretçilerin açtığı ligler beklemesin: kuyruğa sık bakılır (tek küçük sorgu)
             try:
-                res = publish()
-                n = sum(len(keys) for keys in res["sent"].values())
-                print(f"📤 Yayın: {n} kayıt gönderildi ({len(res['sent']) - 1} lig)"
-                      + (f", hatalar: {res['errors']}" if res["errors"] else ""))
+                for league_id, status in process_requests():
+                    print(f"📥 Lig isteği {league_id}: {'yayında' if status == lreq.READY else 'açılamadı'}")
             except Exception as e:
-                print(f"⚠️  Yayına gönderilemedi: {e}")
-            if self._stop.wait(self.interval):
+                print(f"⚠️  Lig istekleri işlenemedi: {e}")
+            if self._stop.wait(self.poll):
                 return

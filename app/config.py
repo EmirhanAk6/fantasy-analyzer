@@ -72,6 +72,18 @@ PUBLISH_INJURY_DAYS = 180
 PUBLIC_CHECK_SECONDS = 60              # yayın modunda verinin değişip değişmediğine bakma aralığı
 PUBLIC_RATE_LIMIT = 240                # yayın modunda bir adresten dakikada en fazla istek
 
+# ---------- Ziyaretçinin ID ile açtığı ligler (yayın modu) ----------
+# Site isteği league_requests tablosuna yazar; bilgisayardaki yayıncı REQUEST_POLL_SECONDS'ta bir bakar,
+# lig herkese açıksa yayına gönderir. Son REQUEST_ACTIVE_DAYS günde açılan ligler 15 dk'da bir güncellenir.
+REQUEST_POLL_SECONDS = 20
+REQUEST_BATCH = 3                      # bir turda en fazla işlenecek istek
+REQUEST_ACTIVE_DAYS = 7
+REQUEST_RETRY_SECONDS = 3600           # açılamayan (özel) lig bu süre sonra tekrar istenebilir
+REQUEST_SEEN_EVERY_SECONDS = 3600      # açılış zamanı en fazla bu sıklıkla yazılır
+REQUEST_PER_IP_HOUR = 10               # bir adresten saatte en fazla yeni istek
+REQUEST_MAX_PENDING = 30               # kuyrukta en fazla bekleyen istek
+REQUEST_MAX_TOTAL = 300                # toplam istek sınırı (Supabase ücretsiz plan alanı için)
+
 
 def get_env(key, default=None):
     """Önce ortam değişkeni, sonra .env dosyası."""

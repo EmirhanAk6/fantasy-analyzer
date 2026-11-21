@@ -55,11 +55,23 @@ def read(engine, league_id, key):
         return (row.data, row.content_hash) if row else (None, None)
 
 
-def league_names(engine):
-    """Yayındaki ligler: {league_id: lig adı ya da None} ("league" kaydı olan her lig)."""
+def _info(data):
+    data = data or {}
+    # Eski kayıtlarda "featured" yok: onlar yayıncının kendi ligleriydi
+    return {"name": data.get("name"), "featured": data.get("featured", True)}
+
+
+def league_infos(engine):
+    """Yayındaki ligler: {league_id: {name, featured}} ("league" kaydı olan her lig).
+    featured: yayıncının PUBLISH_LEAGUE_ID'deki ligleri (menüde herkese görünür); ziyaretçinin açtığı ligler değil."""
     with Session(engine) as s:
         rows = s.execute(select(PublishedData.league_id, PublishedData.data).where(PublishedData.key == "league")).all()
-    return {lid: (data or {}).get("name") for lid, data in rows}
+    return {lid: _info(data) for lid, data in rows}
+
+
+def league_info(engine, league_id):
+    data, _ = read(engine, league_id, "league")
+    return None if data is None else _info(data)
 
 
 def delete_league(engine, league_id):
