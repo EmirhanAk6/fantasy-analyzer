@@ -84,7 +84,7 @@ def health():
             database.update(available=False, error=str(e).splitlines()[0])
     return {
         "season": current_season(),
-        "default_league_id": default_league_id() or None,
+        "default_league_id": None if public.enabled() else default_league_id() or None,
         "yahoo_api": yahoo_api_status(),
         "injuries_error": injury_error(),
         "database": database,
@@ -95,7 +95,8 @@ def health():
 def config():
     return {
         "season": current_season(),
-        "default_league_id": default_league_id() or None,
+        # Yayındaki sitede lig adresten seçilir; yayıncının ligi gösterilmez
+        "default_league_id": None if public.enabled() else default_league_id() or None,
         "categories": CATS,
         "min_minutes": MIN_MINUTES,
         "public": public.enabled(),

@@ -36,7 +36,7 @@ export function StartView({ featured, recent, onOpen }: {
             <label className="form-label fw-bold" htmlFor="league-id">Lig ID'si</label>
             <div className="input-group">
               <input id="league-id" className="form-control bg-dark text-white" autoFocus
-                placeholder="ör. 37808 ya da Yahoo lig adresi" value={input}
+                placeholder="ör. 12345 ya da Yahoo lig adresi" value={input}
                 onChange={(e) => setInput(e.target.value)} />
               <button className="btn btn-warning fw-bold" type="submit">Ligi aç</button>
             </div>
@@ -44,7 +44,7 @@ export function StartView({ featured, recent, onOpen }: {
           </form>
           <div className="text-secondary small mt-3">
             Lig ID'si, Yahoo'da lig sayfasının adresindeki sayıdır:{' '}
-            <code>basketball.fantasysports.yahoo.com/nba/<strong>37808</strong></code>.
+            <code>basketball.fantasysports.yahoo.com/nba/<strong>12345</strong></code>.
             Sadece <strong>herkese açık (public)</strong> ligler açılabilir.
           </div>
         </div>

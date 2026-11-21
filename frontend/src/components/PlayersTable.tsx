@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
+import { useStoredState } from '../lib/storage'
 import {
   CAT_LABEL, COUNTING_CATS, currentZ, fmtVal, FREE_AGENT, isOut, isPerGame, pctOf, statVal, zOf, type StatMode,
 } from '../lib/stats'
@@ -41,8 +42,8 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
   search: string
 }) {
   const { statMode: mode, punts, addToTrade, openPlayer } = useAppState()
-  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'Z', desc: true })
-  const [pageSize, setPageSize] = useState(25)
+  const [sort, setSort] = useStoredState<{ key: SortKey; desc: boolean }>('fp.playersSort', { key: 'Z', desc: true })
+  const [pageSize, setPageSize] = useStoredState('fp.pageSize', 25)
   const [page, setPage] = useState(0)
 
   const rows = useMemo(() => {

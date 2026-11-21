@@ -1,8 +1,8 @@
 """Yayın modu (buluttaki site): veri sadece veritabanındaki yayın kayıtlarından okunur.
 
 PUBLIC_LEAGUE_ID ayarlıysa açıktır. Yahoo, NBA ve ESPN'e hiç bağlanılmaz; veriyi bilgisayardaki
-panel (app/services/publish.py) gönderir. Menüde yayıncının ligleri (öne çıkanlar) görünür; PUBLIC_LEAGUE_ID
-varsayılan ligdir. Oyuncu tablosu ve geçmiş liglerden bağımsızdır (PUBLISH_SHARED_ID).
+panel (app/services/publish.py) gönderir. Menüde sadece öne çıkan ligler (PUBLISH_FEATURED_LEAGUE_ID) görünür;
+PUBLIC_LEAGUE_ID yayın modunu açar ve sitede gizli kalır (adres vermeden yapılan isteklerin ligi). Oyuncu tablosu ve geçmiş liglerden bağımsızdır (PUBLISH_SHARED_ID).
 
 Tek yazma işi: ziyaretçi ID ile lig açınca istek league_requests tablosuna yazılır; yayıncı işler.
 """
@@ -122,7 +122,7 @@ def has_league(league_id):
 
 def _league(league_id, info):
     # Ziyaretçiler başka kişiler: "Benim takımım" bilgisi yayında gösterilmez
-    info = info or {"name": None, "featured": league_id == default_league()}
+    info = info or {"name": None, "featured": False}
     return {"id": league_id, "name": info["name"] or f"Lig {league_id}", "my_team_id": None, "my_team_name": None,
             "featured": bool(info["featured"])}
 
@@ -135,12 +135,9 @@ def league(league_id):
 
 
 def leagues():
-    """Menüdeki ligler: varsayılan lig ve yayıncının diğer ligleri (öne çıkanlar). Ziyaretçilerin açtığı ligler listelenmez."""
+    """Öne çıkan ligler (PUBLISH_FEATURED_LEAGUE_ID), ada göre. Diğer ligler listelenmez, ID ile açılır."""
     infos = {lid: i for lid, i in _published_leagues().items() if i["featured"]}
-    default = default_league()
-    infos.setdefault(default, None)
-    order = [default] + sorted((lid for lid in infos if lid != default), key=lambda lid: (infos[lid]["name"] or "").lower())
-    return [_league(lid, infos[lid]) for lid in order]
+    return [_league(lid, infos[lid]) for lid in sorted(infos, key=lambda lid: (infos[lid]["name"] or "").lower())]
 
 
 # ---------- Ziyaretçinin ID ile açtığı ligler ----------

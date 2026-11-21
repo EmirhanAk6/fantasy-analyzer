@@ -57,13 +57,12 @@ def read(engine, league_id, key):
 
 def _info(data):
     data = data or {}
-    # Eski kayıtlarda "featured" yok: onlar yayıncının kendi ligleriydi
-    return {"name": data.get("name"), "featured": data.get("featured", True)}
+    return {"name": data.get("name"), "featured": bool(data.get("featured"))}
 
 
 def league_infos(engine):
     """Yayındaki ligler: {league_id: {name, featured}} ("league" kaydı olan her lig).
-    featured: yayıncının PUBLISH_LEAGUE_ID'deki ligleri (menüde herkese görünür); ziyaretçinin açtığı ligler değil."""
+    featured: PUBLISH_FEATURED_LEAGUE_ID'deki ligler (başlangıç sayfasında ve menüde herkese görünür)."""
     with Session(engine) as s:
         rows = s.execute(select(PublishedData.league_id, PublishedData.data).where(PublishedData.key == "league")).all()
     return {lid: _info(data) for lid, data in rows}

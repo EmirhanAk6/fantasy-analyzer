@@ -1,7 +1,8 @@
 # Siteyi Yayına Alma (Render + Supabase)
 
 Herkese açık, şifresiz site. Açılışta **başlangıç sayfası** var: ziyaretçi bir Yahoo lig ID'si (ya da lig adresi) girer,
-panel o ligle açılır (adres `...onrender.com/?lig=12345`, paylaşılabilir). Senin ligin (DÜZGÜN LİG) "öne çıkan lig" olarak görünür.
+panel o ligle açılır (adres `...onrender.com/?lig=12345`, paylaşılabilir). Senin ligin başlangıç sayfasında listelenmez,
+ID'sini bilen açar. Ziyaretçi siteyi tekrar açınca en son kaldığı lig ve sekme açılır; görünüm, filtre ve sıralama seçimleri de hatırlanır.
 
 ```
 Ziyaretçi lig ID girer ──► Site isteği Supabase'e yazar ──► Bilgisayarın (20 sn'de bir bakar)
@@ -77,7 +78,9 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 
 ## Lig ekleme / kaldırma
 
-- **Öne çıkan lig eklemek:** `.env`'deki `PUBLISH_LEAGUE_ID` satırına lig ID'sini virgülle ekle, `baslat.bat`'ı yeniden başlat
+- **Öne çıkan lig (isteğe bağlı):** Başlangıç sayfasında herkese göstermek istediğin ligleri `.env`'de
+  `PUBLISH_FEATURED_LEAGUE_ID=12345,67890` diye yaz (`PUBLISH_LEAGUE_ID`'de de olmalı). Boşsa hiçbir lig gösterilmez.
+- **Lig eklemek:** `.env`'deki `PUBLISH_LEAGUE_ID` satırına lig ID'sini virgülle ekle, `baslat.bat`'ı yeniden başlat
   (ya da hemen göndermek için `python -m app.publish`). Render'da bir şey değiştirmek gerekmez; lig bir dakika içinde menüde görünür.
 - **Hangi ligler eklenebilir:** Veri senin Yahoo girişinle çekilir. Yahoo, ligin takımlarını ve kadrolarını sana gösteriyorsa
   (üyesi olduğun ligler ve herkese açık ligler) eklenebilir; üyesi olmadığın özel ligler eklenemez.
@@ -86,7 +89,7 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
   ziyaretçi isteğini siler; ziyaretçinin açtığı istenmeyen bir lig için de kullanılır).
 - Oyuncu istatistikleri ve geçmiş liglerden bağımsızdır, bir kez gönderilir; her lig için sadece kadro, lig adı ve eşleşmeler gider.
   Bir ligde hata olursa (ör. Yahoo erişim vermedi) diğer ligler gönderilmeye devam eder, hata konsolda `⚠️` ile yazılır.
-- `PUBLIC_LEAGUE_ID` (Render) yayın modunu açar ve varsayılan öne çıkan ligi belirler.
+- `PUBLIC_LEAGUE_ID` (Render) yayın modunu açar; sitede gösterilmez.
 
 ## Bilmen gerekenler
 

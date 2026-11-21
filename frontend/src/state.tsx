@@ -31,7 +31,7 @@ const Ctx = createContext<AppState | null>(null)
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const [leagueId, setLeagueId] = useStoredState('fp.leagueId', '')
-  const [statMode, setStatMode] = useState<StatMode>('avg')
+  const [statMode, setStatMode] = useStoredState<StatMode>('fp.statMode', 'avg')
   const [punts, setPunts] = useStoredState<Cat[]>('fp.punts', [])
   const [tradeA, setTradeA] = useState<number[]>([])
   const [tradeB, setTradeB] = useState<number[]>([])

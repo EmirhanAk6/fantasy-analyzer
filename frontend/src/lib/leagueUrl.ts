@@ -34,3 +34,18 @@ export function searchWithLeague(search: string, id: string): string {
 export function rememberLeague(list: RecentLeague[], league: RecentLeague): RecentLeague[] {
   return [league, ...list.filter((l) => l.id !== league.id)].slice(0, MAX_RECENT)
 }
+
+/** Ziyaretçinin en son kaldığı yer: lig ('' = başlangıç sayfası) ve sekme (adresteki # kısmı, ör. 'eslesmeler'). */
+export interface LastPlace {
+  league: string
+  tab: string
+}
+
+/** Site açılınca gidilecek yer ya da null (adres zaten bir lig/sekme gösteriyorsa ona dokunulmaz).
+ *  urlLeague: adresteki lig, urlTab: adresteki sekme ('' = yok). */
+export function placeToRestore(urlLeague: string, urlTab: string, last: LastPlace | null): LastPlace | null {
+  if (!last) return null
+  if (urlLeague) return null  // paylaşılan link / yer imi önceliklidir
+  if (!last.league) return null
+  return { league: last.league, tab: urlTab || last.tab }
+}

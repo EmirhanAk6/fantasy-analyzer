@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError } from './api/client'
 import type { League } from './api/types'
@@ -8,7 +8,7 @@ import { Alert } from './components/Badges'
 import { NavBar, VIEW_HASH, type View } from './components/NavBar'
 import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
-import { rememberLeague, type RecentLeague } from './lib/leagueUrl'
+import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
 import { useStoredState } from './lib/storage'
 import { useAppState } from './state'
 import { useUrlLeague } from './urlLeague'
@@ -45,6 +45,33 @@ export default function App() {
 
   const players = usePlayers(leagueId, ready)
   const matchups = useMatchups(ready ? leagueId : '', week, view !== 'players')
+
+  // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
+  const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
+  const initialTab = useRef(window.location.hash.slice(1))
+  // State (ref değil): kaydetme, geri dönülen yer adrese yazıldıktan sonraki çizimde başlar; önce yapılırsa son yeri siler
+  const [placeReady, setPlaceReady] = useState(false)
+  useEffect(() => {
+    if (!config.data || placeReady) return
+    setPlaceReady(true)
+    if (isPublic) {
+      const place = placeToRestore(urlLeague, initialTab.current, lastPlace)
+      if (place) {
+        goLeague(place.league, { tab: place.tab, replace: true })
+        setView(viewFromHash())
+        return
+      }
+    }
+    // Panelde (ya da yayında adresteki ligde) sadece sekme
+    if (!initialTab.current && lastPlace?.tab && (!isPublic || urlLeague)) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${lastPlace.tab}`)
+      setView(viewFromHash())
+    }
+  }, [config.data, placeReady, isPublic, urlLeague, lastPlace, goLeague])
+  useEffect(() => {
+    if (!placeReady) return
+    setLastPlace({ league: isPublic ? urlLeague : leagueId, tab: VIEW_HASH[view] })
+  }, [placeReady, isPublic, urlLeague, leagueId, view, setLastPlace])
 
   useEffect(() => {
     const onHash = () => { setView(viewFromHash()); window.scrollTo(0, 0) }
