@@ -55,6 +55,21 @@ def read(engine, league_id, key):
         return (row.data, row.content_hash) if row else (None, None)
 
 
+def league_names(engine):
+    """Yayındaki ligler: {league_id: lig adı ya da None} ("league" kaydı olan her lig)."""
+    with Session(engine) as s:
+        rows = s.execute(select(PublishedData.league_id, PublishedData.data).where(PublishedData.key == "league")).all()
+    return {lid: (data or {}).get("name") for lid, data in rows}
+
+
+def delete_league(engine, league_id):
+    """Ligin tüm yayın kayıtlarını siler. Silinen kayıt sayısını döndürür."""
+    with Session(engine) as s:
+        n = s.query(PublishedData).filter(PublishedData.league_id == league_id).delete()
+        s.commit()
+    return n
+
+
 def keys(engine, league_id, prefix=""):
     with Session(engine) as s:
         return list(s.scalars(select(PublishedData.key).where(

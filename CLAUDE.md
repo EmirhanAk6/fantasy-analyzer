@@ -5,7 +5,7 @@ Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
 NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gün formu,
 sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
 Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
-Ayrıca tek bir lig (DÜZGÜN LİG, 37808) herkese açık, şifresiz ve salt okunur olarak yayında: Render + Supabase (bkz. `YAYIN.md`).
+Ayrıca seçilen ligler (varsayılan: DÜZGÜN LİG, 37808) herkese açık, şifresiz ve salt okunur olarak yayında, sitede açılır menüyle seçilir: Render + Supabase (bkz. `YAYIN.md`).
 
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
@@ -31,10 +31,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
-- Yayın: `app/services/publish.py` (yayıncı: bilgisayardaki panel `PUBLISH_LEAGUE_ID` ligini `PUBLISH_DATABASE_URL`'e 15 dk'da bir,
-  sadece değişenleri gönderir + `PublishScheduler`), `app/publish.py` (CLI), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
+- Yayın: `app/services/publish.py` (yayıncı: bilgisayardaki panel `PUBLISH_LEAGUE_ID`'deki ligleri (virgülle ayrılmış) `PUBLISH_DATABASE_URL`'e 15 dk'da bir,
+  sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
+  her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
-  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez). `Dockerfile` sadece Render içindir.
+  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `PUBLIC_LEAGUE_ID` varsayılan lig). `Dockerfile` sadece Render içindir.
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
   `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
@@ -93,7 +94,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
   `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma. Tek istisna `Dockerfile` (Render konteyneri, yayın modu).
-- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET, adres başına istek sınırı, `/api/docs` kapalı, başka lig 404.
+- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET, adres başına istek sınırı, `/api/docs` kapalı, yayında olmayan lig 404.
   Yahoo/NBA/ESPN'e bağlanan veya veri yazan hiçbir kod yayın modunda çalışmamalı; buluta Yahoo dosyaları/çerezleri asla gitmez.
   Yeni bir canlı veri ucu eklenirse yayın modu karşılığı (`public.py` + yayıncıda gönderilen kayıt) da eklenir.
 - CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).
@@ -117,7 +118,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 1. ✅ Backend katmanları + `/api/v1` JSON GET uçları
 2. ✅ PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
 3. ✅ React + Vite + TypeScript arayüzü (eski `index.html` ve `/api/*` eski uçları kaldırıldı)
-4. ✅ Tek ligin herkese açık yayını (Render + Supabase, veri bilgisayardan gönderilir)
+4. ✅ Liglerin herkese açık yayını (Render + Supabase, veri bilgisayardan gönderilir, sitede lig menüsü)
 
 ## Bilinen Eksikler / Notlar
 - `requirements.txt` sürüm sabitlemiyor.

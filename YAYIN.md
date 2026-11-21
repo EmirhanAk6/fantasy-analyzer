@@ -1,6 +1,7 @@
 # Siteyi Yayına Alma (Render + Supabase)
 
-Herkese açık, şifresiz, **sadece DÜZGÜN LİG (37808)** verisini gösteren site.
+Herkese açık, şifresiz, salt okunur site. Bilgisayardan gönderilen **tüm ligler** sitedeki açılır menüde görünür;
+ilk açılışta DÜZGÜN LİG (37808) seçilidir.
 
 ```
 Bilgisayarın (baslat.bat)            Supabase (veritabanı)          Render (site)
@@ -33,6 +34,7 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
    PUBLISH_DATABASE_URL=SUPABASE ADRESİ
    PUBLISH_LEAGUE_ID=37808
    ```
+   Birden fazla lig için virgülle ayır: `PUBLISH_LEAGUE_ID=37808,12345,67890` (ayrıntı: aşağıda "Lig ekleme / kaldırma").
 3. Proje klasöründe bir kez çalıştır (tabloları kurar ve ilk veriyi gönderir):
    ```
    python -m app.publish --migrate
@@ -58,13 +60,25 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 
 `main`'e her push'ta Render siteyi kendiliğinden yeniden yayınlar.
 
+## Lig ekleme / kaldırma
+
+- **Eklemek:** `.env`'deki `PUBLISH_LEAGUE_ID` satırına lig ID'sini virgülle ekle, `baslat.bat`'ı yeniden başlat
+  (ya da hemen göndermek için `python -m app.publish`). Render'da bir şey değiştirmek gerekmez; lig bir dakika içinde menüde görünür.
+- **Hangi ligler eklenebilir:** Veri senin Yahoo girişinle çekilir. Yahoo, ligin takımlarını ve kadrolarını sana gösteriyorsa
+  (üyesi olduğun ligler ve herkese açık ligler) eklenebilir; üyesi olmadığın özel ligler eklenemez.
+  Denemek için bilgisayardaki panelde menüden **➕ ID ile lig aç**: kadrolar geliyorsa yayına da gider.
+- **Kaldırmak:** ID'yi `PUBLISH_LEAGUE_ID`'den sil, sonra `python -m app.publish --remove LIG_ID` (sitedeki kayıtlarını siler).
+- Oyuncu istatistikleri ve geçmiş liglerden bağımsızdır, bir kez gönderilir; her lig için sadece kadro, lig adı ve eşleşmeler gider.
+  Bir ligde hata olursa (ör. Yahoo erişim vermedi) diğer ligler gönderilmeye devam eder, hata konsolda `⚠️` ile yazılır.
+- `PUBLIC_LEAGUE_ID` (Render) sadece ilk açılışta seçili ligi belirler.
+
 ## Bilmen gerekenler
 
 - **Uyku:** Render'ın ücretsiz planında site 15 dk ziyaret almazsa uyur; sonraki ilk açılış yaklaşık 1 dakika sürer.
   Sürekli açık olması için Render'da ücretli plana geçmek gerekir.
 - **Kendi alan adın (isteğe bağlı):** Render → servis → **Settings → Custom Domains** → alan adını ekle,
   Render'ın verdiği DNS kaydını (CNAME) alan adını aldığın firmanın panelinde gir.
-- **Yayındaki sitede:** lig seçici yok, şifre yok, sadece okuma yapılabilir; aynı adresten dakikada 240'tan fazla istek engellenir.
+- **Yayındaki sitede:** menüde sadece yayına gönderilmiş ligler var (ID ile lig açılamaz), şifre yok, sadece okuma yapılabilir; aynı adresten dakikada 240'tan fazla istek engellenir.
   Oyuncu geçmişi grafiği, bilgisayardaki panelde veritabanı (`DATABASE_URL`) açıksa gösterilir.
 - **Sorun giderme:**
   - Site "Veri henüz yayınlanmadı" diyorsa → bilgisayarda 2. adımı yap, `baslat.bat` açık mı bak.

@@ -30,9 +30,9 @@ last_source = {"value": None}  # son kullanılan kaynak (eski /api/teams yanıt�
 
 
 def default_league_id():
-    """league_id.txt (bot) veya yahoo_config.json'dan varsayılan lig ID. Yayın modunda yayındaki lig."""
+    """league_id.txt (bot) veya yahoo_config.json'dan varsayılan lig ID. Yayın modunda PUBLIC_LEAGUE_ID."""
     if public.enabled():
-        return public.league_id()
+        return public.default_league()
     try:
         v = LEAGUE_ID_FILE.read_text(encoding="utf-8").strip()
         if v:
@@ -100,9 +100,9 @@ def load_rosters(league_id=""):
     if not league_id:
         raise RuntimeError("Lig seçilmedi. Menüden bir lig seçin veya lig ID girin.")
     if public.enabled():
-        if league_id != public.league_id():
+        if not public.has_league(league_id):
             raise ValueError("Bu lig yayında değil.")
-        return public.rosters()
+        return public.rosters(league_id)
 
     cached = _cache.get(league_id)
     if cached:

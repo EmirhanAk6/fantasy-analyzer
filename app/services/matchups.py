@@ -12,9 +12,9 @@ def get_matchups(league_id, week=""):
     """Önce Yahoo API (onaylıysa), olmazsa Yahoo sayfaları giriş çerezleriyle okunur. 2 dk önbellek.
     Hata olursa exception fırlatır."""
     if public.enabled():
-        if league_id != public.league_id():
+        if not public.has_league(league_id):
             raise ValueError("Bu lig yayında değil.")
-        return public.matchups(week)
+        return public.matchups(league_id, week)
     key = (league_id, week)
     cached = _cache.get(key)
     if cached is not None:

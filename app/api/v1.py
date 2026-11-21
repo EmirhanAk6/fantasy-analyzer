@@ -27,8 +27,14 @@ LEAGUE_ID_Q = Query(None, pattern=r"^\d+$", description="Yahoo lig ID (boşsa va
 
 
 def _check_league(league_id):
-    """Yayın modunda sadece yayındaki lig vardır."""
-    if public.enabled() and league_id and league_id != public.league_id():
+    """Yayın modunda sadece yayına gönderilmiş ligler vardır."""
+    if not (public.enabled() and league_id):
+        return
+    try:
+        found = public.has_league(league_id)
+    except Exception as e:
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+    if not found:
         raise HTTPException(404, "Bu lig yayında değil.")
 
 
@@ -155,7 +161,7 @@ def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
 # ---------- Ligler ----------
 @router.get("/leagues", response_model=schemas.LeagueList, tags=["ligler"])
 def list_leagues():
-    """Hesabın Yahoo NBA ligleri (giriş çerezleri gerekir)."""
+    """Hesabın Yahoo NBA ligleri (giriş çerezleri gerekir). Yayın modunda yayındaki ligler."""
     try:
         return {"items": leagues.my_leagues()}
     except Exception as e:

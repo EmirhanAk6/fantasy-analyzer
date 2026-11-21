@@ -87,6 +87,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
+    monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
     monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
     # Yahoo API ayarlı değil gibi davran; varsayılan lig geçici dosyadan
     monkeypatch.setattr(rosters, "api_league_for", lambda lid: None)
