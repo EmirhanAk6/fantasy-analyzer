@@ -3,6 +3,7 @@ import { useState } from 'react'
 import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
 import { InjuryBadge } from './Badges'
+import { PlayerPhoto } from './PlayerPhoto'
 
 const signCls = (good: boolean | null) => (good === null ? 'text-secondary' : good ? 'text-success' : 'text-danger')
 
@@ -101,6 +102,7 @@ function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | nu
     <li className={`list-group-item d-flex align-items-center gap-2 py-1 ${tag === 'out' ? 'text-decoration-line-through text-secondary' : ''}`}>
       {tag === 'in' && <span className="badge bg-success">Gelen</span>}
       {tag === 'out' && <span className="badge bg-danger">Giden</span>}
+      <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={24} />
       <span className="flex-grow-1">
         <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
         <InjuryBadge player={p} />

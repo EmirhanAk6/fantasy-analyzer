@@ -6,6 +6,7 @@ import {
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
+import { PlayerPhoto } from './PlayerPhoto'
 
 export type InjuryFilter = '' | 'healthy' | 'noout' | 'injured'
 export { FREE_AGENT } from '../lib/stats'
@@ -114,6 +115,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                   <button className="btn btn-sm btn-outline-danger py-0 px-2" title="Takım B'ye (verdiklerin) ekle" onClick={() => addToTrade('B', p.PLAYER_ID)}>B</button>
                 </td>
                 <td className="text-nowrap">
+                  <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} />
                   <button className="btn btn-link p-0 text-white fw-bold text-decoration-none" title="Geçmişi göster" onClick={() => openPlayer(p.PLAYER_ID)}>
                     {p.PLAYER_NAME}
                   </button>
