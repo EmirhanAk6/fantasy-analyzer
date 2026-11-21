@@ -52,6 +52,13 @@ def target_leagues():
     return list(dict.fromkeys(x for x in ids if x.isdigit()))
 
 
+def featured_leagues():
+    """PUBLISH_FEATURED_LEAGUE_ID: sitenin başlangıç sayfasında ve menüsünde herkese gösterilecek ligler
+    (virgülle; PUBLISH_LEAGUE_ID'de de olmalı). Boşsa hiçbir lig öne çıkarılmaz."""
+    ids = [x.strip() for x in (get_env("PUBLISH_FEATURED_LEAGUE_ID") or "").split(",")]
+    return {x for x in ids if x.isdigit()}
+
+
 def enabled():
     return bool(target_url() and target_leagues())
 
@@ -101,9 +108,9 @@ def _league_name(league_id):
     return yahoo_web.league_name(league_id)
 
 
-def build_payloads(league_id, existing_keys=(), featured=True):
+def build_payloads(league_id, existing_keys=(), featured=False):
     """Bir ligin kayıtları {key: data} ve bölüm hataları {bölüm: hata}.
-    featured: yayıncının kendi listesindeki lig (sitede menüde görünür); ziyaretçinin açtığı lig değil."""
+    featured: sitede başlangıç sayfasında/menüde herkese gösterilir (PUBLISH_FEATURED_LEAGUE_ID)."""
     payloads, errors = {}, {}
 
     try:
@@ -169,13 +176,13 @@ def _publish(include_history):
     if errs:
         errors[PUBLISH_SHARED_ID] = errs
 
-    featured = target_leagues()
+    own, featured = target_leagues(), featured_leagues()
     try:
-        requested = [lid for lid in lreq.active(engine, REQUEST_ACTIVE_DAYS) if lid not in featured]
+        requested = [lid for lid in lreq.active(engine, REQUEST_ACTIVE_DAYS) if lid not in own]
     except Exception as e:  # tablo yoksa (migration yapılmamış)
         print(f"⚠️  Lig istekleri okunamadı (python -m app.publish --migrate?): {e}")
         requested = []
-    for league_id in featured + requested:
+    for league_id in own + requested:
         try:
             payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)),
                                             featured=league_id in featured)

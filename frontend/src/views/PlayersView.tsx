@@ -6,12 +6,16 @@ import { ModeToggle, PuntFilters } from '../components/Filters'
 import { LeagueTable } from '../components/LeagueTable'
 import { PlayersTable, type InjuryFilter } from '../components/PlayersTable'
 import { fantasyTeams, MODE_HINTS } from '../lib/stats'
+import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 
 export function PlayersView({ data, loading, error }: { data?: PlayerList; loading: boolean; error: Error | null }) {
   const { statMode, leagueId } = useAppState()
-  const [teamFilter, setTeamFilter] = useState('')
-  const [injuryFilter, setInjuryFilter] = useState<InjuryFilter>('')
+  // Seçimler tarayıcıda hatırlanır; takım filtresi lige göre
+  const [teamFilters, setTeamFilters] = useStoredState<Record<string, string>>('fp.teamFilter', {})
+  const teamFilter = teamFilters[leagueId] ?? ''
+  const setTeamFilter = (t: string) => setTeamFilters((f) => ({ ...f, [leagueId]: t }))
+  const [injuryFilter, setInjuryFilter] = useStoredState<InjuryFilter>('fp.injuryFilter', '')
   const [search, setSearch] = useState('')
   const players: Player[] = data?.items ?? []
 

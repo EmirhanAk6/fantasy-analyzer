@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import type { MatchupList, MatchupTeam } from '../api/types'
 import { categoryRank, flip, headToHead, powerRanking, weekData, type HeadToHead, type Result } from '../lib/matchups'
@@ -15,7 +15,9 @@ function ScoreBadge({ h }: { h: Pick<HeadToHead, 'w' | 'l' | 't'> }) {
 export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; leagueId: string; myTeamId: string | null }) {
   const { cats, teams } = useMemo(() => weekData(data?.items ?? []), [data])
   const [savedName, setSavedName] = useStoredState<Record<string, string>>('fp.compareTeam', {})
-  const [oppKey, setOppKey] = useState('__ALL__')
+  const [oppKeys, setOppKeys] = useStoredState<Record<string, string>>('fp.compareOpp', {})
+  const oppKey = oppKeys[leagueId] ?? '__ALL__'
+  const setOppKey = (k: string) => setOppKeys((o) => ({ ...o, [leagueId]: k }))
 
   // Seçili takım: kaydedilen isim → Yahoo'daki kendi takımın → ilk takım
   const me: MatchupTeam | undefined =

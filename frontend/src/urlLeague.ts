@@ -10,11 +10,14 @@ export function useUrlLeague() {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  /** Lige git ('' = başlangıç sayfası). Açık sekme (#oyuncular ...) korunur. */
-  const go = useCallback((next: string) => {
+  /** Lige git ('' = başlangıç sayfası). Açık sekme (#oyuncular ...) korunur, tab verilirse o açılır.
+   *  replace: geçmişe yeni kayıt eklenmez (açılışta son yere dönerken). */
+  const go = useCallback((next: string, opts: { tab?: string; replace?: boolean } = {}) => {
     const { pathname, search, hash } = window.location
-    const url = `${pathname}${searchWithLeague(search, next)}${next ? hash || '#oyuncular' : ''}`
-    window.history.pushState(null, '', url)
+    const tabHash = opts.tab ? `#${opts.tab}` : hash || '#oyuncular'
+    const url = `${pathname}${searchWithLeague(search, next)}${next ? tabHash : ''}`
+    if (opts.replace) window.history.replaceState(null, '', url)
+    else window.history.pushState(null, '', url)
     setId(next)
     window.scrollTo(0, 0)
   }, [])

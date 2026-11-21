@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { leagueFromSearch, parseLeagueId, rememberLeague, searchWithLeague } from './leagueUrl'
+import { leagueFromSearch, parseLeagueId, placeToRestore, rememberLeague, searchWithLeague } from './leagueUrl'
 
 describe('leagueUrl', () => {
   it('parseLeagueId', () => {
@@ -30,5 +30,14 @@ describe('leagueUrl', () => {
     expect(rememberLeague(list, { id: '2', name: 'B2' })).toEqual([{ id: '2', name: 'B2' }, { id: '1', name: 'A' }])
     const many = Array.from({ length: 10 }, (_, i) => ({ id: String(i), name: `L${i}` }))
     expect(rememberLeague(many, { id: 'x', name: 'X' })).toHaveLength(8)
+  })
+
+  it('placeToRestore', () => {
+    const last = { league: '123', tab: 'eslesmeler' }
+    expect(placeToRestore('', '', last)).toEqual(last)
+    expect(placeToRestore('', 'karsilastir', last)).toEqual({ league: '123', tab: 'karsilastir' })
+    expect(placeToRestore('456', '', last)).toBeNull()  // link öncelikli
+    expect(placeToRestore('', '', { league: '', tab: 'oyuncular' })).toBeNull()  // en son başlangıç sayfasındaydı
+    expect(placeToRestore('', '', null)).toBeNull()
   })
 })

@@ -16,9 +16,11 @@ def target(client, monkeypatch):
     monkeypatch.setattr(publish, "target_url", lambda: "sqlite://")
     leagues = ["123"]
     monkeypatch.setattr(publish, "target_leagues", lambda: leagues)
+    featured = set()
+    monkeypatch.setattr(publish, "featured_leagues", lambda: featured)
     publish.set_target_engine(engine)
     publish._state["history_at"] = 0
-    engine.leagues = leagues
+    engine.leagues, engine.featured = leagues, featured
     yield engine
     publish.set_target_engine(None)
     engine.dispose()
@@ -71,8 +73,10 @@ def test_public_mode_serves_published_league(client, go_public):
     c = go_public()
 
     assert c.get("/api/v1/config").json()["public"] is True
-    assert c.get("/api/v1/config").json()["default_league_id"] == "123"
-    assert c.get("/api/v1/leagues").json()["items"] == [{"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None, "featured": True}]
+    # Yayıncının ligi öne çıkarılmadıkça sitede listelenmez, ID'si de verilmez
+    assert c.get("/api/v1/config").json()["default_league_id"] is None
+    assert c.get("/api/v1/leagues").json()["items"] == []
+    assert c.get("/api/v1/leagues/123").json() == {"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None, "featured": False}
 
     players = c.get("/api/v1/players").json()
     assert players["total"] == live_players["total"]
@@ -132,14 +136,15 @@ def test_public_mode_multiple_leagues(client, go_public, target, monkeypatch):
     other = {"Other A": copy.deepcopy(ROSTERS["Team 2"]), "Other B": copy.deepcopy(ROSTERS["Team 0"])}
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(other if lid == "456" else ROSTERS))
     target.leagues.append("456")
+    target.featured.add("456")  # sadece 456 öne çıkan; 123 (yayıncının ligi) listelenmez ama ID ile açılır
     res = _publish()
     assert res["errors"] == {} and "rosters" in res["sent"]["456"]
 
     c = go_public()
     assert c.get("/api/v1/leagues").json()["items"] == [
-        {"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None, "featured": True},
         {"id": "456", "name": "Arkadaş Ligi 456", "my_team_id": None, "my_team_name": None, "featured": True},
     ]
+    assert c.get("/api/v1/leagues/123").json()["featured"] is False
     teams = c.get("/api/v1/leagues/456/teams").json()["items"]
     assert sorted(t["TEAM"] for t in teams) == ["Other A", "Other B"]
     assert c.get("/api/v1/players", params={"league_id": "456", "fantasy_team": "Other A"}).json()["total"] == 6
@@ -152,10 +157,11 @@ def test_remove_league(go_public, target):
     from app.services import publish
 
     target.leagues.append("456")
+    target.featured.add("456")
     _publish()
     assert publish.remove_league("456") > 0
     c = go_public()
-    assert [lg["id"] for lg in c.get("/api/v1/leagues").json()["items"]] == ["123"]
+    assert c.get("/api/v1/leagues").json()["items"] == []
     assert c.get("/api/v1/leagues/456/teams").status_code == 404
 
 
@@ -217,7 +223,7 @@ def test_visitor_opens_public_league(go_public, target, monkeypatch):
     lg = c.get("/api/v1/leagues/777").json()
     assert lg["name"] == "Arkadaş Ligi 777" and lg["featured"] is False
     # Ziyaretçinin açtığı lig menüde herkese listelenmez
-    assert [x["id"] for x in c.get("/api/v1/leagues").json()["items"]] == ["123"]
+    assert c.get("/api/v1/leagues").json()["items"] == []
     assert sorted(t["TEAM"] for t in c.get("/api/v1/leagues/777/teams").json()["items"]) == ["Public A", "Public B"]
     assert c.get("/api/v1/players", params={"league_id": "777", "fantasy_team": "Public A"}).json()["total"] == 6
 

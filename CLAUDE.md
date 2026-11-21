@@ -6,7 +6,7 @@ NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gü
 sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
 Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
 Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.md`): başlangıç sayfasında lig ID'si girilir, panel o ligle açılır
-(`?lig=ID`). Öne çıkan lig DÜZGÜN LİG (37808). Ziyaretçinin açtığı lig kuyruğa yazılır, bilgisayardaki yayıncı Yahoo'dan okuyabiliyorsa (herkese açık lig) gönderir.
+(`?lig=ID`). Yayıncının ligi (DÜZGÜN LİG, 37808) listelenmez; öne çıkan ligler isteğe bağlı (`PUBLISH_FEATURED_LEAGUE_ID`). Ziyaretçinin açtığı lig kuyruğa yazılır, bilgisayardaki yayıncı Yahoo'dan okuyabiliyorsa (herkese açık lig) gönderir.
 
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
@@ -36,8 +36,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
   her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
-  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar menüde listelenir,
-  `PUBLIC_LEAGUE_ID` varsayılan lig). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
+  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar (`PUBLISH_FEATURED_LEAGUE_ID`) başlangıç sayfasında/menüde listelenir,
+  `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
   site `POST /api/v1/league-requests` ile yazar (adres/kuyruk/toplam sınırlı), yayıncı `process_requests()` ile 20 sn'de bir işler;
   son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır. `Dockerfile` sadece Render içindir.
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
@@ -49,6 +49,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
+  - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
+    takım/sakatlık filtresi, tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
