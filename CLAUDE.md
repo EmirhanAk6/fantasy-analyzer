@@ -1,7 +1,8 @@
 # Fantasy Analyzer (Fantazi Panel)
 
 ## Özet
-Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
+Yahoo Fantasy Basketball (H2H kategori) ligleri için kişisel analiz paneli. Standart 9 kategori; ligin kategorileri farklıysa
+(ör. 3PT%, DD) eşleşme sayfasından otomatik okunur.
 NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gün formu,
 sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
 Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
@@ -27,7 +28,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
 - `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
 - `app/api/v1.py` – JSON GET uçları (arayüzün kullandığı tek API)
-- `app/services/` – `players` (Z-skor, ROS, form tablosu), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
+- `app/services/` – `players` (Z-skor, ROS, form tablosu; `apply_categories` lige göre toplam Z), `categories` (ligin kategorileri), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
@@ -85,7 +86,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 
 ## Önemli Mantık
 - **Z-skor:** Ortalama/std sadece 15+ dk oynayan havuzdan hesaplanır, skor herkese uygulanır.
-  TOV ters çevrilir. FG%/FT% için hacim ağırlıklı "impact" kullanılır (FGM − FGA × lig ort.).
+  TOV ters çevrilir. Oranlar (FG%, FT%, 3PT%, A/T) için hacim ağırlıklı "impact" kullanılır (pay − payda × lig oranı).
+  Z her desteklenen kategori için hesaplanır (`config.ALL_CATS`: 9 standart + DD2, TD3, OREB, DREB, FGM, FTM, FG3_PCT, ATO);
+  DD2/TD3 maç başı değeri toplamdan (GP'ye bölünerek).
+- **Lig kategorileri:** `services/categories.py` ligin haftalık eşleşme verisindeki sütunları (`config.YAHOO_CATS` ile) iç adlara çevirir
+  (6 saat önbellek; okunamazsa standart 9). `/players` ve `/leagues/{id}/teams` yanıtında `categories`; `TOTAL_Z` ve takım Z'leri bu
+  kategorilerle. Arayüz `categories`'i `state.cats`'e alır (`lib/stats.ts`: `orderCats`, `RATIO`, `fmtCat`, `groupVal`; fonksiyonlar `cats` parametresi alır).
 - **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
   Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.

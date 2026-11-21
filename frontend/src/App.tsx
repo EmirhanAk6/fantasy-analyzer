@@ -27,7 +27,7 @@ function viewFromHash(): View {
 }
 
 export default function App() {
-  const { leagueId, setLeagueId, tradeOpen, playerModal } = useAppState()
+  const { leagueId, setLeagueId, tradeOpen, playerModal, setLeagueCats } = useAppState()
   const [view, setView] = useState<View>(viewFromHash)
   const [week, setWeek] = useState('')
 
@@ -44,6 +44,8 @@ export default function App() {
   const ready = !!config.data && (!isPublic || (!!leagueId && leagueId === urlLeague && !!leagueCheck.data))
 
   const players = usePlayers(leagueId, ready)
+  // Ligin kategorileri (ör. 3P% ve DD'li lig) tüm tablolara ve takas hesabına uygulanır
+  useEffect(() => { if (players.data) setLeagueCats(players.data.categories) }, [players.data, setLeagueCats])
   const matchups = useMatchups(ready ? leagueId : '', week, view !== 'players')
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.

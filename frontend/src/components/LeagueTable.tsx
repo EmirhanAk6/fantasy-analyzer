@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 
 import { useTeams } from '../api/hooks'
 import type { Cat, TeamSummary } from '../api/types'
-import { ALL_CATS, CAT_LABEL, rankColor } from '../lib/stats'
+import { CAT_LABEL, CAT_TITLE, fmtCat, rankColor } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
@@ -16,23 +16,23 @@ const key = (cat: Cat, mode: TableMode) => (mode === 'ros' ? `${cat}_ROS` : cat)
 
 function cellValue(t: TeamSummary, cat: Cat, mode: TableMode) {
   const v = num(t[key(cat, mode)])
-  if (cat.endsWith('PCT')) return `${(v * 100).toFixed(1)}%`
+  if (cat.endsWith('PCT') || cat === 'ATO') return fmtCat(v, cat, 'avg')
   return mode === 'ros' ? Math.round(v).toLocaleString('tr-TR') : v
 }
 
 export function LeagueTable() {
-  const { leagueId, punts } = useAppState()
+  const { leagueId, punts, cats } = useAppState()
   const [collapsed, setCollapsed] = useStoredState('fp.leagueCollapsed', false)
   const [excludeInjured, setExcludeInjured] = useStoredState('fp.excludeInjured', false)
   const [mode, setMode] = useStoredState<TableMode>('fp.leagueMode', 'avg')
   const teams = useTeams(leagueId, excludeInjured)
 
   const rows = useMemo((): (TeamSummary & { CUR: number })[] => {
-    const active = ALL_CATS.filter((c) => !punts.includes(c))
+    const active = cats.filter((c) => !punts.includes(c))
     return (teams.data?.items ?? [])
       .map((t) => ({ ...t, CUR: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0) }))
       .sort((a, b) => b.CUR - a.CUR)
-  }, [teams.data, punts])
+  }, [teams.data, punts, cats])
   const n = rows.length
 
   return (
@@ -81,12 +81,12 @@ export function LeagueTable() {
                 <thead>
                   <tr>
                     <th>#</th><th className="text-start">Takım</th><th>Yahoo Sıra</th><th>W-L-T</th><th>Z</th>
-                    {ALL_CATS.map((c) => <th key={c}>{CAT_LABEL[c]}</th>)}
+                    {cats.map((c) => <th key={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</th>)}
                   </tr>
                 </thead>
                 <tbody>
-                  {teams.isLoading && <tr><td colSpan={14} className="text-secondary">Yükleniyor...</td></tr>}
-                  {!teams.isLoading && !rows.length && !teams.error && <tr><td colSpan={14} className="text-secondary">Takım verisi yok.</td></tr>}
+                  {teams.isLoading && <tr><td colSpan={5 + cats.length} className="text-secondary">Yükleniyor...</td></tr>}
+                  {!teams.isLoading && !rows.length && !teams.error && <tr><td colSpan={5 + cats.length} className="text-secondary">Takım verisi yok.</td></tr>}
                   {rows.map((t, i) => (
                     <tr key={t.TEAM}>
                       <td>{i + 1}</td>
@@ -100,7 +100,7 @@ export function LeagueTable() {
                       <td>{t.RANK ?? '-'}</td>
                       <td>{t.RECORD ?? '-'}</td>
                       <td><span className={`badge ${t.CUR >= 0 ? 'bg-success' : 'bg-danger'}`}>{t.CUR.toFixed(2)}</span></td>
-                      {ALL_CATS.map((c) => {
+                      {cats.map((c) => {
                         const rank = num(t[`${key(c, mode)}_RANK`])
                         return (
                           <td key={c} style={{ color: rankColor(rank, n), opacity: punts.includes(c) ? 0.35 : 1 }}>

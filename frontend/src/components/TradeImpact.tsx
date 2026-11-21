@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
+import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -98,6 +99,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
 }
 
 function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | null; punts: Cat[]; mode: StatMode }) {
+  const { cats } = useAppState()
   return (
     <li className={`list-group-item d-flex align-items-center gap-2 py-1 ${tag === 'out' ? 'text-decoration-line-through text-secondary' : ''}`}>
       {tag === 'in' && <span className="badge bg-success">Gelen</span>}
@@ -107,7 +109,7 @@ function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | nu
         <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
         <InjuryBadge player={p} />
       </span>
-      <span className="font-monospace">{currentZ(p, punts, mode).toFixed(2)}</span>
+      <span className="font-monospace">{currentZ(p, punts, mode, cats).toFixed(2)}</span>
     </li>
   )
 }
@@ -117,7 +119,8 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo)
+  const { cats } = useAppState()
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats)
   return (
     <div className="mt-4">
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>

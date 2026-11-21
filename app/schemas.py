@@ -62,6 +62,7 @@ class Player(BaseModel):
 
 class PlayerList(BaseModel):
     league_id: str | None = None
+    categories: list[str] = Field(default_factory=list, description="Ligin puanlanan kategorileri (TOTAL_Z bunlarla)")
     rosters_error: str | None = Field(None, description="Kadrolar alınamadıysa sebebi; oyuncular yine döner, hepsi 'Free Agent' görünür.")
     total: int = Field(description="Filtrelerden sonraki toplam oyuncu sayısı")
     count: int = Field(description="Bu sayfadaki oyuncu sayısı")
@@ -92,6 +93,7 @@ class TeamSummary(BaseModel):
 
 class TeamList(BaseModel):
     league_id: str
+    categories: list[str] = Field(default_factory=list, description="Ligin puanlanan kategorileri")
     source: str | None = None
     exclude_injured: bool
     injury_error: str | None = None

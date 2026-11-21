@@ -11,8 +11,8 @@ export function ZText({ z, children }: { z: number; children: React.ReactNode })
   return <span style={zColor(z)}>{children}</span>
 }
 
-export function TrendBadge({ player, punts }: { player: Player; punts: Cat[] }) {
-  const t = formTrend(player, punts)
+export function TrendBadge({ player, punts, cats }: { player: Player; punts: Cat[]; cats?: Cat[] }) {
+  const t = formTrend(player, punts, cats)
   if (t === null) return <small className="text-secondary ms-1" title="Son 15 günde maç yok">–</small>
   const title = `Son 15 gün formu: ${t >= 0 ? '+' : ''}${t.toFixed(2)} Z (${player.GP_L15} maç)`
   if (t >= 1.5) return <span className="ms-1 text-success fw-bold" title={title}>▲▲</span>
