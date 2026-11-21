@@ -122,3 +122,16 @@ class PublishedData(Base):
     content_hash: Mapped[str] = mapped_column(String(64))
     data: Mapped[dict | list] = mapped_column(JSONType)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LeagueRequest(Base):
+    """Yayındaki sitede ziyaretçinin ID ile açtığı lig. Site yazar, bilgisayardaki yayıncı işler:
+    lig herkese açıksa (Yahoo girişiyle görülebiliyorsa) yayına gönderir, değilse hata yazar."""
+    __tablename__ = "league_requests"
+
+    league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))  # pending | ready | error
+    error: Mapped[str | None] = mapped_column(String(300))
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())  # son açılış
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

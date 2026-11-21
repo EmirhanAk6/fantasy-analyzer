@@ -1,7 +1,13 @@
 # Siteyi Yayına Alma (Render + Supabase)
 
-Herkese açık, şifresiz, salt okunur site. Bilgisayardan gönderilen **tüm ligler** sitedeki açılır menüde görünür;
-ilk açılışta DÜZGÜN LİG (37808) seçilidir.
+Herkese açık, şifresiz site. Açılışta **başlangıç sayfası** var: ziyaretçi bir Yahoo lig ID'si (ya da lig adresi) girer,
+panel o ligle açılır (adres `...onrender.com/?lig=12345`, paylaşılabilir). Senin ligin (DÜZGÜN LİG) "öne çıkan lig" olarak görünür.
+
+```
+Ziyaretçi lig ID girer ──► Site isteği Supabase'e yazar ──► Bilgisayarın (20 sn'de bir bakar)
+                                                             Yahoo'dan okur: herkese açıksa gönderir,
+Site "hazırlanıyor…" gösterir ◄────────────────────────────  özelse "açılamadı" yazar
+```
 
 ```
 Bilgisayarın (baslat.bat)            Supabase (veritabanı)          Render (site)
@@ -60,17 +66,27 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 
 `main`'e her push'ta Render siteyi kendiliğinden yeniden yayınlar.
 
+## Ziyaretçilerin açtığı ligler
+
+- Lig senin Yahoo girişinle okunur: **herkese açık (public)** ligler açılır, üyesi olmadığın **özel** ligler "açılamadı" der.
+- İşleyen senin bilgisayarın: `baslat.bat` kapalıyken istekler sırada bekler, site "beklenenden uzun sürüyor" der; açınca işlenir.
+- Açılan ligler, son 7 gün içinde biri açtığı sürece 15 dk'da bir güncellenir; açılmayan ligin verisi son hâliyle kalır.
+- Menüde ziyaretçinin kendi açtığı ligler (tarayıcısında) ve öne çıkan ligler görünür; başkalarının açtığı ligler listelenmez.
+- Sınırlar (kötüye kullanıma karşı, `app/config.py`): bir adresten saatte 10 yeni lig, sırada en fazla 30, toplam 300 lig.
+- İlk kurulumda (bu sürüme geçerken) bir kez `python -m app.publish --migrate` çalıştır: istek tablosunu Supabase'de kurar.
+
 ## Lig ekleme / kaldırma
 
-- **Eklemek:** `.env`'deki `PUBLISH_LEAGUE_ID` satırına lig ID'sini virgülle ekle, `baslat.bat`'ı yeniden başlat
+- **Öne çıkan lig eklemek:** `.env`'deki `PUBLISH_LEAGUE_ID` satırına lig ID'sini virgülle ekle, `baslat.bat`'ı yeniden başlat
   (ya da hemen göndermek için `python -m app.publish`). Render'da bir şey değiştirmek gerekmez; lig bir dakika içinde menüde görünür.
 - **Hangi ligler eklenebilir:** Veri senin Yahoo girişinle çekilir. Yahoo, ligin takımlarını ve kadrolarını sana gösteriyorsa
   (üyesi olduğun ligler ve herkese açık ligler) eklenebilir; üyesi olmadığın özel ligler eklenemez.
   Denemek için bilgisayardaki panelde menüden **➕ ID ile lig aç**: kadrolar geliyorsa yayına da gider.
-- **Kaldırmak:** ID'yi `PUBLISH_LEAGUE_ID`'den sil, sonra `python -m app.publish --remove LIG_ID` (sitedeki kayıtlarını siler).
+- **Kaldırmak:** ID'yi `PUBLISH_LEAGUE_ID`'den sil, sonra `python -m app.publish --remove LIG_ID` (sitedeki kayıtlarını ve
+  ziyaretçi isteğini siler; ziyaretçinin açtığı istenmeyen bir lig için de kullanılır).
 - Oyuncu istatistikleri ve geçmiş liglerden bağımsızdır, bir kez gönderilir; her lig için sadece kadro, lig adı ve eşleşmeler gider.
   Bir ligde hata olursa (ör. Yahoo erişim vermedi) diğer ligler gönderilmeye devam eder, hata konsolda `⚠️` ile yazılır.
-- `PUBLIC_LEAGUE_ID` (Render) sadece ilk açılışta seçili ligi belirler.
+- `PUBLIC_LEAGUE_ID` (Render) yayın modunu açar ve varsayılan öne çıkan ligi belirler.
 
 ## Bilmen gerekenler
 
@@ -78,7 +94,7 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
   Sürekli açık olması için Render'da ücretli plana geçmek gerekir.
 - **Kendi alan adın (isteğe bağlı):** Render → servis → **Settings → Custom Domains** → alan adını ekle,
   Render'ın verdiği DNS kaydını (CNAME) alan adını aldığın firmanın panelinde gir.
-- **Yayındaki sitede:** menüde sadece yayına gönderilmiş ligler var (ID ile lig açılamaz), şifre yok, sadece okuma yapılabilir; aynı adresten dakikada 240'tan fazla istek engellenir.
+- **Yayındaki sitede:** şifre yok; tek yazma işi ziyaretçinin lig isteği (`POST /api/v1/league-requests`), gerisi sadece okuma; aynı adresten dakikada 240'tan fazla istek engellenir.
   Oyuncu geçmişi grafiği, bilgisayardaki panelde veritabanı (`DATABASE_URL`) açıksa gösterilir.
 - **Sorun giderme:**
   - Site "Veri henüz yayınlanmadı" diyorsa → bilgisayarda 2. adımı yap, `baslat.bat` açık mı bak.

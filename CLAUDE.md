@@ -5,7 +5,8 @@ Yahoo Fantasy Basketball (9 kategori, H2H) ligleri için kişisel analiz paneli.
 NBA istatistiklerinden oyuncu Z-skorları, kalan sezon (ROS) tahmini, son 15 gün formu,
 sakatlık etkisi, fantazi takım karşılaştırması ve haftalık eşleşme skorları üretir.
 Tek kullanıcılı; sunucu yerelde (Windows) çalışır, dışarıdan erişim Tailscale üzerinden.
-Ayrıca seçilen ligler (varsayılan: DÜZGÜN LİG, 37808) herkese açık, şifresiz ve salt okunur olarak yayında, sitede açılır menüyle seçilir: Render + Supabase (bkz. `YAYIN.md`).
+Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.md`): başlangıç sayfasında lig ID'si girilir, panel o ligle açılır
+(`?lig=ID`). Öne çıkan lig DÜZGÜN LİG (37808). Ziyaretçinin açtığı lig kuyruğa yazılır, bilgisayardaki yayıncı Yahoo'dan okuyabiliyorsa (herkese açık lig) gönderir.
 
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
@@ -35,7 +36,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
   her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
-  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `PUBLIC_LEAGUE_ID` varsayılan lig). `Dockerfile` sadece Render içindir.
+  veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar menüde listelenir,
+  `PUBLIC_LEAGUE_ID` varsayılan lig). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
+  site `POST /api/v1/league-requests` ile yazar (adres/kuyruk/toplam sınırlı), yayıncı `process_requests()` ile 20 sn'de bir işler;
+  son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır. `Dockerfile` sadece Render içindir.
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
   `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
@@ -44,6 +48,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`
+  - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -69,7 +74,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/health`, `GET /api/v1/config`
 - `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
 - `GET /api/v1/players/{player_id}`
-- `GET /api/v1/leagues`
+- `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
+- Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`
 - `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
@@ -94,8 +100,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
   `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma. Tek istisna `Dockerfile` (Render konteyneri, yayın modu).
-- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET, adres başına istek sınırı, `/api/docs` kapalı, yayında olmayan lig 404.
-  Yahoo/NBA/ESPN'e bağlanan veya veri yazan hiçbir kod yayın modunda çalışmamalı; buluta Yahoo dosyaları/çerezleri asla gitmez.
+- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET (tek istisna `POST /api/v1/league-requests`), adres başına istek sınırı,
+  `/api/docs` kapalı, yayında olmayan lig 404. Yahoo/NBA/ESPN'e bağlanan hiçbir kod yayın modunda çalışmamalı; yazma sadece
+  `league_requests` tablosuna (lig isteği). Buluta Yahoo dosyaları/çerezleri asla gitmez.
   Yeni bir canlı veri ucu eklenirse yayın modu karşılığı (`public.py` + yayıncıda gönderilen kayıt) da eklenir.
 - CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).
 - Arayüz hesapları (`lib/`) saf fonksiyon olarak yazılır ve test edilir; bileşenler sadece gösterir.
@@ -119,6 +126,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 2. ✅ PostgreSQL (SQLAlchemy + Alembic): günlük istatistik, lig/takım/kadro, eşleşme ve sakatlık geçmişi
 3. ✅ React + Vite + TypeScript arayüzü (eski `index.html` ve `/api/*` eski uçları kaldırıldı)
 4. ✅ Liglerin herkese açık yayını (Render + Supabase, veri bilgisayardan gönderilir, sitede lig menüsü)
+5. ✅ Başlangıç sayfası + ziyaretçinin ID ile açtığı herkese açık ligler (istek kuyruğu, bilgisayar işler)
 
 ## Bilinen Eksikler / Notlar
 - `requirements.txt` sürüm sabitlemiyor.

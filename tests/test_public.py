@@ -72,7 +72,7 @@ def test_public_mode_serves_published_league(client, go_public):
 
     assert c.get("/api/v1/config").json()["public"] is True
     assert c.get("/api/v1/config").json()["default_league_id"] == "123"
-    assert c.get("/api/v1/leagues").json()["items"] == [{"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None}]
+    assert c.get("/api/v1/leagues").json()["items"] == [{"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None, "featured": True}]
 
     players = c.get("/api/v1/players").json()
     assert players["total"] == live_players["total"]
@@ -96,6 +96,8 @@ def test_public_mode_restrictions(go_public):
     # Doküman kapalı, sadece okuma
     assert c.get("/api/docs").status_code == 404
     assert c.post("/api/v1/players").status_code == 405
+    assert c.put("/api/v1/league-requests").status_code == 405
+    assert c.post("/api/v1/league-requests/123").status_code == 405
     # Geçmiş gönderilmediyse 503 (arayüz grafiği gizler)
     assert c.get("/api/v1/players/1001/history").status_code == 503
 
@@ -135,8 +137,8 @@ def test_public_mode_multiple_leagues(client, go_public, target, monkeypatch):
 
     c = go_public()
     assert c.get("/api/v1/leagues").json()["items"] == [
-        {"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None},
-        {"id": "456", "name": "Arkadaş Ligi 456", "my_team_id": None, "my_team_name": None},
+        {"id": "123", "name": "Lig", "my_team_id": None, "my_team_name": None, "featured": True},
+        {"id": "456", "name": "Arkadaş Ligi 456", "my_team_id": None, "my_team_name": None, "featured": True},
     ]
     teams = c.get("/api/v1/leagues/456/teams").json()["items"]
     assert sorted(t["TEAM"] for t in teams) == ["Other A", "Other B"]
@@ -175,3 +177,101 @@ def test_parse_league_name():
     assert parse_league_name("<title>DÜZGÜN LİG | Yahoo Fantasy Basketball</title>") == "DÜZGÜN LİG"
     assert parse_league_name("<title>Yahoo Fantasy Basketball</title>") is None
     assert parse_league_name("<html></html>") is None
+
+
+# ---------- Ziyaretçinin ID ile açtığı ligler ----------
+def _as_publisher(monkeypatch, fn):
+    """Yayıncıyı (bilgisayardaki panel) çalıştırır: o an yayın modu kapalı, Yahoo sahtesi kullanılır."""
+    from app.services import public
+
+    saved = public.public_league_id
+    monkeypatch.setattr(public, "public_league_id", lambda: "")
+    try:
+        return fn()
+    finally:
+        monkeypatch.setattr(public, "public_league_id", saved)
+        public.clear_cache()
+
+
+def test_visitor_opens_public_league(go_public, target, monkeypatch):
+    import copy
+
+    from conftest import ROSTERS
+    from app.services import publish
+    from app.sources import yahoo_web
+
+    _publish()
+    c = go_public()
+    assert c.get("/api/v1/leagues/777").status_code == 404
+    assert c.get("/api/v1/league-requests/777").json()["status"] == "none"
+
+    r = c.post("/api/v1/league-requests", json={"league_id": "777"}).json()
+    assert r["status"] == "pending" and r["queue"] == 1
+    assert c.post("/api/v1/league-requests", json={"league_id": "777"}).json()["queue"] == 1  # tekrar istek kopya açmaz
+
+    other = {"Public A": copy.deepcopy(ROSTERS["Team 1"]), "Public B": copy.deepcopy(ROSTERS["Team 2"])}
+    monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(other if lid == "777" else ROSTERS))
+    assert _as_publisher(monkeypatch, publish.process_requests) == [("777", "ready")]
+
+    assert c.get("/api/v1/league-requests/777").json()["status"] == "ready"
+    lg = c.get("/api/v1/leagues/777").json()
+    assert lg["name"] == "Arkadaş Ligi 777" and lg["featured"] is False
+    # Ziyaretçinin açtığı lig menüde herkese listelenmez
+    assert [x["id"] for x in c.get("/api/v1/leagues").json()["items"]] == ["123"]
+    assert sorted(t["TEAM"] for t in c.get("/api/v1/leagues/777/teams").json()["items"]) == ["Public A", "Public B"]
+    assert c.get("/api/v1/players", params={"league_id": "777", "fantasy_team": "Public A"}).json()["total"] == 6
+
+    # Son günlerde açılan lig 15 dk'lık gönderimde güncellenir
+    res = _as_publisher(monkeypatch, _publish)
+    assert "777" in res["sent"]
+
+
+def test_visitor_private_league_fails(go_public, target, monkeypatch):
+    from app.services import publish
+    from app.sources import yahoo_web
+
+    c = go_public()
+    c.post("/api/v1/league-requests", json={"league_id": "888"})
+
+    def private(lid):
+        raise RuntimeError("Ligde takım bulunamadı.")
+
+    monkeypatch.setattr(yahoo_web, "league_rosters", private)
+    assert _as_publisher(monkeypatch, publish.process_requests) == [("888", "error")]
+    r = c.get("/api/v1/league-requests/888").json()
+    assert r["status"] == "error" and "özel" in r["error"]
+    assert c.get("/api/v1/leagues/888/teams").status_code == 404
+
+
+def test_visitor_request_waits_when_yahoo_login_missing(go_public, target, monkeypatch):
+    from app.services import publish
+    from app.sources import yahoo_web
+
+    c = go_public()
+    c.post("/api/v1/league-requests", json={"league_id": "555"})
+
+    def login(lid):
+        raise yahoo_web.LoginRequired("giriş yok")
+
+    monkeypatch.setattr(yahoo_web, "league_rosters", login)
+    assert _as_publisher(monkeypatch, publish.process_requests) == []
+    assert c.get("/api/v1/league-requests/555").json()["status"] == "pending"
+
+
+def test_visitor_request_limits(go_public, monkeypatch):
+    from app.services import public
+
+    c = go_public()
+    assert c.post("/api/v1/league-requests", json={"league_id": "abc"}).status_code == 422
+    assert c.post("/api/v1/league-requests", json={"league_id": "123"}).json()["status"] == "ready"  # yayındaki lig
+    monkeypatch.setattr(public, "REQUEST_PER_IP_HOUR", 2)
+    assert c.post("/api/v1/league-requests", json={"league_id": "1"}).status_code == 200
+    assert c.post("/api/v1/league-requests", json={"league_id": "2"}).status_code == 200
+    assert c.post("/api/v1/league-requests", json={"league_id": "3"}).status_code == 429
+    assert c.post("/api/v1/league-requests", json={"league_id": "1"}).status_code == 200  # var olan istek sınırı harcamaz
+
+
+def test_league_requests_only_in_public_mode(client):
+    assert client.post("/api/v1/league-requests", json={"league_id": "1"}).status_code == 404
+    assert client.get("/api/v1/leagues/123").json()["name"] == "Lig"
+    assert client.get("/api/v1/leagues/999").json()["name"] == "Lig 999"

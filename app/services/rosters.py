@@ -110,6 +110,7 @@ def load_rosters(league_id=""):
         return cached
 
     errors = []
+    login_error = None  # Yahoo oturumu kapalıysa çağıran ayırt edebilsin (yayıncı isteği sırada tutar)
     rosters = source = None
     lg = api_league_for(league_id)
     if lg:
@@ -120,6 +121,9 @@ def load_rosters(league_id=""):
     if rosters is None:
         try:
             rosters, source = yahoo_web.league_rosters(league_id), "yahoo_web"
+        except yahoo_web.LoginRequired as e:
+            login_error = e
+            errors.append(str(e))
         except Exception as e:
             errors.append(str(e))
     if rosters is None and league_id == default_league_id():
@@ -134,6 +138,8 @@ def load_rosters(league_id=""):
         except Exception as e:
             errors.append(f"Veritabanı: {e}")
     if rosters is None:
+        if login_error:
+            raise login_error
         raise RuntimeError(errors[0] if errors else "Lig verisi alınamadı.")
 
     last_source["value"] = source

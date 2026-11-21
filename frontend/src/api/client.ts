@@ -15,10 +15,22 @@ export async function apiGet<T>(path: string, params: Params = {}): Promise<T> {
   for (const [k, v] of Object.entries(params)) {
     if (v !== null && v !== undefined && v !== '') qs.set(k, String(v))
   }
-  const url = `/api/v1${path}${qs.size ? `?${qs}` : ''}`
+  return request<T>(`/api/v1${path}${qs.size ? `?${qs}` : ''}`, { headers: { Accept: 'application/json' } })
+}
+
+/** JSON gövdeli POST (yayındaki sitede sadece lig isteği). */
+export function apiPost<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(`/api/v1${path}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+async function request<T>(url: string, init: RequestInit): Promise<T> {
   let res: Response
   try {
-    res = await fetch(url, { headers: { Accept: 'application/json' } })
+    res = await fetch(url, init)
   } catch {
     throw new ApiError(0, 'Sunucuya ulaşılamadı.')
   }

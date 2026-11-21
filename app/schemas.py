@@ -3,6 +3,8 @@
 İstatistik alanları NBA kısaltmalarıyla büyük harf tutulur (PTS, REB, TOTAL_Z ...).
 Oyuncu ve takım modelleri ek alanlara izin verir: hesaplanan tüm sütunlar yanıtta yer alır.
 """
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -40,6 +42,7 @@ class League(BaseModel):
     name: str
     my_team_id: str | None = None
     my_team_name: str | None = None
+    featured: bool = False  # yayındaki sitede: yayıncının ligi (menüde herkese görünür)
 
 
 class LeagueList(BaseModel):
@@ -193,3 +196,14 @@ class MatchupWeek(BaseModel):
 class MatchupHistory(BaseModel):
     league_id: str
     items: list[MatchupWeek]
+
+
+class LeagueRequestIn(BaseModel):
+    league_id: str = Field(pattern=r"^\d{1,12}$", description="Yahoo lig ID")
+
+
+class LeagueRequestStatus(BaseModel):
+    league_id: str
+    status: Literal["ready", "pending", "error", "none"]
+    error: str | None = None
+    queue: int | None = Field(None, description="Bekleyenler arasında sıra (1 = sıradaki)")

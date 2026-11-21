@@ -35,6 +35,18 @@ export interface League {
   name: string
   my_team_id: string | null
   my_team_name: string | null
+  /** Yayındaki sitede: yayıncının ligi (menüde herkese görünür) */
+  featured?: boolean
+}
+
+/** Yayındaki sitede ID ile açılan ligin durumu */
+export interface LeagueRequestStatus {
+  league_id: string
+  /** ready: yayında, pending: sırada, error: açılamadı (ör. özel lig), none: istenmemiş */
+  status: 'ready' | 'pending' | 'error' | 'none'
+  error: string | null
+  /** Bekleyenler arasında sıra (1 = sıradaki) */
+  queue: number | null
 }
 
 export interface AppConfig {
@@ -42,7 +54,7 @@ export interface AppConfig {
   default_league_id: string | null
   categories: Cat[]
   min_minutes: number
-  /** Yayın modu: tek lig, şifresiz, veri yayından */
+  /** Yayın modu: şifresiz, veri yayından; lig adreste (?lig=) */
   public?: boolean
 }
 

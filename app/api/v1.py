@@ -6,7 +6,7 @@ Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
 """
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from app import schemas
 from app.config import CATS, MIN_MINUTES
@@ -166,6 +166,54 @@ def list_leagues():
         return {"items": leagues.my_leagues()}
     except Exception as e:
         raise HTTPException(502, str(e))
+
+
+@router.get("/leagues/{league_id}", response_model=schemas.League, tags=["ligler"])
+def get_league(league_id: str = LEAGUE_ID):
+    """Tek lig. Yayın modunda lig yayında değilse 404 (arayüz o zaman lig isteği açar)."""
+    if public.enabled():
+        try:
+            lg = public.league(league_id)
+        except Exception as e:
+            raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+        if lg is None:
+            raise HTTPException(404, "Bu lig yayında değil.")
+        return lg
+    try:
+        found = next((lg for lg in leagues.my_leagues() if lg["id"] == league_id), None)
+    except Exception as e:
+        print(f"⚠️  Lig listesi alınamadı: {e}")
+        found = None
+    return found or {"id": league_id, "name": f"Lig {league_id}"}
+
+
+# ---------- Ziyaretçinin ID ile açtığı ligler (sadece yayın modu) ----------
+def _public_only():
+    if not public.enabled():
+        raise HTTPException(404, "Lig istekleri sadece yayındaki sitede var; panelde menüden ID ile lig aç.")
+
+
+@router.get("/league-requests/{league_id}", response_model=schemas.LeagueRequestStatus, tags=["ligler"])
+def league_request_status(league_id: str = LEAGUE_ID):
+    """Lig isteğinin durumu: ready (yayında), pending (sırada), error (açılamadı, ör. özel lig), none (istenmemiş)."""
+    _public_only()
+    try:
+        return public.league_status(league_id)
+    except Exception as e:
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+
+
+@router.post("/league-requests", response_model=schemas.LeagueRequestStatus, tags=["ligler"])
+def create_league_request(body: schemas.LeagueRequestIn, request: Request):
+    """Ligi açma isteği. Bilgisayardaki yayıncı lig herkese açıksa yayına gönderir (genelde 1 dakika içinde)."""
+    _public_only()
+    from app.security import client_key
+    try:
+        return public.request_league(body.league_id, client_key(request))
+    except public.RequestRejected as e:
+        raise HTTPException(429, str(e))
+    except Exception as e:
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
 
 
 @router.get("/leagues/{league_id}/rosters", response_model=schemas.RosterList, tags=["ligler"])

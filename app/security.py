@@ -91,7 +91,7 @@ _fails = {}   # istemci -> [deneme zamanları]
 _locked = {}  # istemci -> kilit bitiş zamanı
 
 
-def _client_key(request: Request):
+def client_key(request: Request):
     # uvicorn --proxy-headers, Tailscale'den gelen gerçek adresi request.client'a yazar.
     # X-Forwarded-For başlığı doğrudan okunmaz: saldırgan sahte değer yazıp kilidi atlatamasın.
     return request.client.host if request.client else "unknown"
@@ -111,6 +111,7 @@ def _check(header):
 
 _hits = {}  # yayın modu: istemci -> (dakika, istek sayısı)
 DOCS_PATHS = ("/api/docs", "/api/openapi.json")
+PUBLIC_POST_PATH = "/api/v1/league-requests"  # yayın modunda yazılabilen tek uç (ziyaretçinin lig isteği)
 
 
 def _finish(request, response):
@@ -124,12 +125,14 @@ def _finish(request, response):
 
 
 async def public_middleware(request: Request, call_next):
-    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD), adres başına dakikada PUBLIC_RATE_LIMIT istek."""
-    if request.method not in ("GET", "HEAD"):
+    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD; tek istisna lig isteği POST'u),
+    adres başına dakikada PUBLIC_RATE_LIMIT istek."""
+    allowed_post = request.method == "POST" and request.url.path == PUBLIC_POST_PATH
+    if request.method not in ("GET", "HEAD") and not allowed_post:
         return _finish(request, PlainTextResponse("Sadece okuma.", status_code=405))
     if request.url.path in DOCS_PATHS:
         return _finish(request, PlainTextResponse("Bulunamadı.", status_code=404))
-    key = _client_key(request)
+    key = client_key(request)
     minute = int(time.time() // 60)
     last, count = _hits.get(key, (minute, 0))
     count = count + 1 if last == minute else 1
@@ -145,7 +148,7 @@ async def public_middleware(request: Request, call_next):
 async def auth_middleware(request: Request, call_next):
     if public_league_id():
         return await public_middleware(request, call_next)
-    key = _client_key(request)
+    key = client_key(request)
     now = time.time()
     if _locked.get(key, 0) > now:
         return PlainTextResponse("Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.", status_code=429)

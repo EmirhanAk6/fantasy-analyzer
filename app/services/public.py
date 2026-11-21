@@ -1,8 +1,10 @@
 """Yayın modu (buluttaki site): veri sadece veritabanındaki yayın kayıtlarından okunur.
 
 PUBLIC_LEAGUE_ID ayarlıysa açıktır. Yahoo, NBA ve ESPN'e hiç bağlanılmaz; veriyi bilgisayardaki
-panel (app/services/publish.py) gönderir. Yayına gönderilmiş tüm ligler gösterilir; PUBLIC_LEAGUE_ID
-varsayılan (ilk açılışta seçili) ligdir. Oyuncu tablosu ve geçmiş liglerden bağımsızdır (PUBLISH_SHARED_ID).
+panel (app/services/publish.py) gönderir. Menüde yayıncının ligleri (öne çıkanlar) görünür; PUBLIC_LEAGUE_ID
+varsayılan ligdir. Oyuncu tablosu ve geçmiş liglerden bağımsızdır (PUBLISH_SHARED_ID).
+
+Tek yazma işi: ziyaretçi ID ile lig açınca istek league_requests tablosuna yazılır; yayıncı işler.
 """
 import threading
 import time
@@ -10,13 +12,23 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from app.config import PUBLIC_CHECK_SECONDS, PUBLISH_SHARED_ID, public_league_id
+from app.config import (
+    PUBLIC_CHECK_SECONDS,
+    PUBLISH_SHARED_ID,
+    REQUEST_MAX_PENDING,
+    REQUEST_MAX_TOTAL,
+    REQUEST_PER_IP_HOUR,
+    REQUEST_RETRY_SECONDS,
+    REQUEST_SEEN_EVERY_SECONDS,
+    public_league_id,
+)
 from app.db import published
+from app.db import requests as lreq
 from app.db import session as db
 from app.services.names import norm, short_key
 
 _cache = {}  # (league_id, key) -> {"hash", "data", "checked"}
-_leagues = {"data": None, "checked": 0.0}
+_leagues = {"data": None, "checked": 0.0}  # öne çıkan + bilinen ligler {id: {name, featured}}
 _lock = threading.Lock()
 
 
@@ -78,32 +90,103 @@ def _fetch(league_id, key):
 def clear_cache():
     _cache.clear()
     _leagues.update(data=None, checked=0.0)
+    _ip_requests.clear()
 
 
 # ---------- Ligler ----------
 def _published_leagues():
-    """{league_id: ad} (PUBLIC_CHECK_SECONDS önbellek)."""
+    """{league_id: {name, featured}} (PUBLIC_CHECK_SECONDS önbellek)."""
     now = time.time()
     if _leagues["data"] is None or now - _leagues["checked"] >= PUBLIC_CHECK_SECONDS:
-        names = published.league_names(_engine())
-        names.pop(PUBLISH_SHARED_ID, None)
-        _leagues.update(data=names, checked=now)
+        infos = published.league_infos(_engine())
+        infos.pop(PUBLISH_SHARED_ID, None)
+        _leagues.update(data=infos, checked=now)
     return _leagues["data"]
+
+
+def _league_info(league_id):
+    """Yayındaki ligin bilgisi ya da None. Önbellekte yoksa doğrudan bakılır:
+    ziyaretçinin istediği lig az önce yayına gönderilmiş olabilir."""
+    infos = _published_leagues()
+    if league_id not in infos and league_id != PUBLISH_SHARED_ID:
+        info = published.league_info(_engine(), league_id)
+        if info:
+            infos[league_id] = info
+    return infos.get(league_id)
 
 
 def has_league(league_id):
     """Varsayılan lig (henüz gönderilmemiş olsa da) ve yayına gönderilmiş ligler vardır."""
-    return league_id == default_league() or league_id in _published_leagues()
+    return league_id == default_league() or _league_info(league_id) is not None
+
+
+def _league(league_id, info):
+    # Ziyaretçiler başka kişiler: "Benim takımım" bilgisi yayında gösterilmez
+    info = info or {"name": None, "featured": league_id == default_league()}
+    return {"id": league_id, "name": info["name"] or f"Lig {league_id}", "my_team_id": None, "my_team_name": None,
+            "featured": bool(info["featured"])}
+
+
+def league(league_id):
+    """Tek lig ya da yayında değilse None."""
+    if not has_league(league_id):
+        return None
+    return _league(league_id, _league_info(league_id))
 
 
 def leagues():
-    """Yayındaki ligler; varsayılan lig başta, diğerleri ada göre.
-    Ziyaretçiler başka kişiler: "Benim takımım" bilgisi yayında gösterilmez."""
-    names = dict(_published_leagues())
+    """Menüdeki ligler: varsayılan lig ve yayıncının diğer ligleri (öne çıkanlar). Ziyaretçilerin açtığı ligler listelenmez."""
+    infos = {lid: i for lid, i in _published_leagues().items() if i["featured"]}
     default = default_league()
-    names.setdefault(default, None)
-    order = [default] + sorted((lid for lid in names if lid != default), key=lambda lid: (names[lid] or "").lower())
-    return [{"id": lid, "name": names[lid] or f"Lig {lid}", "my_team_id": None, "my_team_name": None} for lid in order]
+    infos.setdefault(default, None)
+    order = [default] + sorted((lid for lid in infos if lid != default), key=lambda lid: (infos[lid]["name"] or "").lower())
+    return [_league(lid, infos[lid]) for lid in order]
+
+
+# ---------- Ziyaretçinin ID ile açtığı ligler ----------
+_ip_requests = {}  # adres -> [yeni istek zamanları]
+
+
+class RequestRejected(ValueError):
+    """İstek sınırlara takıldı (HTTP 429)."""
+
+
+def league_status(league_id):
+    """{league_id, status: ready|pending|error|none, error, queue}"""
+    if has_league(league_id):
+        return {"league_id": league_id, "status": "ready", "error": None, "queue": None}
+    engine = _engine()
+    r = lreq.get(engine, league_id)
+    if r is None:
+        return {"league_id": league_id, "status": "none", "error": None, "queue": None}
+    return {"league_id": league_id, "status": r["status"], "error": r["error"],
+            "queue": lreq.queue_position(engine, league_id)}
+
+
+def request_league(league_id, client):
+    """Ligi yayıncının kuyruğuna ekler (yayındaysa sadece açılış zamanını günceller). Durumu döndürür."""
+    engine = _engine()
+    if has_league(league_id):
+        if lreq.get(engine, league_id):
+            lreq.request(engine, league_id, REQUEST_RETRY_SECONDS, REQUEST_SEEN_EVERY_SECONDS)
+        return league_status(league_id)
+    existing = lreq.get(engine, league_id)
+    is_new = existing is None or (existing["status"] == lreq.ERROR and
+                                  time.time() - existing["requested_at"].timestamp() >= REQUEST_RETRY_SECONDS)
+    if is_new:
+        now = time.time()
+        recent = [t for t in _ip_requests.get(client, []) if now - t < 3600]
+        if len(recent) >= REQUEST_PER_IP_HOUR:
+            raise RequestRejected("Bir saatte çok fazla yeni lig açtın. Biraz sonra tekrar dene.")
+        if lreq.count(engine, lreq.PENDING) >= REQUEST_MAX_PENDING:
+            raise RequestRejected("Şu an çok fazla lig sırada. Birkaç dakika sonra tekrar dene.")
+        if existing is None and lreq.count(engine) >= REQUEST_MAX_TOTAL:
+            raise RequestRejected("Yeni lig eklenemiyor: sitenin lig sınırı doldu.")
+        _ip_requests[client] = recent + [now]
+        if len(_ip_requests) > 10000:
+            _ip_requests.clear()
+    lreq.request(engine, league_id, REQUEST_RETRY_SECONDS, REQUEST_SEEN_EVERY_SECONDS)
+    return league_status(league_id)
 
 
 # ---------- Canlı uçların karşılıkları ----------
