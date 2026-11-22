@@ -153,3 +153,17 @@ def test_redzone_failure_falls_back_to_page(client):
     matchups._cache.clear()
     assert matchups.get_matchups("123")["source"] == "yahoo_web"
     matchups._cache.clear()
+
+
+def test_unknown_display_column_is_skipped():
+    data = copy.deepcopy(REDZONE)
+    data["service"]["leagues"]["999"]["stats"].append({"id": "2", "displayOnMatchup": True, "isScoring": False})
+    m = rz.build_scoreboard(data, {})["matchups"][0]
+    assert [c["name"] for c in m["categories"]] == ["FG%", "PTS", "REB", "AST", "TO"]
+
+
+def test_unknown_scoring_category_raises():
+    data = copy.deepcopy(REDZONE)
+    data["service"]["leagues"]["999"]["stats"].append({"id": "2", "displayOnMatchup": True, "isScoring": True})
+    with pytest.raises(RuntimeError):
+        rz.build_scoreboard(data, {})
