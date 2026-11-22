@@ -114,11 +114,10 @@ export const LONG_INJURY_GAMES = 3
 
 /**
  * Oyuncu takımın maç başı toplamına ve Z'sine katılır mı? Lig karşılaştırmasıyla (`services/teams.py`) aynı kural:
- * uzun süreli sakatlar (LONG_INJURY_GAMES'ten fazla maç) hiç, `excludeInjured` açıksa şu an Out olanlar da katılmaz.
+ * sadece uzun süreli sakatlar (LONG_INJURY_GAMES'ten fazla maç kaçıracaklar) katılmaz; kısa süreli Out olanlar katılır.
  */
-export function countsForTeam(p: Player, excludeInjured = false): boolean {
-  if (num(p.GP_MISSED_INJ) > LONG_INJURY_GAMES) return false
-  return !(excludeInjured && isOut(p.INJ_STATUS))
+export function countsForTeam(p: Player): boolean {
+  return num(p.GP_MISSED_INJ) <= LONG_INJURY_GAMES
 }
 
 /** Z-skora göre renk (ısı haritası). */
@@ -244,10 +243,10 @@ export function applyTrade(
  * kalan sezon toplamları tüm kadrodan (kaçacak maçlar tahminden zaten düşülmüş).
  */
 export function teamTotals(
-  players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS, excludeInjured = false,
+  players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS,
 ): TeamTotals {
   const roster = players.filter((p) => p.FANTASY_TEAM === team)
-  const counted = roster.filter((p) => countsForTeam(p, excludeInjured))
+  const counted = roster.filter((p) => countsForTeam(p))
   const catGroup = mode === 'ros' ? roster : counted
   const cats: Partial<Record<Cat, number | null>> = {}
   for (const c of leagueCats) cats[c] = groupVal(catGroup, c, mode)
@@ -297,12 +296,12 @@ export interface TeamImpact {
 /** Takas öncesi/sonrası takım durumu: kategori toplamları, lig sıraları ve yeni kadro. */
 export function tradeImpact(
   players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, punts: Cat[], mode: StatMode,
-  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS, excludeInjured = false,
+  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS,
 ): TeamImpact[] {
   const after = applyTrade(players, receive, give, myTeam, otherTeam, giveTo)
   const teams = fantasyTeams(players)
-  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats, excludeInjured))
-  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats, excludeInjured))
+  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats))
+  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats))
 
   // Takasa katılan tüm takımlar: benim takımım, seçili karşı takım, alınan oyuncuların takımları, verilenlerin hedefleri
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
@@ -327,7 +326,7 @@ export function tradeImpact(
     })
     const beforeIds = new Set(players.filter((p) => p.FANTASY_TEAM === team).map((p) => p.PLAYER_ID))
     const roster = teamRoster(after, team, punts, mode, cats).map((p) => ({
-      player: p, incoming: !beforeIds.has(p.PLAYER_ID), counted: countsForTeam(p, excludeInjured),
+      player: p, incoming: !beforeIds.has(p.PLAYER_ID), counted: countsForTeam(p),
     }))
     const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
     const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))

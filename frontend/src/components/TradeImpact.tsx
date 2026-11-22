@@ -2,7 +2,6 @@ import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
-import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { PlayerPhoto } from './PlayerPhoto'
@@ -129,16 +128,13 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
   const { cats } = useAppState()
-  // Lig karşılaştırmasındaki "Out olanları katma" seçimi burada da geçerli
-  const [excludeInjured] = useStoredState('fp.excludeInjured', false)
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, excludeInjured)
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats)
   return (
     <div className="mt-4">
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
-        Lig karşılaştırmasındaki gibi 3 maçtan fazla kaçıracak sakatlar{' '}
-        {excludeInjured ? "ve şu an Out olanlar " : ''}takımın Z'sine ve maç başı toplamlarına katılmaz.
+        Lig karşılaştırmasındaki gibi 3 maçtan fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz.
       </p>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>

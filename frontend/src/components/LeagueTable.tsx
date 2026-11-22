@@ -23,9 +23,8 @@ function cellValue(t: TeamSummary, cat: Cat, mode: TableMode) {
 export function LeagueTable() {
   const { leagueId, punts, cats } = useAppState()
   const [collapsed, setCollapsed] = useStoredState('fp.leagueCollapsed', false)
-  const [excludeInjured, setExcludeInjured] = useStoredState('fp.excludeInjured', false)
   const [mode, setMode] = useStoredState<TableMode>('fp.leagueMode', 'avg')
-  const teams = useTeams(leagueId, excludeInjured)
+  const teams = useTeams(leagueId)
 
   const rows = useMemo((): (TeamSummary & { CUR: number })[] => {
     const active = cats.filter((c) => !punts.includes(c))
@@ -58,13 +57,6 @@ export function LeagueTable() {
               <button key={id} type="button" className={`btn ${mode === id ? 'btn-primary' : 'btn-outline-secondary'}`}
                 aria-pressed={mode === id} onClick={() => setMode(id)}>{label}</button>
             ))}
-          </div>
-          <div className="form-check form-switch mb-3">
-            <input className="form-check-input" type="checkbox" id="excludeInjured" checked={excludeInjured}
-              onChange={(e) => setExcludeInjured(e.target.checked)} />
-            <label className="form-check-label small" htmlFor="excludeInjured">
-              Şu an <strong>Out</strong> olan sakat oyuncuları takım toplamına katma
-            </label>
           </div>
           {!leagueId && <div className="text-secondary">Önce menüden bir lig seç.</div>}
           {teams.error && <Alert>{teams.error.message}</Alert>}

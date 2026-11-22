@@ -95,7 +95,6 @@ class TeamList(BaseModel):
     league_id: str
     categories: list[str] = Field(default_factory=list, description="Ligin puanlanan kategorileri")
     source: str | None = None
-    exclude_injured: bool
     injury_error: str | None = None
     unmatched: list[str] = Field(description="NBA verisinde eşleşmeyen kadro oyuncuları: 'İsim (Takım)'")
     items: list[TeamSummary]
