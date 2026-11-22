@@ -104,7 +104,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçen sezon verisi `players._previous_totals` (12 saat önbellek; hata olursa harman yapılmaz).
 - **ROS tahmini:** kalan maç = 82 − takımın maçı; sakatlıkla kaçacak maçlar düşülür; × oynama oranı (`AVAILABILITY`).
   Oynama oranı = GP / (takım maçı − sakatlıkla kaçırılan); kaçırılan (`GP_MISSED_PAST`) = DB sakatlık geçmişinde bu sezon "Out" görünen gün
-  × takımın günlük maç hızı. Kayıt yok ve oyuncu şu an sakatsa geçen sezonun oranı (PREV_GP / 82).
+  × takımın günlük maç hızı. Şu an sakat ya da kaydı olan oyuncuda oran en az geçen sezonun oranı (PREV_GP / 82),
+  çünkü kayıtlar eksik olabilir (sezon başı, sunucunun kapalı olduğu günler).
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.

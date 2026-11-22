@@ -236,7 +236,8 @@ def _injury_out_days():
 def apply_availability(df, out_days):
     """Oynama oranı (AVAILABILITY): sakatlıkla kaçırılan maçlar sayılmaz.
     oran = GP / (takım maçı − sakatlıkla kaçırılan); kaçırılan = Out görünen gün × takımın günlük maç hızı.
-    Sakatlık kaydı yok ve oyuncu şu an sakatsa: geçen sezonun oranı (PREV_GP / 82).
+    Şu an sakat ya da sakatlık kaydı olan oyuncuda oran en az geçen sezonun oranı (PREV_GP / 82):
+    kayıtlar eksik olabildiği için (sezon başı / sunucu kapalı günler) kaçırılan maç az sayılabilir.
     df'de GP, TEAM_GP, GP_REMAINING, INJ_STATUS, PREV_GP olmalı."""
     days_left = max((season_end_date() - date.today()).days, 1)
     games_per_day = df["GP_REMAINING"] / days_left
@@ -248,8 +249,11 @@ def apply_availability(df, out_days):
     healthy = (df["TEAM_GP"] - missed).replace(0, float("nan"))
     rate = (df["GP"] / healthy).clip(upper=1).fillna(0)
     prev_gp = df["PREV_GP"] if "PREV_GP" in df else pd.Series(0, index=df.index)
-    fallback = ~has_record & (df["INJ_STATUS"] != "") & (prev_gp > 0)
-    rate = rate.where(~fallback, (prev_gp / SEASON_GAMES).clip(upper=1))
+    # Sakatlık geçmişi eksik olabilir (kayıt sadece sunucu açıkken alınır, sezon başı olmayabilir):
+    # şu an sakat ya da kaydı olan oyuncuda oran, geçen sezonun oranından düşük olmaz.
+    prev_rate = (prev_gp / SEASON_GAMES).clip(upper=1)
+    injured = (has_record | (df["INJ_STATUS"] != "")) & (prev_gp > 0)
+    rate = rate.where(~injured, np.maximum(rate, prev_rate))
     df["AVAILABILITY"] = rate.round(3)
     return df
 
