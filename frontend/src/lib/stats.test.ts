@@ -136,14 +136,13 @@ describe('stats', () => {
       const longOut = player({ PLAYER_ID: 10, FANTASY_TEAM: 'Ben', PTS: 30, PTS_ROS: 300, GP_MISSED_INJ: 10, INJ_STATUS: 'Out' })
       const dayToDay = player({ PLAYER_ID: 11, FANTASY_TEAM: 'Ben', PTS: 10, PTS_ROS: 600, GP_MISSED_INJ: 2, INJ_STATUS: 'Out' })
       const healthy = player({ PLAYER_ID: 12, FANTASY_TEAM: 'Ben', PTS: 20, PTS_ROS: 1200 })
-      expect([countsForTeam(longOut), countsForTeam(dayToDay), countsForTeam(dayToDay, true), countsForTeam(healthy, true)])
-        .toEqual([false, true, false, true])
+      // 0,5–3 maç kaçıracak Out oyuncu sayılır, 3'ten fazlası sayılmaz
+      expect([countsForTeam(longOut), countsForTeam(dayToDay), countsForTeam({ ...dayToDay, GP_MISSED_INJ: 3 }), countsForTeam(healthy)])
+        .toEqual([false, true, true, true])
 
       const ps = [longOut, dayToDay, healthy]
       const avg = teamTotals(ps, 'Ben', [], 'avg')
       expect([avg.cats.PTS, avg.z, avg.players, avg.excluded]).toEqual([30, 2, 3, 1])
-      const out = teamTotals(ps, 'Ben', [], 'avg', undefined, true)
-      expect([out.cats.PTS, out.z, out.excluded]).toEqual([20, 1, 2])
       // Kalan sezonda kaçacak maçlar tahminden düşülmüş: toplam tüm kadrodan, Z yine sakatlar hariç
       const ros = teamTotals(ps, 'Ben', [], 'ros')
       expect([ros.cats.PTS, ros.z]).toEqual([2100, 2])

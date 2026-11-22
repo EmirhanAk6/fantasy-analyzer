@@ -57,10 +57,10 @@ export const usePlayers = (leagueId: string, enabled = true) =>
     placeholderData: keepPreviousData,
   })
 
-export const useTeams = (leagueId: string, excludeInjured: boolean) =>
+export const useTeams = (leagueId: string) =>
   useQuery({
-    queryKey: ['teams', leagueId, excludeInjured],
-    queryFn: () => apiGet<TeamList>(`/leagues/${leagueId}/teams`, { exclude_injured: excludeInjured }),
+    queryKey: ['teams', leagueId],
+    queryFn: () => apiGet<TeamList>(`/leagues/${leagueId}/teams`),
     enabled: !!leagueId,
     staleTime: 5 * 60_000,
     retry: false,

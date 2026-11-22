@@ -120,14 +120,20 @@ def test_long_injury_excluded_from_averages(client):
     assert 1 <= team0["PTS_ROS_RANK"] <= 3 and 0 <= team0["FG_PCT_ROS"] <= 1
 
 
-def test_exclude_injured_lowers_totals(client, monkeypatch):
+def test_short_injury_counted_in_averages(client):
+    """3 maç veya daha az kaçıracak 'Out' oyuncu ortalama/Z'ye katılır; eski exclude_injured parametresi etkisizdir."""
     from app.services import teams
-    monkeypatch.setattr(teams, "LONG_INJURY_GAMES", 10_000)  # uzun sakatlık kuralı devre dışı: sadece Out filtresini test et
+    import pandas as pd
+    df = pd.DataFrame([
+        {"PLAYER_NAME": "Kisa", "FANTASY_TEAM": "T", "INJ_STATUS": "Out", "INJ_RETURN": None, "GP_MISSED_INJ": 0.5, "PTS": 10, "PTS_Z": 1, "TOTAL_Z": 1},
+        {"PLAYER_NAME": "Uzun", "FANTASY_TEAM": "T", "INJ_STATUS": "Out", "INJ_RETURN": None, "GP_MISSED_INJ": 10, "PTS": 20, "PTS_Z": 2, "TOTAL_Z": 2},
+    ])
+    row = teams.team_summaries(df, {"T": {}}, cats=["PTS"])[0]
+    assert [row["PLAYERS"], row["PTS"]] == [1, 10.0]
+    assert {i["name"]: i["excluded"] for i in row["INJURED"]} == {"Kisa": False, "Uzun": True}
     a = client.get("/api/v1/leagues/123/teams").json()["items"]
     b = client.get("/api/v1/leagues/123/teams", params={"exclude_injured": True}).json()["items"]
-    pa = next(t for t in a if t["TEAM"] == "Team 0")["PLAYERS"]
-    pb = next(t for t in b if t["TEAM"] == "Team 0")["PLAYERS"]
-    assert pb == pa - 1  # Player1 'Out'
+    assert a == b
 
 
 def test_docs_available(client):

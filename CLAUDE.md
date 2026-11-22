@@ -81,7 +81,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/players/{player_id}`
 - `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
 - Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`
-- `GET /api/v1/leagues/{league_id}/rosters | /teams?exclude_injured= | /matchups?week=`
+- `GET /api/v1/leagues/{league_id}/rosters | /teams | /matchups?week=`
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
 
@@ -95,7 +95,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (6 saat önbellek; okunamazsa standart 9). `/players` ve `/leagues/{id}/teams` yanıtında `categories`; `TOTAL_Z` ve takım Z'leri bu
   kategorilerle. Arayüz `categories`'i `state.cats`'e alır (`lib/stats.ts`: `orderCats`, `RATIO`, `fmtCat`, `groupVal`; fonksiyonlar `cats` parametresi alır).
 - **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz
-  (ROS toplamları tüm kadrodan); "Out olanları katma" seçiliyse Out olanlar da. Lig karşılaştırması (`services/teams.py`) ve takas sonrası
+  (ROS toplamları tüm kadrodan); kısa süreli Out olanlar (≤3 maç) katılır. Lig karşılaştırması (`services/teams.py`) ve takas sonrası
   takım durumu (`lib/stats.ts` `countsForTeam`/`teamTotals`) aynı kuralı kullanır.
 - **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
   Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).

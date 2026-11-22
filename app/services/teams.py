@@ -17,11 +17,10 @@ def _sum(df, col):
     return df[col].sum() if col in df else 0
 
 
-def team_summaries(df, rosters, exclude_injured=False, cats=CATS):
+def team_summaries(df, rosters, cats=CATS):
     """Her fantazi takım için ligin kategorilerinde (cats) toplamlar, Z-skorları ve sıralar (TOTAL_Z'ye göre sıralı).
 
     Maç başı toplamlar ve Z-skorları: LONG_INJURY_GAMES'ten fazla maç kaçıracak oyuncular katılmaz.
-    exclude_injured=True -> şu an 'Out' olan tüm oyuncular da katılmaz.
     Kalan sezon (ROS) toplamları tüm kadrodan: sakatlıkla kaçacak maçlar oyuncu tahmininden zaten düşülmüş.
     df, attach_owners() uygulanmış oyuncu tablosu olmalı.
     """
@@ -31,8 +30,6 @@ def team_summaries(df, rosters, exclude_injured=False, cats=CATS):
         missed = t_all["GP_MISSED_INJ"].fillna(0) if "GP_MISSED_INJ" in t_all else pd.Series(0, index=t_all.index)
         long_out = missed > LONG_INJURY_GAMES
         mask = ~long_out
-        if exclude_injured:
-            mask &= ~t_all["INJ_STATUS"].str.lower().str.startswith("out")
         t = t_all[mask]
         row = {
             "TEAM": team,
