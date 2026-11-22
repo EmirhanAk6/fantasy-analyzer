@@ -26,6 +26,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
   const zDiff = Math.round((t.after.z - t.before.z) * 100) / 100
   const sizeDiff = t.after.players - t.before.players
   const n = t.leagueSize
+  const hasLimitEffect = t.rows.some((r) => r.limitEffect !== null)
 
   return (
     <div className="col-lg-6">
@@ -66,6 +67,15 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
             </div>
           )}
 
+          {(t.limitChanges.nowDropped.length > 0 || t.limitChanges.restored.length > 0) && (
+            <div className="alert alert-secondary py-1 px-2 small mb-2">
+              <strong>✂ Kadro sınırı takasla değişti:</strong>
+              {t.limitChanges.nowDropped.length > 0 && <> artık sayılmıyor: {t.limitChanges.nowDropped.map((p) => p.PLAYER_NAME).join(', ')}.</>}
+              {t.limitChanges.restored.length > 0 && <> tekrar sayılıyor: {t.limitChanges.restored.map((p) => p.PLAYER_NAME).join(', ')}.</>}
+              {' '}Farkın bu kısmı "✂ etkisi" sütununda.
+            </div>
+          )}
+
           <table className="table table-sm text-center align-middle mb-2 small">
             <thead>
               <tr>
@@ -73,6 +83,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
                 <th>Önce</th>
                 <th>Sonra</th>
                 <th>Fark</th>
+                {hasLimitEffect && <th title="Farkın kadro sınırından gelen kısmı (çıkan / geri gelen oyuncular, köprü payları); kalanı takasın kendisi">✂ etkisi</th>}
                 <th>Lig sırası</th>
               </tr>
             </thead>
@@ -83,6 +94,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
                   <td>{r.before}</td>
                   <td>{r.after}</td>
                   <td className={signCls(r.good)}>{r.diff}</td>
+                  {hasLimitEffect && <td className="text-secondary">{r.limitEffect ?? '–'}</td>}
                   <td><RankChange before={r.rankBefore} after={r.rankAfter} n={n} /></td>
                 </tr>
               ))}

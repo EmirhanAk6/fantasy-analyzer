@@ -103,9 +103,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   takas A/B karşılaştırması (`TradeModal`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
   (varsayılan kural) gösterir.
 - **Kadro sınırı (isteğe bağlı, arayüz):** "Kadro sınırı uygula" + lig başına sayı (varsayılan 14; `fp.rosterLimitOn`, `fp.rosterLimit`).
-  Kadro (Σ ✗ olanlar dahil, yer kaplar) sınırı aşarsa fazlalık kadar, toplama katılan oyunculardan en düşük Z'liler (punt hariç maç başı Z)
-  çıkar (`applyRosterLimit`). Çıkan oyuncu "köprü": takımdaki en uzun süre kaçıracak sakatla sırayla eşleşir, ROS'a
-  `GP_MISSED_INJ / GP_REMAINING` payıyla katılır; sakat yoksa hiç katılmaz. Lig tablosu (✂ rozeti) ve takas sonrası takım durumu kullanır.
+  Toplama katılan oyuncular (Σ ✓; Σ ✗ olanlar Yahoo'daki IL gibi yer kaplamaz) sınırı aşarsa fazlalık kadar en düşük Z'liler
+  (punt hariç maç başı Z) çıkar (`applyRosterLimit`). Çıkan oyuncu "köprü": toplama katılan, en uzun süre kaçıracak sakatla sırayla eşleşir,
+  ROS'a `GP_MISSED_INJ / GP_REMAINING` payıyla katılır; sakat yoksa hiç katılmaz. Lig tablosu (✂ rozeti) ve takas sonrası takım durumu kullanır;
+  takas kartında sınırla değişenler (`limitChanges`) ve farkın sınırdan gelen kısmı (`limitEffect`, "✂ etkisi" sütunu) gösterilir.
 - **Beklenen ortalama:** bu sezon 5 maçtan (`EXPECTED_MIN_GAMES`) az oynayıp geçen sezon oynamış oyuncuda maç başı değerler
   `w·bu sezon + (1−w)·geçen sezon`, `w = (GP/5)²` (`EXP_W`; 1 maç %4 ... 4 maç %64). Oranlar harmanlanmış isabet/denemeden.
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
