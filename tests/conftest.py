@@ -116,7 +116,7 @@ def client(monkeypatch, tmp_path):
     db.set_engine(None)
 
     from app.services import categories
-    for cache in (players._cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
+    for cache in (players._cache, players._prev_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 

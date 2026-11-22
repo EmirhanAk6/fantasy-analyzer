@@ -56,6 +56,14 @@ FORM_DAYS = 15
 FORM_WEIGHT = 0.4         # tahminde son 15 günün en fazla ağırlığı
 FORM_FULL_GAMES = 5       # bu kadar maçtan sonra form tam ağırlık alır
 
+# ---------- Beklenen ortalama (bu sezon az maçlı oyuncular) ----------
+# Bu sezon EXPECTED_MIN_GAMES'ten az maçı olan oyuncunun ortalaması geçen sezonla harmanlanır:
+# bu sezonun payı = (GP / EXPECTED_MIN_GAMES)² (1 maç %4 ... 4 maç %64, 5+ maç %100)
+EXPECTED_MIN_GAMES = 5
+PREV_SEASON_CACHE_SECONDS = 12 * 3600  # geçen sezon verisi sezon içinde değişmez
+# Ortalaması harmanlanan oyuncularda bu sezonun ham değerleri <SÜTUN>_RAW olarak saklanır
+RAW_COLS = TOTAL_COLS + list(RATIO_CATS)
+
 # ---------- Sakatlık ----------
 ESPN_INJURIES_URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
 SEASON_END_MONTH_DAY = (4, 12)   # normal sezonun yaklaşık bitişi (12 Nisan)

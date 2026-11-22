@@ -337,3 +337,23 @@ export function tradeImpact(
     }
   })
 }
+
+// ---------- Beklenen ortalama (bu sezon az maçlı oyuncu) ----------
+
+/** Ortalaması geçen sezonla harmanlanmış mı (bu sezon 5 maçtan az). Eski yayın verisinde alan yoksa hayır. */
+export const isExpected = (p: Player) => typeof p.EXP_W === 'number' && p.EXP_W < 1
+
+/** Bu sezonun ham maç başı değeri: harmanlanmışsa <KAT>_RAW, değilse tablodaki değer. */
+export function rawVal(p: Player, cat: string): number | null {
+  const raw = p[`${cat}_RAW`]
+  if (typeof raw === 'number') return raw
+  const v = p[cat]
+  return typeof v === 'number' ? v : null
+}
+
+/** Rozet açıklaması: bu sezonun ve geçen sezonun payı. */
+export function expectedTitle(p: Player): string {
+  if (!isExpected(p)) return ''
+  const w = Math.round((p.EXP_W as number) * 100)
+  return `Bu sezon ${p.GP} maç: ortalama %${w} bu sezon + %${100 - w} geçen sezon (${p.PREV_GP ?? 0} maç)`
+}

@@ -6,7 +6,7 @@ import {
   CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, statVal, zOf, type StatMode,
 } from '../lib/stats'
 import { useAppState } from '../state'
-import { InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
+import { ExpectedBadge, InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
 import { PlayerPhoto } from './PlayerPhoto'
 
 export type InjuryFilter = '' | 'healthy' | 'noout' | 'injured'
@@ -122,6 +122,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                     {p.PLAYER_NAME}
                   </button>
                   <TrendBadge player={p} punts={punts} cats={cats} />
+                  <ExpectedBadge player={p} />
                   <InjuryBadge player={p} />
                 </td>
                 <td><ZBadge z={z} /></td>

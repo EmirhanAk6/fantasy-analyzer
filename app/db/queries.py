@@ -51,6 +51,17 @@ def player_injuries(player_id, days):
         ]
 
 
+def injury_out_days(since):
+    """{oyuncu adı: since'ten bu yana raporda 'Out' görünen gün sayısı}."""
+    with session_scope() as s:
+        rows = s.execute(
+            select(InjuryReport.player_name, func.count(InjuryReport.id))
+            .where(InjuryReport.report_date >= since, func.lower(InjuryReport.status).like("out%"))
+            .group_by(InjuryReport.player_name)
+        ).all()
+        return {name: int(n) for name, n in rows}
+
+
 def league_history(league_id, days):
     """Takımların günlük sıralama, kayıt ve toplam Z-skoru."""
     with session_scope() as s:

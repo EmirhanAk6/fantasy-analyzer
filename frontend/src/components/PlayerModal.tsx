@@ -3,9 +3,9 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { ApiError } from '../api/client'
 import { usePlayerHistory, usePlayerInjuries } from '../api/hooks'
 import type { Player } from '../api/types'
-import { CAT_LABEL, CAT_TITLE, fmtCat } from '../lib/stats'
+import { CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
 import { useAppState } from '../state'
-import { InjuryBadge, ZBadge } from './Badges'
+import { ExpectedBadge, InjuryBadge, ZBadge } from './Badges'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -25,17 +25,25 @@ export function PlayerModal({ player }: { player: Player }) {
         <span>Toplam Z: <ZBadge z={player.TOTAL_Z} /></span>
         <span>GP: {player.GP}</span>
         <span>Kalan sezon beklenen maç: ~{player.GP_ROS}</span>
+        {typeof player.AVAILABILITY === 'number' && (
+          <span title="Sakatlıkla kaçırılan maçlar hariç">Oynama oranı: %{Math.round(player.AVAILABILITY * 100)}</span>
+        )}
+        <ExpectedBadge player={player} />
         <InjuryBadge player={player} />
       </div>
       <div className="table-responsive mb-3">
         <table className="table table-sm table-bordered text-center mb-0 small">
           <thead><tr><th></th>{cats.map((c) => <th key={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</th>)}</tr></thead>
           <tbody>
-            <tr><th>Maç başı</th>{cats.map((c) => <td key={c}>{fmtCat(typeof player[c] === 'number' ? (player[c] as number) : null, c, 'avg')}</td>)}</tr>
+            {isExpected(player) && (
+              <tr className="text-secondary"><th>Bu sezon</th>{cats.map((c) => <td key={c}>{fmtCat(rawVal(player, c), c, 'avg')}</td>)}</tr>
+            )}
+            <tr><th>{isExpected(player) ? 'Beklenen' : 'Maç başı'}</th>{cats.map((c) => <td key={c}>{fmtCat(typeof player[c] === 'number' ? (player[c] as number) : null, c, 'avg')}</td>)}</tr>
             <tr><th>Z</th>{cats.map((c) => <td key={c}>{(player[`${c}_Z`] as number)?.toFixed(2) ?? '-'}</td>)}</tr>
           </tbody>
         </table>
       </div>
+      {isExpected(player) && <div className="text-secondary small mb-3">{expectedTitle(player)}. Z-skor ve kalan sezon tahmini beklenen ortalamayla.</div>}
 
       <h6>📈 Değer geçmişi (son 60 gün)</h6>
       {history.isLoading && <div className="text-secondary">Yükleniyor...</div>}

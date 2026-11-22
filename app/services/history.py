@@ -36,6 +36,12 @@ def yahoo_team_id(info, name):
 def _save_players(df, today):
     rows = to_records(df.drop(columns=["NORM", "SHORT"], errors="ignore"))
     season = current_season()
+
+    def raw(r, col):
+        """Geçmişe bu sezonun ham değeri yazılır (beklenen ortalama harmanlanmışsa <SÜTUN>_RAW)."""
+        v = r.get(f"{col}_RAW")
+        return r.get(col) if v is None else v
+
     with db.session_scope() as s:
         upsert(s, Player, [
             {"id": int(r["PLAYER_ID"]), "name": r["PLAYER_NAME"], "team_abbreviation": r.get("TEAM_ABBREVIATION")}
@@ -44,9 +50,9 @@ def _save_players(df, today):
         upsert(s, PlayerDailyStat, [
             {
                 "player_id": int(r["PLAYER_ID"]), "stat_date": today, "season": season,
-                "gp": r.get("GP"), "min": r.get("MIN"), "pts": r.get("PTS"), "reb": r.get("REB"),
-                "ast": r.get("AST"), "stl": r.get("STL"), "blk": r.get("BLK"), "fg3m": r.get("FG3M"),
-                "fg_pct": r.get("FG_PCT"), "ft_pct": r.get("FT_PCT"), "tov": r.get("TOV"),
+                "gp": r.get("GP"), "min": raw(r, "MIN"), "pts": raw(r, "PTS"), "reb": raw(r, "REB"),
+                "ast": raw(r, "AST"), "stl": raw(r, "STL"), "blk": raw(r, "BLK"), "fg3m": raw(r, "FG3M"),
+                "fg_pct": raw(r, "FG_PCT"), "ft_pct": raw(r, "FT_PCT"), "tov": raw(r, "TOV"),
                 "total_z": r.get("TOTAL_Z"), "total_z_l15": r.get("TOTAL_Z_L15"), "gp_ros": r.get("GP_ROS"),
                 "data": r,
             }

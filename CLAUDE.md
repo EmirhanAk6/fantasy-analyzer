@@ -97,8 +97,15 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz
   (ROS toplamları tüm kadrodan); kısa süreli Out olanlar (≤3 maç) katılır. Lig karşılaştırması (`services/teams.py`) ve takas sonrası
   takım durumu (`lib/stats.ts` `countsForTeam`/`teamTotals`) aynı kuralı kullanır.
-- **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
-  Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Beklenen ortalama:** bu sezon 5 maçtan (`EXPECTED_MIN_GAMES`) az oynayıp geçen sezon oynamış oyuncuda maç başı değerler
+  `w·bu sezon + (1−w)·geçen sezon`, `w = (GP/5)²` (`EXP_W`; 1 maç %4 ... 4 maç %64). Oranlar harmanlanmış isabet/denemeden.
+  Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
+  Harmanlananlarda bu sezonun ham değerleri `<SÜTUN>_RAW` (geçmiş kaydı bunları yazar). 5+ maçta ve çaylakta değişiklik yok.
+  Geçen sezon verisi `players._previous_totals` (12 saat önbellek; hata olursa harman yapılmaz).
+- **ROS tahmini:** kalan maç = 82 − takımın maçı; sakatlıkla kaçacak maçlar düşülür; × oynama oranı (`AVAILABILITY`).
+  Oynama oranı = GP / (takım maçı − sakatlıkla kaçırılan); kaçırılan (`GP_MISSED_PAST`) = DB sakatlık geçmişinde bu sezon "Out" görünen gün
+  × takımın günlük maç hızı. Kayıt yok ve oyuncu şu an sakatsa geçen sezonun oranı (PREV_GP / 82).
+  Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.
 - **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
