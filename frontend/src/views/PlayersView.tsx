@@ -18,7 +18,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
   const setTeamFilter = (t: string) => setTeamFilters((f) => ({ ...f, [leagueId]: t }))
   const [injuryFilter, setInjuryFilter] = useStoredState<InjuryFilter>('fp.injuryFilter', '')
   const [search, setSearch] = useState('')
-  const [catFilters, setCatFilters] = useStoredState<CatFilters>('fp.catFilter', {})
+  const [catFilters, setCatFilters] = useStoredState<CatFilters>('fp.catAvgFilter', {})
   const players: Player[] = data?.items ?? []
 
   const teams = useMemo(
