@@ -2,9 +2,10 @@ import { useMemo, useState } from 'react'
 
 import type { Player, PlayerList } from '../api/types'
 import { Alert } from '../components/Badges'
-import { ModeToggle, PuntFilters } from '../components/Filters'
+import { CatThresholdFilters, ModeToggle, PuntFilters } from '../components/Filters'
 import { LeagueTable } from '../components/LeagueTable'
 import { PlayersTable, type InjuryFilter } from '../components/PlayersTable'
+import type { CatFilters } from '../lib/catFilters'
 import { fantasyTeams, MODE_HINTS } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
@@ -17,6 +18,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
   const setTeamFilter = (t: string) => setTeamFilters((f) => ({ ...f, [leagueId]: t }))
   const [injuryFilter, setInjuryFilter] = useStoredState<InjuryFilter>('fp.injuryFilter', '')
   const [search, setSearch] = useState('')
+  const [catFilters, setCatFilters] = useStoredState<CatFilters>('fp.catFilter', {})
   const players: Player[] = data?.items ?? []
 
   const teams = useMemo(
@@ -56,6 +58,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
             <option value="injured">Sadece sakatlar</option>
           </select>
         </div>
+        <div className="col-12"><CatThresholdFilters filters={catFilters} onChange={setCatFilters} /></div>
         {MODE_HINTS[statMode] && <div className="col-12"><small className="text-secondary">{MODE_HINTS[statMode]}</small></div>}
       </div>
 
@@ -66,7 +69,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
       {loading && !data ? (
         <div className="text-secondary">Oyuncular yükleniyor... (ilk açılışta NBA verisi çekildiği için biraz sürebilir)</div>
       ) : (
-        <PlayersTable players={players} teamFilter={team} injuryFilter={injuryFilter} search={search} />
+        <PlayersTable players={players} teamFilter={team} injuryFilter={injuryFilter} search={search} catFilters={catFilters} />
       )}
     </>
   )
