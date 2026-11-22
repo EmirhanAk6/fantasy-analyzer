@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  applyTrade, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
+  applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, zColor,
 } from './stats'
 
@@ -130,6 +130,27 @@ describe('stats', () => {
       expect([size('Rakip').before.players, size('Rakip').after.players]).toEqual([2, 2])
       expect([size('Ucuncu').before.players, size('Ucuncu').after.players]).toEqual([1, 1])
       expect(size('Rakip').after.cats.PTS).toBe(15) // 4 (5) + 1 (10)
+    })
+
+    it('sakat oyuncular lig karşılaştırmasıyla aynı kurala göre takım toplamına katılmaz', () => {
+      const longOut = player({ PLAYER_ID: 10, FANTASY_TEAM: 'Ben', PTS: 30, PTS_ROS: 300, GP_MISSED_INJ: 10, INJ_STATUS: 'Out' })
+      const dayToDay = player({ PLAYER_ID: 11, FANTASY_TEAM: 'Ben', PTS: 10, PTS_ROS: 600, GP_MISSED_INJ: 2, INJ_STATUS: 'Out' })
+      const healthy = player({ PLAYER_ID: 12, FANTASY_TEAM: 'Ben', PTS: 20, PTS_ROS: 1200 })
+      expect([countsForTeam(longOut), countsForTeam(dayToDay), countsForTeam(dayToDay, true), countsForTeam(healthy, true)])
+        .toEqual([false, true, false, true])
+
+      const ps = [longOut, dayToDay, healthy]
+      const avg = teamTotals(ps, 'Ben', [], 'avg')
+      expect([avg.cats.PTS, avg.z, avg.players, avg.excluded]).toEqual([30, 2, 3, 1])
+      const out = teamTotals(ps, 'Ben', [], 'avg', undefined, true)
+      expect([out.cats.PTS, out.z, out.excluded]).toEqual([20, 1, 2])
+      // Kalan sezonda kaçacak maçlar tahminden düşülmüş: toplam tüm kadrodan, Z yine sakatlar hariç
+      const ros = teamTotals(ps, 'Ben', [], 'ros')
+      expect([ros.cats.PTS, ros.z]).toEqual([2100, 2])
+
+      const [me] = tradeImpact(ps, [], [], 'Ben', '', [], 'avg')
+      expect(me.roster.find((r) => r.player.PLAYER_ID === 10)!.counted).toBe(false)
+      expect(me.roster.find((r) => r.player.PLAYER_ID === 12)!.counted).toBe(true)
     })
 
     it('Free Agent tarafı için sadece benim takımım döner', () => {
