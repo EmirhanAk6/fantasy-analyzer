@@ -75,6 +75,18 @@ def test_availability_excludes_injury_games(monkeypatch):
     assert df.iloc[0]["AVAILABILITY"] == pytest.approx(1.0, abs=0.01)
 
 
+def test_availability_partial_records_use_previous_season(monkeypatch):
+    import app.services.players as players
+
+    # Ekrandaki durum: 15 takım maçında 1 maç, kayıtta sadece 8 gün Out (~3.8 maç) -> eski hesap ~0.09
+    monkeypatch.setattr(players, "season_end_date", lambda: date.today() + pd.Timedelta(days=141).to_pytimedelta())
+    df = apply_availability(_avail_frame(GP_REMAINING=67), {"kon knueppel": 8})
+    assert df.iloc[0]["AVAILABILITY"] == pytest.approx(70 / 82, abs=0.001)
+    # Geçen sezonu yoksa (çaylak) kayıttan hesaplanan oran kalır
+    rookie = apply_availability(_avail_frame(GP_REMAINING=67, PREV_GP=0), {"kon knueppel": 8})
+    assert rookie.iloc[0]["AVAILABILITY"] < 0.2
+
+
 def test_availability_fallbacks():
     # Kayıt yok + şu an sakat -> geçen sezonun oranı
     assert apply_availability(_avail_frame(), None).iloc[0]["AVAILABILITY"] == pytest.approx(70 / 82, abs=0.001)
