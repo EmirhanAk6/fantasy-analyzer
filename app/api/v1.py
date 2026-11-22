@@ -238,7 +238,7 @@ def league_rosters(league_id: str = LEAGUE_ID):
 
 
 @router.get("/leagues/{league_id}/teams", response_model=schemas.TeamList, tags=["ligler"])
-def league_teams(league_id: str = LEAGUE_ID, exclude_injured: bool = Query(False, description="Şu an 'Out' olanları toplamlara katma")):
+def league_teams(league_id: str = LEAGUE_ID):
     """Fantazi takımların kategori toplamları, Z-skorları ve kategori sıraları."""
     rosters, source = _rosters(league_id)
     cats = league_categories(league_id)
@@ -247,10 +247,9 @@ def league_teams(league_id: str = LEAGUE_ID, exclude_injured: bool = Query(False
         "league_id": league_id,
         "categories": cats,
         "source": source,
-        "exclude_injured": exclude_injured,
         "injury_error": injury_error(),
         "unmatched": unmatched,
-        "items": team_summaries(df, rosters, exclude_injured, cats),
+        "items": team_summaries(df, rosters, cats),
     }
 
 

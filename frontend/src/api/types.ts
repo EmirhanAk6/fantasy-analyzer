@@ -88,7 +88,6 @@ export interface TeamList {
   categories?: Cat[]
   league_id: string
   source: string | null
-  exclude_injured: boolean
   injury_error: string | null
   unmatched: string[]
   items: TeamSummary[]
