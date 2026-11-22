@@ -406,7 +406,10 @@ export function tradeImpact(
   return [...new Set(involved)].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
     const b = allBefore.find((t) => t.team === team)!
     const a = allAfter.find((t) => t.team === team)!
-    const limited = inc.rosterLimit && (b.dropped.length > 0 || a.dropped.length > 0)
+    // Sınırla çıkanlar ve köprü payları takastan önce ve sonra aynıysa sınırın farka etkisi yok
+    // (oranlarda ayrıştırma kalıntısı göstermemek için hiç hesaplanmaz)
+    const key = (t: TeamTotals) => t.dropped.map((d) => `${d.player.PLAYER_ID}:${d.bridge.toFixed(4)}`).sort().join()
+    const limited = inc.rosterLimit && (b.dropped.length > 0 || a.dropped.length > 0) && key(b) !== key(a)
     const bN = limited ? teamTotals(players, team, punts, mode, cats, noLimit) : b
     const aN = limited ? teamTotals(after, team, punts, mode, cats, noLimit) : a
     const rows: ImpactRow[] = orderCats(cats).map((cat) => {
