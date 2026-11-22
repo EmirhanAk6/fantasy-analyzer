@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, zColor, isExpected, rawVal, expectedTitle,
-  availabilitySummary, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
+  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -235,5 +235,38 @@ describe('oynama oranı dökümü', () => {
     )
     expect(availabilitySummary(player({ AVAILABILITY: 0.8, AV_HIST_GP: 0, AV_HIST_TEAM_GP: 0, AV_SERIOUS_N: 0, AV_B2B: 0.8, AV_OTHER: 0.9, AV_END: 0.85 })))
       .toMatch(/^Son 2 sezonda maç yok/)
+  })
+})
+
+describe('kadro sınırı', () => {
+  // 4 kişilik kadro, sınır 3: uzun süreli sakat yıldız (Σ ✗ ama yer kaplar) + yerine alınan zayıf oyuncu
+  const star = player({ PLAYER_ID: 1, FANTASY_TEAM: 'Ben', PTS: 30, PTS_ROS: 900, PTS_Z: 3, GP_MISSED_INJ: 20, GP_REMAINING: 60, INJ_STATUS: 'Out' })
+  const a = player({ PLAYER_ID: 2, FANTASY_TEAM: 'Ben', PTS: 20, PTS_ROS: 1200, PTS_Z: 1 })
+  const b = player({ PLAYER_ID: 3, FANTASY_TEAM: 'Ben', PTS: 15, PTS_ROS: 900, PTS_Z: 0.5 })
+  const fill = player({ PLAYER_ID: 4, FANTASY_TEAM: 'Ben', PTS: 5, PTS_ROS: 300, PTS_Z: -1, REB_Z: 0, TOV_Z: 0 })
+  const ps = [star, a, b, fill]
+  const inc = { includeInjured: false, overrides: {}, rosterLimit: 3 }
+
+  it('kapalıyken değişiklik yok', () => {
+    expect(teamTotals(ps, 'Ben', [], 'avg').cats.PTS).toBe(40)
+    expect(teamTotals(ps, 'Ben', [], 'avg').dropped).toEqual([])
+  })
+
+  it('Σ ✗ sakat yer kaplar; en düşük Z\'li oyuncu çıkar, ROS\'a sakat dönene kadar köprü olarak katılır', () => {
+    const avg = teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, inc)
+    expect(avg.cats.PTS).toBe(35)
+    expect(avg.dropped.map((d) => [d.player.PLAYER_ID, d.forPlayer?.PLAYER_ID, d.bridge])).toEqual([[4, 1, 20 / 60]])
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, inc).cats.PTS).toBeCloseTo(2100 + 300 * (20 / 60))
+    const row = leagueRows(ps, ['Ben'], [], 'ros', DEFAULT_CATS, inc)[0]
+    expect(row.excludedIds.sort()).toEqual([1, 4])
+    expect(bridgeText(avg.dropped[0])).toBe('Test: kadro sınırı, Test dönene kadar köprü (kalan sezona ~%33 payla katılır)')
+  })
+
+  it('sakat yoksa çıkan oyuncu ROS\'a hiç katılmaz; takas sonrası kadro da sınırlanır', () => {
+    const healthy = [a, b, fill, player({ PLAYER_ID: 5, FANTASY_TEAM: 'Ben', PTS: 10, PTS_ROS: 600, PTS_Z: 0 })]
+    const ros = teamTotals(healthy, 'Ben', [], 'ros', DEFAULT_CATS, inc)
+    expect([ros.cats.PTS, ros.dropped[0].bridge]).toEqual([2700, 0])
+    const [me] = tradeImpact(healthy, [], [], 'Ben', '', [], 'avg', {}, DEFAULT_CATS, inc)
+    expect(me.roster.find((r) => r.player.PLAYER_ID === 4)).toMatchObject({ counted: false, dropped: { bridge: 0 } })
   })
 })

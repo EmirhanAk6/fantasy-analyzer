@@ -120,9 +120,18 @@ export const LONG_INJURY_GAMES = 3
 export interface Inclusion {
   includeInjured: boolean
   overrides: Record<number, boolean>
+  /** Kadro sınırı (açıksa oyuncu sayısı, kapalıysa null): fazlalık kadar en düşük Z'li katılan oyuncu toplamdan çıkar */
+  rosterLimit?: number | null
 }
 
-export const DEFAULT_INCLUSION: Inclusion = { includeInjured: false, overrides: {} }
+export const DEFAULT_INCLUSION: Inclusion = { includeInjured: false, overrides: {}, rosterLimit: null }
+export const DEFAULT_ROSTER_LIMIT = 14
+
+/** Köprü açıklaması (kadro sınırıyla çıkan oyuncu). */
+export function bridgeText(d: TeamTotals['dropped'][number]): string {
+  if (!d.forPlayer || d.bridge <= 0) return `${d.player.PLAYER_NAME}: kadro sınırı, toplama katılmıyor`
+  return `${d.player.PLAYER_NAME}: kadro sınırı, ${d.forPlayer.PLAYER_NAME} dönene kadar köprü (kalan sezona ~%${Math.round(d.bridge * 100)} payla katılır)`
+}
 
 /** Elle seçim yokken kural: uzun süreli sakatlar (LONG_INJURY_GAMES'ten fazla maç kaçıracaklar) katılmaz, anahtar açıksa katılır. */
 export function ruleCounts(p: Player, includeInjured = false): boolean {
@@ -244,8 +253,10 @@ export interface TeamTotals {
   team: string
   /** Kadrodaki oyuncu sayısı (sakatlar dahil) */
   players: number
-  /** Toplama katılmayan sakat oyuncu sayısı */
+  /** Toplama katılmayan oyuncu sayısı (Σ ✗ + kadro sınırıyla çıkanlar) */
   excluded: number
+  /** Kadro sınırıyla çıkan oyuncular; bridge = kalan sezona katıldığı pay (eşleştiği sakat dönene kadar) */
+  dropped: { player: Player; bridge: number; forPlayer: Player | null }[]
   z: number
   /** Sayaç kategorileri toplam; oran kategorileri (FG%, 3P%, A/T) pay/payda, payda yoksa null. */
   cats: Partial<Record<Cat, number | null>>
@@ -278,18 +289,52 @@ export function applyTrade(
  * Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si.
  * Lig karşılaştırmasıyla aynı: Z, maç başı ve kalan sezon toplamları sadece katılan oyunculardan (`countsForTeam`).
  */
+/**
+ * Kadro sınırı: kadro (Σ ✗ olanlar dahil) sınırı aşıyorsa fazlalık kadar, toplama katılan oyunculardan en düşük Z'liler çıkar.
+ * Çıkan her oyuncu "köprü": takımdaki en uzun süre kaçıracak sakatla (sırayla) eşleşir ve kalan sezona sadece o sakatın
+ * kaçıracağı maç payı kadar katılır (GP_MISSED_INJ / GP_REMAINING); eşleşecek sakat yoksa hiç katılmaz.
+ */
+export function applyRosterLimit(
+  roster: Player[], inc: Inclusion, punts: Cat[], cats: Cat[] = DEFAULT_CATS,
+): { counted: Player[]; dropped: TeamTotals['dropped'] } {
+  const counted = roster.filter((p) => countsForTeam(p, inc))
+  const limit = inc.rosterLimit
+  if (!limit || roster.length <= limit) return { counted, dropped: [] }
+  const excess = roster.length - limit
+  const byZ = [...counted].sort((a, b) => currentZ(a, punts, 'avg', cats) - currentZ(b, punts, 'avg', cats))
+  const out = byZ.slice(0, excess)
+  const injured = roster.filter((p) => num(p.GP_MISSED_INJ) > 0).sort((a, b) => num(b.GP_MISSED_INJ) - num(a.GP_MISSED_INJ))
+  const dropped = out.map((p, i) => {
+    const inj = injured[i] ?? null
+    const bridge = inj ? Math.min(1, num(inj.GP_MISSED_INJ) / Math.max(num(inj.GP_REMAINING), 1)) : 0
+    return { player: p, bridge, forPlayer: inj }
+  })
+  const outIds = new Set(out.map((p) => p.PLAYER_ID))
+  return { counted: counted.filter((p) => !outIds.has(p.PLAYER_ID)), dropped }
+}
+
+/** Ağırlıklı grup değeri (köprü oyuncular kalan sezona payları kadar katılır). */
+function weightedGroupVal(group: [Player, number][], cat: Cat, mode: StatMode): number | null {
+  const sum = (key: string) => group.reduce((s, [p, w]) => s + statVal(p, key, mode) * w, 0)
+  const ratio = RATIO[cat]
+  if (!ratio) return sum(cat)
+  const att = sum(ratio[1])
+  return att > 0 ? sum(ratio[0]) / att : null
+}
+
 export function teamTotals(
   players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS,
   inc: Inclusion = DEFAULT_INCLUSION,
 ): TeamTotals {
   const roster = players.filter((p) => p.FANTASY_TEAM === team)
-  // Maç başı ve kalan sezon aynı seçimle: katılmayan oyuncu (Σ ✗) ikisinden de çıkar
-  const counted = roster.filter((p) => countsForTeam(p, inc))
-  const catGroup = counted
+  // Maç başı ve kalan sezon aynı seçimle: katılmayan oyuncu (Σ ✗) ikisinden de çıkar; kadro sınırıyla çıkan ROS'a köprü payı kadar
+  const { counted, dropped } = applyRosterLimit(roster, inc, punts, leagueCats)
+  const group: [Player, number][] = counted.map((p) => [p, 1])
+  if (mode === 'ros') for (const d of dropped) if (d.bridge > 0) group.push([d.player, d.bridge])
   const cats: Partial<Record<Cat, number | null>> = {}
-  for (const c of leagueCats) cats[c] = groupVal(catGroup, c, mode)
+  for (const c of leagueCats) cats[c] = weightedGroupVal(group, c, mode)
   const z = Math.round(counted.reduce((s, p) => s + currentZ(p, punts, mode, leagueCats), 0) * 100) / 100
-  return { team, players: roster.length, excluded: roster.length - counted.length, z, cats }
+  return { team, players: roster.length, excluded: roster.length - counted.length, dropped, z, cats }
 }
 
 /** Ligdeki sıra (1 = en iyi). TOV'da az olan iyidir; değeri olmayan takım en sona. */
@@ -326,8 +371,8 @@ export interface TeamImpact {
   zRankBefore: number
   zRankAfter: number
   rows: ImpactRow[]
-  /** counted: takım toplamına katılıyor mu (sakat değil) */
-  roster: { player: Player; incoming: boolean; counted: boolean }[]
+  /** counted: takım toplamına katılıyor mu (Σ ✓ ve kadro sınırıyla çıkmadı); dropped: kadro sınırıyla çıktıysa köprü bilgisi */
+  roster: { player: Player; incoming: boolean; counted: boolean; dropped: TeamTotals['dropped'][number] | null }[]
   outgoing: Player[]
 }
 
@@ -363,8 +408,10 @@ export function tradeImpact(
       }
     })
     const beforeIds = new Set(players.filter((p) => p.FANTASY_TEAM === team).map((p) => p.PLAYER_ID))
+    const droppedAfter = new Map(a.dropped.map((d) => [d.player.PLAYER_ID, d]))
     const roster = teamRoster(after, team, punts, mode, cats).map((p) => ({
-      player: p, incoming: !beforeIds.has(p.PLAYER_ID), counted: countsForTeam(p, inc),
+      player: p, incoming: !beforeIds.has(p.PLAYER_ID),
+      counted: countsForTeam(p, inc) && !droppedAfter.has(p.PLAYER_ID), dropped: droppedAfter.get(p.PLAYER_ID) ?? null,
     }))
     const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
     const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))
@@ -408,8 +455,10 @@ export interface LeagueRow {
   ranks: Partial<Record<Cat, number>>
   /** Ortalamaya katılmayan oyuncu ID'leri */
   excludedIds: number[]
-  /** Katılan oyuncuların kalan sezon beklenen maç toplamı */
+  /** Katılan oyuncuların kalan sezon beklenen maç toplamı (köprüler payları kadar) */
   gpRos: number
+  /** Kadro sınırıyla çıkanlar */
+  dropped: TeamTotals['dropped']
 }
 
 /** Lig tablosu satırları: teamTotals ile (takas hesabıyla aynı kural ve seçimler). Z'ye göre sıralı. */
@@ -421,12 +470,15 @@ export function leagueRows(
   const zs = new Map(teams.map((t) => [t, teamTotals(players, t, punts, 'avg', cats, inc).z]))
   return all.map((t) => {
     const roster = players.filter((p) => p.FANTASY_TEAM === t.team)
-    const gpRos = roster.filter((p) => countsForTeam(p, inc)).reduce((sum, p) => sum + num(p.GP_ROS), 0)
+    const droppedIds = new Set(t.dropped.map((d) => d.player.PLAYER_ID))
+    const gpRos = roster.filter((p) => countsForTeam(p, inc) && !droppedIds.has(p.PLAYER_ID)).reduce((sum, p) => sum + num(p.GP_ROS), 0)
+      + t.dropped.reduce((sum, d) => sum + num(d.player.GP_ROS) * d.bridge, 0)
     const ranks: Partial<Record<Cat, number>> = {}
     for (const c of cats) ranks[c] = leagueRank(all, t.team, c)
     return {
       team: t.team, players: t.players - t.excluded, z: zs.get(t.team) ?? 0, cats: t.cats, ranks,
-      excludedIds: roster.filter((p) => !countsForTeam(p, inc)).map((p) => p.PLAYER_ID), gpRos,
+      excludedIds: roster.filter((p) => !countsForTeam(p, inc) || droppedIds.has(p.PLAYER_ID)).map((p) => p.PLAYER_ID), gpRos,
+      dropped: t.dropped,
     }
   }).sort((a, b) => b.z - a.z)
 }

@@ -54,7 +54,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
-    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz)
+    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -102,6 +102,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Lig karşılaştırması (`LeagueTable`, oyuncu listesinden `leagueRows`), takas sonrası takım durumu (`teamTotals`/`tradeImpact`) ve
   takas A/B karşılaştırması (`TradeModal`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
   (varsayılan kural) gösterir.
+- **Kadro sınırı (isteğe bağlı, arayüz):** "Kadro sınırı uygula" + lig başına sayı (varsayılan 14; `fp.rosterLimitOn`, `fp.rosterLimit`).
+  Kadro (Σ ✗ olanlar dahil, yer kaplar) sınırı aşarsa fazlalık kadar, toplama katılan oyunculardan en düşük Z'liler (punt hariç maç başı Z)
+  çıkar (`applyRosterLimit`). Çıkan oyuncu "köprü": takımdaki en uzun süre kaçıracak sakatla sırayla eşleşir, ROS'a
+  `GP_MISSED_INJ / GP_REMAINING` payıyla katılır; sakat yoksa hiç katılmaz. Lig tablosu (✂ rozeti) ve takas sonrası takım durumu kullanır.
 - **Beklenen ortalama:** bu sezon 5 maçtan (`EXPECTED_MIN_GAMES`) az oynayıp geçen sezon oynamış oyuncuda maç başı değerler
   `w·bu sezon + (1−w)·geçen sezon`, `w = (GP/5)²` (`EXP_W`; 1 maç %4 ... 4 maç %64). Oranlar harmanlanmış isabet/denemeden.
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
