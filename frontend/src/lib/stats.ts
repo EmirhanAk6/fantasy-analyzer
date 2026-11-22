@@ -435,3 +435,20 @@ export function leagueRows(
 export function countedOnly(players: Player[], inc: Inclusion = DEFAULT_INCLUSION): Player[] {
   return players.filter((p) => countsForTeam(p, inc))
 }
+
+// ---------- Oynama oranı dökümü ----------
+
+const pct = (v: unknown) => `%${Math.round(num(v) * 100)}`
+
+/** Oyuncu penceresindeki kısa döküm; model verisi yoksa (eski yayın / yedek yöntem) sadece oran. */
+export function availabilitySummary(p: Player): string | null {
+  if (typeof p.AVAILABILITY !== 'number') return null
+  const total = `tahmini oynama oranı ${pct(p.AVAILABILITY)}`
+  if (typeof p.AV_HIST_TEAM_GP !== 'number') return total
+  const parts = [
+    p.AV_HIST_TEAM_GP ? `Son 2 sezon ${p.AV_HIST_GP}/${p.AV_HIST_TEAM_GP} maç` : 'Son 2 sezonda maç yok (lig ortalaması)',
+  ]
+  if (num(p.AV_SERIOUS_N) > 0) parts.push(`yok sayılan ciddi seri: ${p.AV_SERIOUS_N} (${p.AV_SERIOUS_GP} maç)`)
+  parts.push(`back-to-back 2. gece ${pct(p.AV_B2B)}`, `diğer maçlar ${pct(p.AV_OTHER)}`, `sezon sonu ${pct(p.AV_END)}`, total)
+  return parts.join(' · ')
+}

@@ -3,7 +3,7 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { ApiError } from '../api/client'
 import { usePlayerHistory, usePlayerInjuries } from '../api/hooks'
 import type { Player } from '../api/types'
-import { CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
+import { availabilitySummary, CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, ZBadge } from './Badges'
 import { InclusionToggle } from './Inclusion'
@@ -26,9 +26,6 @@ export function PlayerModal({ player }: { player: Player }) {
         <span>Toplam Z: <ZBadge z={player.TOTAL_Z} /></span>
         <span>GP: {player.GP}</span>
         <span>Kalan sezon beklenen maç: ~{player.GP_ROS}</span>
-        {typeof player.AVAILABILITY === 'number' && (
-          <span title="Sakatlıkla kaçırılan maçlar hariç">Oynama oranı: %{Math.round(player.AVAILABILITY * 100)}</span>
-        )}
         <ExpectedBadge player={player} />
         <InjuryBadge player={player} />
         {player.FANTASY_TEAM !== 'Free Agent' && (
@@ -47,6 +44,11 @@ export function PlayerModal({ player }: { player: Player }) {
           </tbody>
         </table>
       </div>
+      {availabilitySummary(player) && (
+        <div className="text-secondary small mb-2" title="Kalan maçlarda oynama tahmini: 15+ maçlık kaçırma serileri yok sayılır">
+          🗓️ {availabilitySummary(player)}
+        </div>
+      )}
       {isExpected(player) && <div className="text-secondary small mb-3">{expectedTitle(player)}. Z-skor ve kalan sezon tahmini beklenen ortalamayla.</div>}
 
       <h6>📈 Değer geçmişi (son 60 gün)</h6>

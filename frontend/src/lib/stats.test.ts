@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, zColor, isExpected, rawVal, expectedTitle,
-  DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
+  availabilitySummary, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -219,5 +219,21 @@ describe('ortalamaya katılma seçimleri', () => {
     expect(showInclusionToggle(healthy)).toBe(false)
     expect(showInclusionToggle(healthy, { includeInjured: false, overrides: { 2: false } })).toBe(true)
     expect(showInclusionToggle({ ...longOut, FANTASY_TEAM: 'Free Agent' })).toBe(false)
+  })
+})
+
+describe('oynama oranı dökümü', () => {
+  it('model verisiyle tam döküm, yoksa sadece oran', () => {
+    expect(availabilitySummary(player())).toBeNull()
+    expect(availabilitySummary(player({ AVAILABILITY: 0.88 }))).toBe('tahmini oynama oranı %88')
+    const p = player({
+      AVAILABILITY: 0.88, AV_HIST_GP: 140, AV_HIST_TEAM_GP: 164, AV_SERIOUS_N: 1, AV_SERIOUS_GP: 28,
+      AV_B2B: 0.65, AV_OTHER: 0.92, AV_END: 0.7,
+    })
+    expect(availabilitySummary(p)).toBe(
+      'Son 2 sezon 140/164 maç · yok sayılan ciddi seri: 1 (28 maç) · back-to-back 2. gece %65 · diğer maçlar %92 · sezon sonu %70 · tahmini oynama oranı %88',
+    )
+    expect(availabilitySummary(player({ AVAILABILITY: 0.8, AV_HIST_GP: 0, AV_HIST_TEAM_GP: 0, AV_SERIOUS_N: 0, AV_B2B: 0.8, AV_OTHER: 0.9, AV_END: 0.85 })))
+      .toMatch(/^Son 2 sezonda maç yok/)
   })
 })

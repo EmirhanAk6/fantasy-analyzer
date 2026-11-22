@@ -61,6 +61,13 @@ FORM_FULL_GAMES = 5       # bu kadar maçtan sonra form tam ağırlık alır
 # bu sezonun payı = (GP / EXPECTED_MIN_GAMES)² (1 maç %4 ... 4 maç %64, 5+ maç %100)
 EXPECTED_MIN_GAMES = 5
 PREV_SEASON_CACHE_SECONDS = 12 * 3600  # geçen sezon verisi sezon içinde değişmez
+# ---------- Oynama oranı (kalan sezon maç tahmini, services/availability.py) ----------
+AVAIL_SERIOUS_STREAK = 15        # bu kadar ve fazla art arda kaçırılan maç = ciddi sakatlık, yok sayılır
+AVAIL_END_GAMES = 15             # sezonun son maçları (dinlendirme/tanking) ayrı oran
+AVAIL_PRIOR_GAMES = 20           # az gözlemli oran lig ortalamasına bu kadar maçlık ağırlıkla çekilir
+AVAIL_CURRENT_K = 20             # bu sezonun payı ≈ gözlenen maç / (gözlenen maç + 20)
+AVAIL_HISTORY_CACHE_SECONDS = 24 * 3600  # geçmiş sezon maç kayıtları ve bu sezonun takvimi
+
 # Ortalaması harmanlanan oyuncularda bu sezonun ham değerleri <SÜTUN>_RAW olarak saklanır
 RAW_COLS = TOTAL_COLS + list(RATIO_CATS)
 
