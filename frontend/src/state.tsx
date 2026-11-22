@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 
 import type { Cat, Player } from './api/types'
 import { useStoredState } from './lib/storage'
-import { DEFAULT_CATS, orderCats, toggleOverride, type Inclusion, type StatMode } from './lib/stats'
+import { DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type StatMode } from './lib/stats'
 
 interface AppState {
   leagueId: string
@@ -33,6 +33,11 @@ interface AppState {
   setIncludeInjured: (v: boolean) => void
   togglePlayerInclusion: (p: Player) => void
   resetInclusion: () => void
+  /** Kadro sınırı (isteğe bağlı): açık/kapalı + seçili ligin sınırı (lig başına hatırlanır, varsayılan 14) */
+  rosterLimitOn: boolean
+  setRosterLimitOn: (v: boolean) => void
+  rosterLimit: number
+  setRosterLimit: (n: number) => void
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -55,9 +60,19 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [playerModal, openPlayer] = useState<number | null>(null)
   const [includeInjured, setIncludeInjured] = useStoredState('fp.includeInjured', false)
   const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
-  const inclusion = useMemo(() => ({ includeInjured, overrides }), [includeInjured, overrides])
+  const [rosterLimitOn, setRosterLimitOn] = useStoredState('fp.rosterLimitOn', false)
+  const [rosterLimits, setRosterLimits] = useStoredState<Record<string, number>>('fp.rosterLimit', {})
+  const rosterLimit = rosterLimits[leagueId] ?? DEFAULT_ROSTER_LIMIT
+  const setRosterLimit = useCallback(
+    (n: number) => setRosterLimits((m) => ({ ...m, [leagueId]: n })),
+    [leagueId, setRosterLimits],
+  )
+  const inclusion = useMemo(
+    () => ({ includeInjured, overrides, rosterLimit: rosterLimitOn ? rosterLimit : null }),
+    [includeInjured, overrides, rosterLimitOn, rosterLimit],
+  )
   const togglePlayerInclusion = useCallback(
-    (p: Player) => setOverrides(toggleOverride({ includeInjured, overrides }, p)),
+    (p: Player) => setOverrides(toggleOverride({ includeInjured, overrides, rosterLimit: null }, p)),
     [includeInjured, overrides, setOverrides],
   )
   const resetInclusion = useCallback(() => setOverrides({}), [setOverrides])
@@ -107,8 +122,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
+      rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

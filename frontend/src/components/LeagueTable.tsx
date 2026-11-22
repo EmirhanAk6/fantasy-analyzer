@@ -2,11 +2,11 @@ import { useMemo } from 'react'
 
 import { useTeams } from '../api/hooks'
 import type { Cat, Player, TeamSummary } from '../api/types'
-import { CAT_LABEL, CAT_TITLE, fmtCat, leagueRows, rankColor } from '../lib/stats'
+import { bridgeText, CAT_LABEL, CAT_TITLE, fmtCat, leagueRows, rankColor, type TeamTotals } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
-import { InclusionSwitch } from './Inclusion'
+import { InclusionSwitch, RosterLimitSwitch } from './Inclusion'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
 
@@ -21,6 +21,7 @@ interface Row {
   ranks: Partial<Record<Cat, number>>
   excluded: Set<number> | null
   gpRos: number
+  dropped: TeamTotals['dropped']
 }
 
 function cellValue(v: number | null | undefined, cat: Cat, mode: TableMode) {
@@ -43,7 +44,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
     const owned = players.some((p) => byName.has(p.FANTASY_TEAM))
     if (owned) {
       return leagueRows(players, items.map((t) => t.TEAM), punts, mode, cats, inclusion).map((r) => ({
-        team: byName.get(r.team)!, players: r.players, z: r.z, values: r.cats, ranks: r.ranks, excluded: new Set(r.excludedIds), gpRos: r.gpRos,
+        team: byName.get(r.team)!, players: r.players, z: r.z, values: r.cats, ranks: r.ranks, excluded: new Set(r.excludedIds), gpRos: r.gpRos, dropped: r.dropped,
       }))
     }
     const active = cats.filter((c) => !punts.includes(c))
@@ -53,7 +54,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
         team: t, players: t.PLAYERS, z: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0),
         values: Object.fromEntries(cats.map((c) => [c, num(t[key(c)])])),
         ranks: Object.fromEntries(cats.map((c) => [c, num(t[`${key(c)}_RANK`])])),
-        excluded: null, gpRos: num(t.GP_ROS),
+        excluded: null, gpRos: num(t.GP_ROS), dropped: [],
       }))
       .sort((a, b) => b.z - a.z)
   }, [teams.data, players, punts, cats, mode, inclusion])
@@ -77,7 +78,10 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
               : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır. Ortalamaya katılmayan (Σ ✗) oyuncular kalan sezona da katılmaz.</>}
             {' '}Renk: ligdeki kategori sırası (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
           </p>
-          <div className="mb-2"><InclusionSwitch id="incLeague" /></div>
+          <div className="d-flex flex-wrap gap-3 mb-2">
+            <InclusionSwitch id="incLeague" />
+            <RosterLimitSwitch id="limitLeague" />
+          </div>
           <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Tablo görünümü">
             {([['avg', 'Maç Başı'], ['ros', 'Kalan Sezon (ROS)']] as const).map(([id, label]) => (
               <button key={id} type="button" className={`btn ${mode === id ? 'btn-primary' : 'btn-outline-secondary'}`}
@@ -120,6 +124,11 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
                           ({mode === 'ros' ? `~${Math.round(r.gpRos)} maç` : r.players})
                         </small>
                         <TeamInjuryBadge injured={injured} />
+                        {r.dropped.length > 0 && (
+                          <span className="badge bg-secondary ms-1" style={{ cursor: 'help' }} title={r.dropped.map(bridgeText).join('\n')}>
+                            ✂ {r.dropped.length}
+                          </span>
+                        )}
                       </td>
                       <td>{t.RANK ?? '-'}</td>
                       <td>{t.RECORD ?? '-'}</td>

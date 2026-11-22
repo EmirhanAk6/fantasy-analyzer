@@ -46,3 +46,27 @@ export function InclusionToggle({ player }: { player: Player }) {
     </button>
   )
 }
+
+/** Kadro sınırı (isteğe bağlı): açıkken fazlalık kadar en düşük Z'li oyuncu toplamdan çıkar, sakat dönene kadar köprü sayılır. */
+export function RosterLimitSwitch({ id }: { id: string }) {
+  const { rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit } = useAppState()
+  return (
+    <div className="d-flex flex-wrap align-items-center gap-2 small">
+      <div className="form-check form-switch mb-0">
+        <input className="form-check-input" type="checkbox" role="switch" id={id}
+          checked={rosterLimitOn} onChange={(e) => setRosterLimitOn(e.target.checked)} />
+        <label className="form-check-label" htmlFor={id}
+          title="Kadro sınırı aşan takımda (ör. sakatın yerine oyuncu alınmışsa) fazlalık kadar en düşük Z'li oyuncu toplama katılmaz; kalan sezona sadece sakat dönene kadar katılır">
+          Kadro sınırı uygula
+        </label>
+      </div>
+      <input type="number" min={5} max={20} value={rosterLimit} disabled={!rosterLimitOn} aria-label="Kadro sınırı"
+        className="form-control form-control-sm d-inline-block" style={{ width: 64 }}
+        onChange={(e) => {
+          const n = Number(e.target.value)
+          if (Number.isInteger(n) && n >= 5 && n <= 20) setRosterLimit(n)
+        }} />
+      <span className="text-secondary">oyuncu</span>
+    </div>
+  )
+}

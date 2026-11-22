@@ -5,7 +5,7 @@ import { countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTar
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
-import { InclusionSwitch, InclusionToggle } from './Inclusion'
+import { InclusionSwitch, InclusionToggle, RosterLimitSwitch } from './Inclusion'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
 import { TradeImpact } from './TradeImpact'
@@ -123,6 +123,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
       <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3">
         <ModeToggle variant="light" />
         <InclusionSwitch id="incTrade" />
+        <RosterLimitSwitch id="limitTrade" />
       </div>
 
       {injured.length > 0 && (

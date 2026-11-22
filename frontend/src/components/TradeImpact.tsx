@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
-import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
+import { bridgeText, currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { InclusionToggle } from './Inclusion'
@@ -49,13 +49,15 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
           </div>
           {t.after.excluded > 0 && (
             <div className="small text-secondary text-center mb-2">
-              {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler).
+              {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler)
+              {t.after.dropped.length > 0 && <>; bunlardan {t.after.dropped.length} oyuncu kadro sınırı nedeniyle (✂){mode === 'ros' && t.after.dropped.some((d) => d.bridge > 0) ? ', sakat dönene kadar köprü olarak sayıldı' : ''}</>}.
             </div>
           )}
 
           {sizeDiff > 0 && (
             <div className="alert alert-warning py-1 px-2 small mb-2">
               Kadro {sizeDiff} kişi büyüyor; takası onaylamak için {sizeDiff} oyuncu bırakman gerekebilir.
+              {' '}"Kadro sınırı uygula" açıksa en düşük Z'li oyuncular toplamdan otomatik çıkarılır.
             </div>
           )}
           {sizeDiff < 0 && (
@@ -92,8 +94,8 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
           </button>
           {showRoster && (
             <ul className="list-group list-group-flush border rounded mt-2 small">
-              {t.roster.map(({ player: p, incoming, counted }) => (
-                <RosterLine key={p.PLAYER_ID} p={p} tag={incoming ? 'in' : null} punts={punts} mode={mode} counted={counted} />
+              {t.roster.map(({ player: p, incoming, counted, dropped }) => (
+                <RosterLine key={p.PLAYER_ID} p={p} tag={incoming ? 'in' : null} punts={punts} mode={mode} counted={counted} dropped={dropped} />
               ))}
               {t.outgoing.map((p) => <RosterLine key={p.PLAYER_ID} p={p} tag="out" punts={punts} mode={mode} />)}
             </ul>
@@ -104,8 +106,9 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
   )
 }
 
-function RosterLine({ p, tag, punts, mode, counted = true }: {
+function RosterLine({ p, tag, punts, mode, counted = true, dropped = null }: {
   p: Player; tag: 'in' | 'out' | null; punts: Cat[]; mode: StatMode; counted?: boolean
+  dropped?: TeamTotals['dropped'][number] | null
 }) {
   const { cats } = useAppState()
   return (
@@ -117,7 +120,8 @@ function RosterLine({ p, tag, punts, mode, counted = true }: {
         <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
         <InjuryBadge player={p} />
         {tag !== 'out' && <InclusionToggle player={p} />}
-        {!counted && tag !== 'out' && <small className="text-secondary ms-1">(toplama katılmıyor)</small>}
+        {dropped && tag !== 'out' && <small className="text-secondary ms-1" title={bridgeText(dropped)}>(✂ kadro sınırı{dropped.bridge > 0 ? ', köprü' : ''})</small>}
+        {!counted && !dropped && tag !== 'out' && <small className="text-secondary ms-1">(toplama katılmıyor)</small>}
       </span>
       <span className={`font-monospace ${counted ? '' : 'text-secondary'}`}>{currentZ(p, punts, mode, cats).toFixed(2)}</span>
     </li>
