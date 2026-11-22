@@ -148,11 +148,6 @@ export function showInclusionToggle(p: Player, inc: Inclusion = DEFAULT_INCLUSIO
   return p.FANTASY_TEAM !== FREE_AGENT && (!!p.INJ_STATUS || !countsForTeam(p, inc) || overrideOf(p, inc) !== undefined)
 }
 
-/** Kalan sezon toplamına katılır mı: sakatlıkla kaçacak maçlar tahminden düşüldüğü için herkes katılır, elle çıkarılan hariç. */
-export function countsForRos(p: Player, inc: Inclusion = DEFAULT_INCLUSION): boolean {
-  return overrideOf(p, inc) !== false
-}
-
 /** Oyuncunun seçimini tersine çevirir. Yeni değer kuralla aynıysa elle seçim silinir (kural değişirse onu izler). */
 export function toggleOverride(inc: Inclusion, p: Player): Record<number, boolean> {
   const next = !countsForTeam(p, inc)
@@ -281,16 +276,16 @@ export function applyTrade(
 
 /**
  * Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si.
- * Lig karşılaştırmasıyla aynı: Z ve maç başı toplamlar sakatlar (`countsForTeam`) hariç;
- * kalan sezon toplamları tüm kadrodan (kaçacak maçlar tahminden zaten düşülmüş).
+ * Lig karşılaştırmasıyla aynı: Z, maç başı ve kalan sezon toplamları sadece katılan oyunculardan (`countsForTeam`).
  */
 export function teamTotals(
   players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS,
   inc: Inclusion = DEFAULT_INCLUSION,
 ): TeamTotals {
   const roster = players.filter((p) => p.FANTASY_TEAM === team)
+  // Maç başı ve kalan sezon aynı seçimle: katılmayan oyuncu (Σ ✗) ikisinden de çıkar
   const counted = roster.filter((p) => countsForTeam(p, inc))
-  const catGroup = mode === 'ros' ? roster.filter((p) => countsForRos(p, inc)) : counted
+  const catGroup = counted
   const cats: Partial<Record<Cat, number | null>> = {}
   for (const c of leagueCats) cats[c] = groupVal(catGroup, c, mode)
   const z = Math.round(counted.reduce((s, p) => s + currentZ(p, punts, mode, leagueCats), 0) * 100) / 100
@@ -413,6 +408,8 @@ export interface LeagueRow {
   ranks: Partial<Record<Cat, number>>
   /** Ortalamaya katılmayan oyuncu ID'leri */
   excludedIds: number[]
+  /** Katılan oyuncuların kalan sezon beklenen maç toplamı */
+  gpRos: number
 }
 
 /** Lig tablosu satırları: teamTotals ile (takas hesabıyla aynı kural ve seçimler). Z'ye göre sıralı. */
@@ -424,11 +421,17 @@ export function leagueRows(
   const zs = new Map(teams.map((t) => [t, teamTotals(players, t, punts, 'avg', cats, inc).z]))
   return all.map((t) => {
     const roster = players.filter((p) => p.FANTASY_TEAM === t.team)
+    const gpRos = roster.filter((p) => countsForTeam(p, inc)).reduce((sum, p) => sum + num(p.GP_ROS), 0)
     const ranks: Partial<Record<Cat, number>> = {}
     for (const c of cats) ranks[c] = leagueRank(all, t.team, c)
     return {
       team: t.team, players: t.players - t.excluded, z: zs.get(t.team) ?? 0, cats: t.cats, ranks,
-      excludedIds: roster.filter((p) => !countsForTeam(p, inc)).map((p) => p.PLAYER_ID),
+      excludedIds: roster.filter((p) => !countsForTeam(p, inc)).map((p) => p.PLAYER_ID), gpRos,
     }
   }).sort((a, b) => b.z - a.z)
+}
+
+/** Takasın A/B tarafından takım toplamına katılanlar (Σ ✗ olanlar karşılaştırmaya girmez). */
+export function countedOnly(players: Player[], inc: Inclusion = DEFAULT_INCLUSION): Player[] {
+  return players.filter((p) => countsForTeam(p, inc))
 }

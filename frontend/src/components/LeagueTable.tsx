@@ -20,6 +20,7 @@ interface Row {
   values: Partial<Record<Cat, number | null>>
   ranks: Partial<Record<Cat, number>>
   excluded: Set<number> | null
+  gpRos: number
 }
 
 function cellValue(v: number | null | undefined, cat: Cat, mode: TableMode) {
@@ -42,7 +43,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
     const owned = players.some((p) => byName.has(p.FANTASY_TEAM))
     if (owned) {
       return leagueRows(players, items.map((t) => t.TEAM), punts, mode, cats, inclusion).map((r) => ({
-        team: byName.get(r.team)!, players: r.players, z: r.z, values: r.cats, ranks: r.ranks, excluded: new Set(r.excludedIds),
+        team: byName.get(r.team)!, players: r.players, z: r.z, values: r.cats, ranks: r.ranks, excluded: new Set(r.excludedIds), gpRos: r.gpRos,
       }))
     }
     const active = cats.filter((c) => !punts.includes(c))
@@ -52,7 +53,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
         team: t, players: t.PLAYERS, z: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0),
         values: Object.fromEntries(cats.map((c) => [c, num(t[key(c)])])),
         ranks: Object.fromEntries(cats.map((c) => [c, num(t[`${key(c)}_RANK`])])),
-        excluded: null,
+        excluded: null, gpRos: num(t.GP_ROS),
       }))
       .sort((a, b) => b.z - a.z)
   }, [teams.data, players, punts, cats, mode, inclusion])
@@ -73,7 +74,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
           <p className="text-secondary small mb-3">
             {mode === 'avg'
               ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Varsayılan olarak 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz; aşağıdaki anahtarla ya da oyuncu tablosundaki Σ düğmesiyle değiştirebilirsin.</>
-              : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır.</>}
+              : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır. Ortalamaya katılmayan (Σ ✗) oyuncular kalan sezona da katılmaz.</>}
             {' '}Renk: ligdeki kategori sırası (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
           </p>
           <div className="mb-2"><InclusionSwitch id="incLeague" /></div>
@@ -116,7 +117,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
                       <td className="text-start">
                         <strong>{t.TEAM}</strong>{' '}
                         <small className="text-secondary">
-                          ({mode === 'ros' ? `~${Math.round(num(t.GP_ROS))} maç` : r.players})
+                          ({mode === 'ros' ? `~${Math.round(r.gpRos)} maç` : r.players})
                         </small>
                         <TeamInjuryBadge injured={injured} />
                       </td>
