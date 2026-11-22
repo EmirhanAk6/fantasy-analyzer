@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
+import { activeCatFilters, passesCatFilters, type CatFilters } from '../lib/catFilters'
 import { useStoredState } from '../lib/storage'
 import {
   CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, showInclusionToggle, statVal, zOf, type StatMode,
@@ -34,11 +35,12 @@ function sortValue(r: Row, key: SortKey, mode: StatMode): number | string {
   }
 }
 
-export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
+export function PlayersTable({ players, teamFilter, injuryFilter, search, catFilters = {} }: {
   players: Player[]
   teamFilter: string
   injuryFilter: InjuryFilter
   search: string
+  catFilters?: CatFilters
 }) {
   const { statMode: mode, punts, cats, addToTrade, openPlayer, inclusion } = useAppState()
   const [sort, setSort] = useStoredState<{ key: SortKey; desc: boolean }>('fp.playersSort', { key: 'Z', desc: true })
@@ -47,12 +49,14 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
 
   const rows = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr')
+    const thresholds = activeCatFilters(catFilters, cats)
     const filtered = players.filter((p) => {
       if (teamFilter === '__FA__' ? p.FANTASY_TEAM !== FREE_AGENT : teamFilter && p.FANTASY_TEAM !== teamFilter) return false
       if (injuryFilter === 'healthy' && p.INJ_STATUS) return false
       if (injuryFilter === 'noout' && isOut(p.INJ_STATUS)) return false
       if (injuryFilter === 'injured' && !p.INJ_STATUS) return false
       if (q && !p.PLAYER_NAME.toLocaleLowerCase('tr').includes(q)) return false
+      if (!passesCatFilters(p, thresholds, mode)) return false
       return true
     })
     const out: Row[] = filtered.map((p) => ({ p, z: currentZ(p, punts, mode, cats) }))
@@ -66,7 +70,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
       return (va - vb) * dir
     })
     return out
-  }, [players, teamFilter, injuryFilter, search, punts, mode, sort, cats])
+  }, [players, teamFilter, injuryFilter, search, catFilters, punts, mode, sort, cats])
 
   const pages = Math.max(1, Math.ceil(rows.length / pageSize))
   const current = Math.min(page, pages - 1)
