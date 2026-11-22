@@ -290,20 +290,24 @@ export function applyTrade(
  * Lig karşılaştırmasıyla aynı: Z, maç başı ve kalan sezon toplamları sadece katılan oyunculardan (`countsForTeam`).
  */
 /**
- * Kadro sınırı: kadro (Σ ✗ olanlar dahil) sınırı aşıyorsa fazlalık kadar, toplama katılan oyunculardan en düşük Z'liler çıkar.
+ * Kadro sınırı: toplama katılan oyuncular (Σ ✓; Σ ✗ olanlar IL gibi yer kaplamaz) sınırı aşıyorsa fazlalık kadar en düşük Z'liler çıkar.
  * Çıkan her oyuncu "köprü": takımdaki en uzun süre kaçıracak sakatla (sırayla) eşleşir ve kalan sezona sadece o sakatın
  * kaçıracağı maç payı kadar katılır (GP_MISSED_INJ / GP_REMAINING); eşleşecek sakat yoksa hiç katılmaz.
  */
 export function applyRosterLimit(
   roster: Player[], inc: Inclusion, punts: Cat[], cats: Cat[] = DEFAULT_CATS,
 ): { counted: Player[]; dropped: TeamTotals['dropped'] } {
+  // Σ ✗ oyuncular sınırda yer kaplamaz (Yahoo'daki IL gibi); sınır sadece toplama katılanlara uygulanır
   const counted = roster.filter((p) => countsForTeam(p, inc))
   const limit = inc.rosterLimit
-  if (!limit || roster.length <= limit) return { counted, dropped: [] }
-  const excess = roster.length - limit
+  if (!limit || counted.length <= limit) return { counted, dropped: [] }
+  const excess = counted.length - limit
   const byZ = [...counted].sort((a, b) => currentZ(a, punts, 'avg', cats) - currentZ(b, punts, 'avg', cats))
   const out = byZ.slice(0, excess)
-  const injured = roster.filter((p) => num(p.GP_MISSED_INJ) > 0).sort((a, b) => num(b.GP_MISSED_INJ) - num(a.GP_MISSED_INJ))
+  const outIds0 = new Set(out.map((p) => p.PLAYER_ID))
+  // Köprü: toplama katılan (Σ ✓) sakatlarla eşleşir; Σ ✗ sakat zaten dönüşte de sayılmıyor
+  const injured = counted.filter((p) => num(p.GP_MISSED_INJ) > 0 && !outIds0.has(p.PLAYER_ID))
+    .sort((a, b) => num(b.GP_MISSED_INJ) - num(a.GP_MISSED_INJ))
   const dropped = out.map((p, i) => {
     const inj = injured[i] ?? null
     const bridge = inj ? Math.min(1, num(inj.GP_MISSED_INJ) / Math.max(num(inj.GP_REMAINING), 1)) : 0
@@ -358,6 +362,8 @@ export interface ImpactRow {
   after: string
   diff: string
   good: boolean | null
+  /** Farkın kadro sınırından gelen kısmı (çıkan/geri gelen oyuncular, köprü payları); yoksa null */
+  limitEffect: string | null
   punted: boolean
   rankBefore: number
   rankAfter: number
@@ -371,6 +377,8 @@ export interface TeamImpact {
   zRankBefore: number
   zRankAfter: number
   rows: ImpactRow[]
+  /** Takas yüzünden kadro sınırıyla değişenler: artık sayılmayanlar ve tekrar sayılanlar (kadroda kalanlar) */
+  limitChanges: { nowDropped: Player[]; restored: Player[] }
   /** counted: takım toplamına katılıyor mu (Σ ✓ ve kadro sınırıyla çıkmadı); dropped: kadro sınırıyla çıktıysa köprü bilgisi */
   roster: { player: Player; incoming: boolean; counted: boolean; dropped: TeamTotals['dropped'][number] | null }[]
   outgoing: Player[]
@@ -385,6 +393,8 @@ export function tradeImpact(
   const teams = fantasyTeams(players)
   const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats, inc))
   const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats, inc))
+  // Kadro sınırı olmadan: farkın ne kadarının takastan, ne kadarının sınırdan geldiğini ayırmak için
+  const noLimit = { ...inc, rosterLimit: null }
 
   // Takasa katılan tüm takımlar: benim takımım, seçili karşı takım, alınan oyuncuların takımları, verilenlerin hedefleri
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
@@ -396,13 +406,24 @@ export function tradeImpact(
   return [...new Set(involved)].filter((t) => t && t !== FREE_AGENT && teams.includes(t)).map((team) => {
     const b = allBefore.find((t) => t.team === team)!
     const a = allAfter.find((t) => t.team === team)!
+    const limited = inc.rosterLimit && (b.dropped.length > 0 || a.dropped.length > 0)
+    const bN = limited ? teamTotals(players, team, punts, mode, cats, noLimit) : b
+    const aN = limited ? teamTotals(after, team, punts, mode, cats, noLimit) : a
     const rows: ImpactRow[] = orderCats(cats).map((cat) => {
       const vb = b.cats[cat] ?? null, va = a.cats[cat] ?? null
+      let limitEffect: string | null = null
+      if (limited && va !== null && vb !== null) {
+        const vbN = bN.cats[cat] ?? null, vaN = aN.cats[cat] ?? null
+        if (vbN !== null && vaN !== null) {
+          const effect = diffOf(cat, (va - vb) - (vaN - vbN), 0, mode)
+          if (effect.good !== null) limitEffect = effect.diff
+        }
+      }
       return {
         cat, label: CAT_LABEL[cat],
         before: fmtCat(vb, cat, mode),
         after: fmtCat(va, cat, mode),
-        ...diffOf(cat, va, vb, mode), punted: punts.includes(cat),
+        ...diffOf(cat, va, vb, mode), limitEffect, punted: punts.includes(cat),
         rankBefore: leagueRank(allBefore, team, cat),
         rankAfter: leagueRank(allAfter, team, cat),
       }
@@ -415,10 +436,15 @@ export function tradeImpact(
     }))
     const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
     const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))
+    const droppedBefore = new Set(b.dropped.map((d) => d.player.PLAYER_ID))
+    const limitChanges = {
+      nowDropped: a.dropped.map((d) => d.player).filter((p) => !droppedBefore.has(p.PLAYER_ID)),
+      restored: b.dropped.map((d) => d.player).filter((p) => afterIds.has(p.PLAYER_ID) && !droppedAfter.has(p.PLAYER_ID)),
+    }
     return {
       team, leagueSize: teams.length, before: b, after: a,
       zRankBefore: leagueRank(allBefore, team, 'Z'), zRankAfter: leagueRank(allAfter, team, 'Z'),
-      rows, roster, outgoing,
+      rows, limitChanges, roster, outgoing,
     }
   })
 }

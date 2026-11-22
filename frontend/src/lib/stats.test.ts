@@ -252,14 +252,29 @@ describe('kadro sınırı', () => {
     expect(teamTotals(ps, 'Ben', [], 'avg').dropped).toEqual([])
   })
 
-  it('Σ ✗ sakat yer kaplar; en düşük Z\'li oyuncu çıkar, ROS\'a sakat dönene kadar köprü olarak katılır', () => {
-    const avg = teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, inc)
-    expect(avg.cats.PTS).toBe(35)
+  it('Σ ✗ sakat yer kaplamaz (IL gibi); Σ ✓ yapılınca en düşük Z\'li çıkar ve sakat dönene kadar köprü olur', () => {
+    const off = teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, inc)
+    expect([off.cats.PTS, off.dropped.length]).toEqual([40, 0])
+
+    const withStar = { ...inc, overrides: { 1: true } }
+    const avg = teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, withStar)
+    expect(avg.cats.PTS).toBe(65)
     expect(avg.dropped.map((d) => [d.player.PLAYER_ID, d.forPlayer?.PLAYER_ID, d.bridge])).toEqual([[4, 1, 20 / 60]])
-    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, inc).cats.PTS).toBeCloseTo(2100 + 300 * (20 / 60))
-    const row = leagueRows(ps, ['Ben'], [], 'ros', DEFAULT_CATS, inc)[0]
-    expect(row.excludedIds.sort()).toEqual([1, 4])
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, withStar).cats.PTS).toBeCloseTo(3000 + 300 * (20 / 60))
+    const row = leagueRows(ps, ['Ben'], [], 'ros', DEFAULT_CATS, withStar)[0]
+    expect(row.excludedIds).toEqual([4])
     expect(bridgeText(avg.dropped[0])).toBe('Test: kadro sınırı, Test dönene kadar köprü (kalan sezona ~%33 payla katılır)')
+  })
+
+  it('takas sınırı aşınca çıkan oyuncu ve farkın sınırdan gelen kısmı gösterilir', () => {
+    const c = player({ PLAYER_ID: 6, FANTASY_TEAM: 'Ben', PTS: 8, PTS_Z: 0.2 })
+    const r = player({ PLAYER_ID: 7, FANTASY_TEAM: 'Rakip', PTS: 25, PTS_Z: 2 })
+    const x = player({ PLAYER_ID: 8, FANTASY_TEAM: 'Rakip', PTS: 12, PTS_Z: 0.5 })
+    const all = [a, b, c, r, x]
+    const [me] = tradeImpact(all, [7], [], 'Ben', 'Rakip', [], 'avg', {}, DEFAULT_CATS, inc)
+    expect(me.limitChanges.nowDropped.map((p) => p.PLAYER_ID)).toEqual([6])
+    const pts = me.rows.find((row) => row.cat === 'PTS')!
+    expect([pts.diff, pts.limitEffect]).toEqual(['+17.0', '-8.0'])
   })
 
   it('sakat yoksa çıkan oyuncu ROS\'a hiç katılmaz; takas sonrası kadro da sınırlanır', () => {
