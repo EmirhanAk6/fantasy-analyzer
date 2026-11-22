@@ -4,6 +4,7 @@ import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, zColor, isExpected, rawVal, expectedTitle,
+  DEFAULT_CATS, DEFAULT_INCLUSION, leagueRows, showInclusionToggle, toggleOverride,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -173,5 +174,45 @@ describe('beklenen ortalama', () => {
     expect(rawVal(player(), 'PTS')).toBe(20)
     expect(rawVal(player(), 'YOK')).toBeNull()
     expect(expectedTitle(p)).toBe('Bu sezon 1 maç: ortalama %4 bu sezon + %96 geçen sezon (70 maç)')
+  })
+})
+
+describe('ortalamaya katılma seçimleri', () => {
+  const longOut = player({ PLAYER_ID: 1, FANTASY_TEAM: 'Ben', GP_MISSED_INJ: 10, INJ_STATUS: 'Out', PTS: 20, PTS_ROS: 100 })
+  const healthy = player({ PLAYER_ID: 2, FANTASY_TEAM: 'Ben', PTS: 10, PTS_ROS: 600 })
+  const rival = player({ PLAYER_ID: 3, FANTASY_TEAM: 'Rakip', PTS: 25, PTS_ROS: 650 })
+  const ps = [longOut, healthy, rival]
+
+  it('genel anahtar uzun süreli sakatı katar, elle seçim kuraldan önce gelir', () => {
+    expect(countsForTeam(longOut, DEFAULT_INCLUSION)).toBe(false)
+    expect(countsForTeam(longOut, { includeInjured: true, overrides: {} })).toBe(true)
+    expect(countsForTeam(longOut, { includeInjured: true, overrides: { 1: false } })).toBe(false)
+    expect(countsForTeam(healthy, { includeInjured: false, overrides: { 2: false } })).toBe(false)
+  })
+
+  it('toggleOverride kuralla aynı değere dönünce elle seçimi siler', () => {
+    const on = toggleOverride(DEFAULT_INCLUSION, longOut)
+    expect(on).toEqual({ 1: true })
+    expect(toggleOverride({ includeInjured: false, overrides: on }, longOut)).toEqual({})
+  })
+
+  it('teamTotals ve leagueRows seçimleri uygular; elle çıkarılan ROS toplamından da çıkar', () => {
+    expect(teamTotals(ps, 'Ben', [], 'avg').cats.PTS).toBe(10)
+    const inc = { includeInjured: true, overrides: {} }
+    expect(teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, inc).cats.PTS).toBe(30)
+    expect(teamTotals(ps, 'Ben', [], 'ros').cats.PTS).toBe(700)
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, { includeInjured: false, overrides: { 1: false } }).cats.PTS).toBe(600)
+
+    const before = leagueRows(ps, ['Ben', 'Rakip'], [], 'avg')
+    expect(before.find((r) => r.team === 'Ben')).toMatchObject({ players: 1, excludedIds: [1], ranks: { PTS: 2 } })
+    const after = leagueRows(ps, ['Ben', 'Rakip'], [], 'avg', DEFAULT_CATS, inc)
+    expect(after.find((r) => r.team === 'Ben')).toMatchObject({ players: 2, excludedIds: [], ranks: { PTS: 1 } })
+  })
+
+  it('showInclusionToggle: takımdaki sakat ya da elle seçilmiş oyuncu', () => {
+    expect(showInclusionToggle(longOut)).toBe(true)
+    expect(showInclusionToggle(healthy)).toBe(false)
+    expect(showInclusionToggle(healthy, { includeInjured: false, overrides: { 2: false } })).toBe(true)
+    expect(showInclusionToggle({ ...longOut, FANTASY_TEAM: 'Free Agent' })).toBe(false)
   })
 })

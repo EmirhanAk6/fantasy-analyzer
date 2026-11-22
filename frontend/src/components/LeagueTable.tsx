@@ -1,37 +1,61 @@
 import { useMemo } from 'react'
 
 import { useTeams } from '../api/hooks'
-import type { Cat, TeamSummary } from '../api/types'
-import { CAT_LABEL, CAT_TITLE, fmtCat, rankColor } from '../lib/stats'
+import type { Cat, Player, TeamSummary } from '../api/types'
+import { CAT_LABEL, CAT_TITLE, fmtCat, leagueRows, rankColor } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
+import { InclusionSwitch } from './Inclusion'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
 
 type TableMode = 'avg' | 'ros'
 
-/** mode='ros' -> kalan sezon tahmini sütunları (PTS_ROS, PTS_ROS_RANK ...) */
-const key = (cat: Cat, mode: TableMode) => (mode === 'ros' ? `${cat}_ROS` : cat)
-
-function cellValue(t: TeamSummary, cat: Cat, mode: TableMode) {
-  const v = num(t[key(cat, mode)])
-  if (cat.endsWith('PCT') || cat === 'ATO') return fmtCat(v, cat, 'avg')
-  return mode === 'ros' ? Math.round(v).toLocaleString('tr-TR') : v
+interface Row {
+  team: TeamSummary
+  /** Toplama katılan oyuncu sayısı */
+  players: number
+  z: number
+  values: Partial<Record<Cat, number | null>>
+  ranks: Partial<Record<Cat, number>>
+  excluded: Set<number> | null
 }
 
-export function LeagueTable() {
-  const { leagueId, punts, cats } = useAppState()
+function cellValue(v: number | null | undefined, cat: Cat, mode: TableMode) {
+  if (v === null || v === undefined) return '-'
+  if (cat.endsWith('PCT') || cat === 'ATO') return fmtCat(v, cat, 'avg')
+  return mode === 'ros' ? Math.round(v).toLocaleString('tr-TR') : Math.round(v * 10) / 10
+}
+
+export function LeagueTable({ players = [] }: { players?: Player[] }) {
+  const { leagueId, punts, cats, inclusion } = useAppState()
   const [collapsed, setCollapsed] = useStoredState('fp.leagueCollapsed', false)
   const [mode, setMode] = useStoredState<TableMode>('fp.leagueMode', 'avg')
   const teams = useTeams(leagueId)
 
-  const rows = useMemo((): (TeamSummary & { CUR: number })[] => {
+  // Toplamlar oyuncu listesinden, takas hesabıyla aynı kural ve seçimlerle (genel anahtar + oyuncu bazında Σ).
+  // Oyuncu listesi yoksa sunucunun hesapladığı toplamlar (varsayılan kural) gösterilir.
+  const rows = useMemo((): Row[] => {
+    const items = teams.data?.items ?? []
+    const byName = new Map(items.map((t) => [t.TEAM, t]))
+    const owned = players.some((p) => byName.has(p.FANTASY_TEAM))
+    if (owned) {
+      return leagueRows(players, items.map((t) => t.TEAM), punts, mode, cats, inclusion).map((r) => ({
+        team: byName.get(r.team)!, players: r.players, z: r.z, values: r.cats, ranks: r.ranks, excluded: new Set(r.excludedIds),
+      }))
+    }
     const active = cats.filter((c) => !punts.includes(c))
-    return (teams.data?.items ?? [])
-      .map((t) => ({ ...t, CUR: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0) }))
-      .sort((a, b) => b.CUR - a.CUR)
-  }, [teams.data, punts, cats])
+    const key = (c: Cat) => (mode === 'ros' ? `${c}_ROS` : c)
+    return items
+      .map((t) => ({
+        team: t, players: t.PLAYERS, z: active.reduce((s, c) => s + num(t[`${c}_Z`]), 0),
+        values: Object.fromEntries(cats.map((c) => [c, num(t[key(c)])])),
+        ranks: Object.fromEntries(cats.map((c) => [c, num(t[`${key(c)}_RANK`])])),
+        excluded: null,
+      }))
+      .sort((a, b) => b.z - a.z)
+  }, [teams.data, players, punts, cats, mode, inclusion])
   const n = rows.length
 
   return (
@@ -40,7 +64,7 @@ export function LeagueTable() {
         aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
         <h4 className="mb-0">
           🏆 Lig Karşılaştırması{' '}
-          {n > 0 && <small className="text-secondary fs-6">· {n} takım · Z lideri: {rows[0].TEAM}</small>}
+          {n > 0 && <small className="text-secondary fs-6">· {n} takım · Z lideri: {rows[0].team.TEAM}</small>}
         </h4>
         <span className="fs-5" style={{ transform: collapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .2s' }}>▾</span>
       </button>
@@ -48,10 +72,11 @@ export function LeagueTable() {
         <div className="card-body pt-0">
           <p className="text-secondary small mb-3">
             {mode === 'avg'
-              ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz.</>
+              ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Varsayılan olarak 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz; aşağıdaki anahtarla ya da oyuncu tablosundaki Σ düğmesiyle değiştirebilirsin.</>
               : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır.</>}
             {' '}Renk: ligdeki kategori sırası (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
           </p>
+          <div className="mb-2"><InclusionSwitch id="incLeague" /></div>
           <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Tablo görünümü">
             {([['avg', 'Maç Başı'], ['ros', 'Kalan Sezon (ROS)']] as const).map(([id, label]) => (
               <button key={id} type="button" className={`btn ${mode === id ? 'btn-primary' : 'btn-outline-secondary'}`}
@@ -79,29 +104,36 @@ export function LeagueTable() {
                 <tbody>
                   {teams.isLoading && <tr><td colSpan={5 + cats.length} className="text-secondary">Yükleniyor...</td></tr>}
                   {!teams.isLoading && !rows.length && !teams.error && <tr><td colSpan={5 + cats.length} className="text-secondary">Takım verisi yok.</td></tr>}
-                  {rows.map((t, i) => (
+                  {rows.map((r, i) => {
+                    const t = r.team
+                    // Sakat listesindeki "ortalamaya katılmadı" bilgisi seçimlere göre
+                    const injured = r.excluded
+                      ? t.INJURED.map((inj) => ({ ...inj, excluded: players.some((p) => p.PLAYER_NAME === inj.name && r.excluded!.has(p.PLAYER_ID)) }))
+                      : t.INJURED
+                    return (
                     <tr key={t.TEAM}>
                       <td>{i + 1}</td>
                       <td className="text-start">
                         <strong>{t.TEAM}</strong>{' '}
                         <small className="text-secondary">
-                          ({mode === 'ros' ? `~${Math.round(num(t.GP_ROS))} maç` : t.PLAYERS})
+                          ({mode === 'ros' ? `~${Math.round(num(t.GP_ROS))} maç` : r.players})
                         </small>
-                        <TeamInjuryBadge injured={t.INJURED} />
+                        <TeamInjuryBadge injured={injured} />
                       </td>
                       <td>{t.RANK ?? '-'}</td>
                       <td>{t.RECORD ?? '-'}</td>
-                      <td><span className={`badge ${t.CUR >= 0 ? 'bg-success' : 'bg-danger'}`}>{t.CUR.toFixed(2)}</span></td>
+                      <td><span className={`badge ${r.z >= 0 ? 'bg-success' : 'bg-danger'}`}>{r.z.toFixed(2)}</span></td>
                       {cats.map((c) => {
-                        const rank = num(t[`${key(c, mode)}_RANK`])
+                        const rank = num(r.ranks[c])
                         return (
                           <td key={c} style={{ color: rankColor(rank, n), opacity: punts.includes(c) ? 0.35 : 1 }}>
-                            {cellValue(t, c, mode)}<small className="text-secondary ms-1">#{rank}</small>
+                            {cellValue(r.values[c], c, mode)}<small className="text-secondary ms-1">#{rank}</small>
                           </td>
                         )
                       })}
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>

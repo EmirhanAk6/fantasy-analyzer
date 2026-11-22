@@ -3,10 +3,11 @@ import { useMemo, useState } from 'react'
 import type { Cat, Player } from '../api/types'
 import { useStoredState } from '../lib/storage'
 import {
-  CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, statVal, zOf, type StatMode,
+  CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, showInclusionToggle, statVal, zOf, type StatMode,
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
+import { InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
 export type InjuryFilter = '' | 'healthy' | 'noout' | 'injured'
@@ -39,7 +40,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
   injuryFilter: InjuryFilter
   search: string
 }) {
-  const { statMode: mode, punts, cats, addToTrade, openPlayer } = useAppState()
+  const { statMode: mode, punts, cats, addToTrade, openPlayer, inclusion } = useAppState()
   const [sort, setSort] = useStoredState<{ key: SortKey; desc: boolean }>('fp.playersSort', { key: 'Z', desc: true })
   const [pageSize, setPageSize] = useStoredState('fp.pageSize', 25)
   const [page, setPage] = useState(0)
@@ -124,6 +125,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search }: {
                   <TrendBadge player={p} punts={punts} cats={cats} />
                   <ExpectedBadge player={p} />
                   <InjuryBadge player={p} />
+                  {showInclusionToggle(p, inclusion) && <InclusionToggle player={p} />}
                 </td>
                 <td><ZBadge z={z} /></td>
                 <td>{p.TEAM_ABBREVIATION}</td>

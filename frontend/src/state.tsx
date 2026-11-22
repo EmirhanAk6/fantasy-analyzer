@@ -1,9 +1,9 @@
 // Uygulama geneli durum: seçili lig, görünüm modu, punt kategorileri, takas listeleri.
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 
-import type { Cat } from './api/types'
+import type { Cat, Player } from './api/types'
 import { useStoredState } from './lib/storage'
-import { DEFAULT_CATS, orderCats, type StatMode } from './lib/stats'
+import { DEFAULT_CATS, orderCats, toggleOverride, type Inclusion, type StatMode } from './lib/stats'
 
 interface AppState {
   leagueId: string
@@ -28,6 +28,11 @@ interface AppState {
   setTradeOpen: (v: boolean) => void
   playerModal: number | null
   openPlayer: (id: number | null) => void
+  /** Takım toplamlarına kimlerin katılacağı (genel anahtar + oyuncu bazında seçim; tarayıcıda hatırlanır) */
+  inclusion: Inclusion
+  setIncludeInjured: (v: boolean) => void
+  togglePlayerInclusion: (p: Player) => void
+  resetInclusion: () => void
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -48,6 +53,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [giveTo, setGiveTo] = useState<Record<number, string>>({})
   const [tradeOpen, setTradeOpen] = useState(false)
   const [playerModal, openPlayer] = useState<number | null>(null)
+  const [includeInjured, setIncludeInjured] = useStoredState('fp.includeInjured', false)
+  const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
+  const inclusion = useMemo(() => ({ includeInjured, overrides }), [includeInjured, overrides])
+  const togglePlayerInclusion = useCallback(
+    (p: Player) => setOverrides(toggleOverride({ includeInjured, overrides }, p)),
+    [includeInjured, overrides, setOverrides],
+  )
+  const resetInclusion = useCallback(() => setOverrides({}), [setOverrides])
 
   const togglePunt = useCallback(
     (c: Cat) => setPunts((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c])),
@@ -93,8 +106,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     () => ({
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
+      inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

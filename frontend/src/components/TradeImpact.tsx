@@ -4,6 +4,7 @@ import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
+import { InclusionSwitch, InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
 const signCls = (good: boolean | null) => (good === null ? 'text-secondary' : good ? 'text-success' : 'text-danger')
@@ -48,7 +49,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
           </div>
           {t.after.excluded > 0 && (
             <div className="small text-secondary text-center mb-2">
-              {t.after.excluded} sakat oyuncu {mode === 'ros' ? "Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı).
+              {t.after.excluded} oyuncu {mode === 'ros' ? "Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler).
             </div>
           )}
 
@@ -115,6 +116,7 @@ function RosterLine({ p, tag, punts, mode, counted = true }: {
       <span className="flex-grow-1">
         <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
         <InjuryBadge player={p} />
+        {tag !== 'out' && <InclusionToggle player={p} />}
         {!counted && tag !== 'out' && <small className="text-secondary ms-1">(toplama katılmıyor)</small>}
       </span>
       <span className={`font-monospace ${counted ? '' : 'text-secondary'}`}>{currentZ(p, punts, mode, cats).toFixed(2)}</span>
@@ -127,15 +129,17 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const { cats } = useAppState()
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats)
+  const { cats, inclusion } = useAppState()
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
   return (
     <div className="mt-4">
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
-        Lig karşılaştırmasındaki gibi 3 maçtan fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz.
+        Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine ve maç başı
+        toplamlarına katılmaz; kadro listesindeki Σ düğmesiyle oyuncu bazında değiştirebilirsin.
       </p>
+      <div className="mb-2"><InclusionSwitch id="incTrade" /></div>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (
