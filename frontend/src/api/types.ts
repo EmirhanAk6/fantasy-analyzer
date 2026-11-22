@@ -22,6 +22,14 @@ export interface Player {
   INJ_TYPE: string | null
   INJ_RETURN: string | null
   INJ_NOTE: string | null
+  /** Bu sezonun ortalamadaki payı (1 = sadece bu sezon; <1 ise az maç, geçen sezonla harmanlandı) */
+  EXP_W?: number
+  /** Geçen sezon oynadığı maç */
+  PREV_GP?: number
+  /** Kalan sezon oynama oranı (sakatlıkla kaçırılan maçlar hariç) */
+  AVAILABILITY?: number
+  /** Bu sezon sakatlıkla kaçırdığı tahmini maç */
+  GP_MISSED_PAST?: number
   [key: string]: unknown
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
-  tradeImpact, zColor,
+  tradeImpact, zColor, isExpected, rawVal, expectedTitle,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -157,5 +157,21 @@ describe('stats', () => {
       expect(res.map((r) => r.team)).toEqual(['Ben'])
       expect(res[0].after.cats.PTS).toBe(80)
     })
+  })
+})
+
+describe('beklenen ortalama', () => {
+  it('isExpected sadece EXP_W < 1 ise', () => {
+    expect(isExpected(player())).toBe(false)
+    expect(isExpected(player({ EXP_W: 1 }))).toBe(false)
+    expect(isExpected(player({ EXP_W: 0.04 }))).toBe(true)
+  })
+
+  it('rawVal harmanlanmışsa ham değeri döner', () => {
+    const p = player({ GP: 1, EXP_W: 0.04, PREV_GP: 70, PTS: 18.3, PTS_RAW: 2 })
+    expect(rawVal(p, 'PTS')).toBe(2)
+    expect(rawVal(player(), 'PTS')).toBe(20)
+    expect(rawVal(player(), 'YOK')).toBeNull()
+    expect(expectedTitle(p)).toBe('Bu sezon 1 maç: ortalama %4 bu sezon + %96 geçen sezon (70 maç)')
   })
 })

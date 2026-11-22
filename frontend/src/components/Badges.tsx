@@ -1,5 +1,5 @@
 import type { InjuredPlayer, Player } from '../api/types'
-import { formTrend, isOut, zColor } from '../lib/stats'
+import { expectedTitle, formTrend, isExpected, isOut, zColor } from '../lib/stats'
 import type { Cat } from '../api/types'
 
 export function ZBadge({ z }: { z: number }) {
@@ -20,6 +20,12 @@ export function TrendBadge({ player, punts, cats }: { player: Player; punts: Cat
   if (t <= -1.5) return <span className="ms-1 text-danger fw-bold" title={title}>▼▼</span>
   if (t <= -0.5) return <span className="ms-1 text-danger" title={title}>▼</span>
   return <span className="ms-1 text-secondary" title={title}>•</span>
+}
+
+/** Bu sezon az maçı olan, ortalaması geçen sezonla harmanlanan oyuncu. */
+export function ExpectedBadge({ player }: { player: Player }) {
+  if (!isExpected(player)) return null
+  return <span className="badge bg-info text-dark ms-1" style={{ cursor: 'help' }} title={expectedTitle(player)}>≈ {player.GP} maç</span>
 }
 
 export function InjuryBadge({ player }: { player: Player }) {
