@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, zColor, isExpected, rawVal, expectedTitle,
-  DEFAULT_CATS, DEFAULT_INCLUSION, leagueRows, showInclusionToggle, toggleOverride,
+  DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -144,9 +144,9 @@ describe('stats', () => {
       const ps = [longOut, dayToDay, healthy]
       const avg = teamTotals(ps, 'Ben', [], 'avg')
       expect([avg.cats.PTS, avg.z, avg.players, avg.excluded]).toEqual([30, 2, 3, 1])
-      // Kalan sezonda kaçacak maçlar tahminden düşülmüş: toplam tüm kadrodan, Z yine sakatlar hariç
+      // Kalan sezon da aynı seçimle: uzun süreli sakat varsayılan olarak çıkar
       const ros = teamTotals(ps, 'Ben', [], 'ros')
-      expect([ros.cats.PTS, ros.z]).toEqual([2100, 2])
+      expect([ros.cats.PTS, ros.z]).toEqual([1800, 2])
 
       const [me] = tradeImpact(ps, [], [], 'Ben', '', [], 'avg')
       expect(me.roster.find((r) => r.player.PLAYER_ID === 10)!.counted).toBe(false)
@@ -196,12 +196,17 @@ describe('ortalamaya katılma seçimleri', () => {
     expect(toggleOverride({ includeInjured: false, overrides: on }, longOut)).toEqual({})
   })
 
-  it('teamTotals ve leagueRows seçimleri uygular; elle çıkarılan ROS toplamından da çıkar', () => {
+  it('teamTotals ve leagueRows seçimleri hem maç başına hem kalan sezona uygular', () => {
     expect(teamTotals(ps, 'Ben', [], 'avg').cats.PTS).toBe(10)
     const inc = { includeInjured: true, overrides: {} }
     expect(teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, inc).cats.PTS).toBe(30)
-    expect(teamTotals(ps, 'Ben', [], 'ros').cats.PTS).toBe(700)
-    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, { includeInjured: false, overrides: { 1: false } }).cats.PTS).toBe(600)
+    // Kalan sezon: varsayılan kuralda uzun süreli sakat çıkar, anahtar ya da Σ ile katılır
+    expect(teamTotals(ps, 'Ben', [], 'ros').cats.PTS).toBe(600)
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, inc).cats.PTS).toBe(700)
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, { includeInjured: false, overrides: { 1: true } }).cats.PTS).toBe(700)
+    expect(teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, { includeInjured: true, overrides: { 2: false } }).cats.PTS).toBe(100)
+    expect(leagueRows(ps, ['Ben', 'Rakip'], [], 'ros', DEFAULT_CATS, inc).find((r) => r.team === 'Ben')!.gpRos).toBe(120)
+    expect(countedOnly(ps, { includeInjured: false, overrides: { 2: false } }).map((p) => p.PLAYER_ID)).toEqual([3])
 
     const before = leagueRows(ps, ['Ben', 'Rakip'], [], 'avg')
     expect(before.find((r) => r.team === 'Ben')).toMatchObject({ players: 1, excludedIds: [1], ranks: { PTS: 2 } })

@@ -4,7 +4,7 @@ import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
-import { InclusionSwitch, InclusionToggle } from './Inclusion'
+import { InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
 const signCls = (good: boolean | null) => (good === null ? 'text-secondary' : good ? 'text-success' : 'text-danger')
@@ -49,7 +49,7 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
           </div>
           {t.after.excluded > 0 && (
             <div className="small text-secondary text-center mb-2">
-              {t.after.excluded} oyuncu {mode === 'ros' ? "Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler).
+              {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler).
             </div>
           )}
 
@@ -136,10 +136,9 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
-        Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine ve maç başı
-        toplamlarına katılmaz; kadro listesindeki Σ düğmesiyle oyuncu bazında değiştirebilirsin.
+        Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine, maç başı ve
+        kalan sezon toplamlarına katılmaz; Σ düğmesiyle oyuncu bazında, yukarıdaki anahtarla hepsi için değiştirebilirsin.
       </p>
-      <div className="mb-2"><InclusionSwitch id="incTrade" /></div>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (

@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 
 import type { Player } from '../api/types'
-import { currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories } from '../lib/stats'
+import { countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
+import { InclusionSwitch, InclusionToggle } from './Inclusion'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
 import { TradeImpact } from './TradeImpact'
@@ -20,13 +21,16 @@ function DestBadge({ team }: { team: string }) {
 
 export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamName: string | null }) {
   const {
-    tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts, cats,
+    tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, setTradeOpen, statMode: mode, punts, cats, inclusion,
   } = useAppState()
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
   const teamA = tradeA.map((id) => byId.get(id)).filter((p): p is Player => !!p)
   const teamB = tradeB.map((id) => byId.get(id)).filter((p): p is Player => !!p)
-  const zA = teamA.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
-  const zB = teamB.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
+  // Ortalamaya katılmayan (Σ ✗) oyuncular takas karşılaştırmasına da girmez (lig tablosuyla aynı seçimler)
+  const countedA = countedOnly(teamA, inclusion)
+  const countedB = countedOnly(teamB, inclusion)
+  const zA = countedA.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
+  const zB = countedB.reduce((s, p) => s + currentZ(p, punts, mode, cats), 0)
   const diff = zA - zB
   const empty = !teamA.length && !teamB.length
   const injured = [...teamA.map((p) => ['A', p] as const), ...teamB.map((p) => ['B', p] as const)].filter(([, p]) => p.INJ_STATUS)
@@ -68,9 +72,13 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                     <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
                     <TrendBadge player={p} punts={punts} />
                     <InjuryBadge player={p} />
+                    <InclusionToggle player={p} />
                     {key === 'B' && on && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />}
                   </span>
-                  <span className="font-monospace">{currentZ(p, punts, mode, cats).toFixed(2)}</span>
+                  <span className={`font-monospace ${countsForTeam(p, inclusion) ? '' : 'text-secondary text-decoration-line-through'}`}
+                    title={countsForTeam(p, inclusion) ? '' : 'Ortalamaya katılmıyor: takas karşılaştırmasına girmez'}>
+                    {currentZ(p, punts, mode, cats).toFixed(2)}
+                  </span>
                 </label>
               )
             })}
@@ -87,6 +95,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                 <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={22} />
                 <strong>{p.PLAYER_NAME}</strong> <small className="text-secondary">{p.FANTASY_TEAM}</small>
                 <InjuryBadge player={p} />
+                {p.FANTASY_TEAM !== FREE_AGENT && <InclusionToggle player={p} />}
                 {key === 'B' && <DestBadge team={giveTarget(p.PLAYER_ID, selA, giveTo)} />} ({currentZ(p, punts, mode, cats).toFixed(2)})
                 <button className="btn btn-sm text-danger py-0" title="Çıkar" onClick={() => removeFromTrade(key, p.PLAYER_ID)}>[x]</button>
               </li>
@@ -96,7 +105,10 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
 
         <div className="text-center">
           <h2 className="mb-0">{z.toFixed(2)}</h2>
-          <p className="text-secondary small mb-0">Toplam Z-Skor · {picked.length} oyuncu</p>
+          <p className="text-secondary small mb-0">
+            Toplam Z-Skor · {picked.length} oyuncu
+            {picked.some((p) => !countsForTeam(p, inclusion)) && <> · {picked.filter((p) => !countsForTeam(p, inclusion)).length} katılmıyor (Σ ✗)</>}
+          </p>
         </div>
       </div>
     )
@@ -108,7 +120,10 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
         {side('A', 'Takım A (Senin Aldıkların)', 'text-success', selA, teamA, zA)}
         {side('B', 'Takım B (Senin Verdiklerin)', 'text-danger', selB, teamB, zB)}
       </div>
-      <div className="text-center mt-3"><ModeToggle variant="light" /></div>
+      <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3">
+        <ModeToggle variant="light" />
+        <InclusionSwitch id="incTrade" />
+      </div>
 
       {injured.length > 0 && (
         <div className="alert alert-warning mt-3 mb-0 small">
@@ -148,7 +163,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
                 </tr>
               </thead>
               <tbody>
-                {tradeCategories(teamA, teamB, mode, cats).map((r) => (
+                {tradeCategories(countedA, countedB, mode, cats).map((r) => (
                   <tr key={r.label}>
                     <td className="fw-bold">{r.label}</td>
                     <td>{r.a}{r.subA && <><br /><small className="text-secondary">{r.subA}</small></>}</td>

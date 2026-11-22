@@ -108,15 +108,16 @@ def test_league_endpoints(client):
 
 
 def test_long_injury_excluded_from_averages(client):
-    """3 maçtan fazla kaçıracak oyuncu (Player1, dönüş 2099) ortalama/Z'ye katılmaz, ROS toplamı yine gelir."""
+    """3 maçtan fazla kaçıracak oyuncu (Player1, dönüş 2099) ortalama, Z ve ROS toplamına katılmaz (varsayılan kural)."""
     players = {p["PLAYER_NAME"]: p for p in client.get("/api/v1/players", params={"fantasy_team": "Team 0", "min_minutes": 0}).json()["items"]}
     team0 = next(t for t in client.get("/api/v1/leagues/123/teams").json()["items"] if t["TEAM"] == "Team 0")
     kept = [p for n, p in players.items() if n != "Player1 Name"]
     assert team0["PLAYERS"] == len(kept)
     assert team0["PTS"] == round(sum(p["PTS"] for p in kept), 1)
     assert next(i for i in team0["INJURED"] if i["name"] == "Player1 Name")["excluded"] is True
-    # Kalan sezon: tüm kadronun ROS toplamı + sırası
-    assert team0["PTS_ROS"] == round(sum(p["PTS_ROS"] for p in players.values()), 0)
+    # Kalan sezon: katılan oyuncuların ROS toplamı + sırası
+    assert team0["PTS_ROS"] == round(sum(p["PTS_ROS"] for p in kept), 0)
+    assert team0["GP_ROS"] == round(sum(p["GP_ROS"] for p in kept), 0)
     assert 1 <= team0["PTS_ROS_RANK"] <= 3 and 0 <= team0["FG_PCT_ROS"] <= 1
 
 

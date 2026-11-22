@@ -95,12 +95,13 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Lig kategorileri:** `services/categories.py` ligin haftalık eşleşme verisindeki sütunları (`config.YAHOO_CATS` ile) iç adlara çevirir
   (6 saat önbellek; okunamazsa standart 9). `/players` ve `/leagues/{id}/teams` yanıtında `categories`; `TOTAL_Z` ve takım Z'leri bu
   kategorilerle. Arayüz `categories`'i `state.cats`'e alır (`lib/stats.ts`: `orderCats`, `RATIO`, `fmtCat`, `groupVal`; fonksiyonlar `cats` parametresi alır).
-- **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz
-  (ROS toplamları tüm kadrodan); kısa süreli Out olanlar (≤3 maç) katılır. Bu varsayılan kuraldır (`services/teams.py`).
-  Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`/`countsForRos`): genel anahtar "uzun süreli sakatları da kat"
-  ve oyuncu bazında Σ düğmesi (elle seçim kuraldan önce gelir; elle çıkarılan ROS toplamından da çıkar). Lig karşılaştırması
-  (`LeagueTable`, oyuncu listesinden `leagueRows`) ve takas (`teamTotals`/`tradeImpact`) aynı seçimleri kullanır; oyuncu listesi yoksa
-  lig tablosu sunucunun toplamlarını (varsayılan kural) gösterir.
+- **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine, maç başı ve kalan sezon (ROS)
+  toplamlarına katılmaz; kısa süreli Out olanlar (≤3 maç) katılır. Bu varsayılan kuraldır (`services/teams.py`).
+  Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`): genel anahtar "uzun süreli sakatları da kat" ve oyuncu bazında
+  Σ düğmesi (elle seçim kuraldan önce gelir). Katılmayan (Σ ✗) oyuncu maç başı, ROS ve takas karşılaştırmasının hepsinden çıkar.
+  Lig karşılaştırması (`LeagueTable`, oyuncu listesinden `leagueRows`), takas sonrası takım durumu (`teamTotals`/`tradeImpact`) ve
+  takas A/B karşılaştırması (`TradeModal`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
+  (varsayılan kural) gösterir.
 - **Beklenen ortalama:** bu sezon 5 maçtan (`EXPECTED_MIN_GAMES`) az oynayıp geçen sezon oynamış oyuncuda maç başı değerler
   `w·bu sezon + (1−w)·geçen sezon`, `w = (GP/5)²` (`EXP_W`; 1 maç %4 ... 4 maç %64). Oranlar harmanlanmış isabet/denemeden.
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.

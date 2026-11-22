@@ -20,8 +20,8 @@ def _sum(df, col):
 def team_summaries(df, rosters, cats=CATS):
     """Her fantazi takım için ligin kategorilerinde (cats) toplamlar, Z-skorları ve sıralar (TOTAL_Z'ye göre sıralı).
 
-    Maç başı toplamlar ve Z-skorları: LONG_INJURY_GAMES'ten fazla maç kaçıracak oyuncular katılmaz.
-    Kalan sezon (ROS) toplamları tüm kadrodan: sakatlıkla kaçacak maçlar oyuncu tahmininden zaten düşülmüş.
+    Maç başı toplamlar, Z-skorları ve kalan sezon (ROS) toplamları: LONG_INJURY_GAMES'ten fazla maç kaçıracak oyuncular katılmaz
+    (arayüzdeki varsayılan kural; arayüz bunu anahtar ve oyuncu bazında seçimle değiştirebilir).
     df, attach_owners() uygulanmış oyuncu tablosu olmalı.
     """
     rows = []
@@ -56,14 +56,14 @@ def team_summaries(df, rosters, cats=CATS):
         row["TOTAL_Z"] = round(float(t["TOTAL_Z"].sum()), 2)
 
         # Kalan sezon tahmini toplamları
-        if "PTS_ROS" in t_all:
+        if "PTS_ROS" in t:
             for c in cats:
                 if c in RATIO_CATS:
                     made, att = RATIO_CATS[c]
-                    row[f"{c}_ROS"] = _ratio(c, _sum(t_all, f"{made}_ROS"), _sum(t_all, f"{att}_ROS"))
-                elif f"{c}_ROS" in t_all:
-                    row[f"{c}_ROS"] = round(float(t_all[f"{c}_ROS"].sum()), 0)
-            row["GP_ROS"] = round(float(t_all["GP_ROS"].sum()), 0)
+                    row[f"{c}_ROS"] = _ratio(c, _sum(t, f"{made}_ROS"), _sum(t, f"{att}_ROS"))
+                elif f"{c}_ROS" in t:
+                    row[f"{c}_ROS"] = round(float(t[f"{c}_ROS"].sum()), 0)
+            row["GP_ROS"] = round(float(t["GP_ROS"].sum()), 0)
         rows.append(row)
 
     if not rows:
