@@ -277,6 +277,18 @@ describe('kadro sınırı', () => {
     expect([pts.diff, pts.limitEffect]).toEqual(['+17.0', '-8.0'])
   })
 
+  it('sınırla çıkanlar takastan etkilenmiyorsa ✂ etkisi yok (oranlarda kalıntı da yok)', () => {
+    const c = player({ PLAYER_ID: 6, FANTASY_TEAM: 'Ben', PTS: 8, PTS_Z: -3, FGM: 1, FGA: 9 })
+    const d = player({ PLAYER_ID: 9, FANTASY_TEAM: 'Ben', PTS: 9, PTS_Z: 0.1 })
+    const r = player({ PLAYER_ID: 7, FANTASY_TEAM: 'Rakip', PTS: 25, PTS_Z: 2, FGM: 10, FGA: 15 })
+    const g = player({ PLAYER_ID: 10, FANTASY_TEAM: 'Ben', PTS: 11, PTS_Z: 0.3, FGM: 2, FGA: 8 })
+    // Ben 5 kişi, sınır 4: c (en düşük Z) takastan önce ve sonra çıkan oyuncu
+    const all = [a, b, c, d, g, r]
+    const [me] = tradeImpact(all, [7], [10], 'Ben', 'Rakip', [], 'avg', {}, DEFAULT_CATS, { ...inc, rosterLimit: 4 })
+    expect(me.limitChanges).toEqual({ nowDropped: [], restored: [] })
+    expect(me.rows.every((row) => row.limitEffect === null)).toBe(true)
+  })
+
   it('sakat yoksa çıkan oyuncu ROS\'a hiç katılmaz; takas sonrası kadro da sınırlanır', () => {
     const healthy = [a, b, fill, player({ PLAYER_ID: 5, FANTASY_TEAM: 'Ben', PTS: 10, PTS_ROS: 600, PTS_Z: 0 })]
     const ros = teamTotals(healthy, 'Ben', [], 'ros', DEFAULT_CATS, inc)
