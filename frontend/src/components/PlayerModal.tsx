@@ -6,6 +6,7 @@ import type { Player } from '../api/types'
 import { CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, ZBadge } from './Badges'
+import { InclusionToggle } from './Inclusion'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -30,6 +31,9 @@ export function PlayerModal({ player }: { player: Player }) {
         )}
         <ExpectedBadge player={player} />
         <InjuryBadge player={player} />
+        {player.FANTASY_TEAM !== 'Free Agent' && (
+          <span className="small">Takım ortalamasına: <InclusionToggle player={player} /></span>
+        )}
       </div>
       <div className="table-responsive mb-3">
         <table className="table table-sm table-bordered text-center mb-0 small">

@@ -59,7 +59,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
         {MODE_HINTS[statMode] && <div className="col-12"><small className="text-secondary">{MODE_HINTS[statMode]}</small></div>}
       </div>
 
-      <LeagueTable />
+      <LeagueTable players={players} />
 
       {error && <Alert kind="danger">Oyuncu verisi alınamadı: {error.message}</Alert>}
       {data?.rosters_error && leagueId && <Alert small>Kadrolar alınamadı, sahiplik bilgisi eksik: {data.rosters_error}</Alert>}
