@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
-import { activeCatFilters, passesCatFilters, type CatFilters } from '../lib/catFilters'
+import { activeConditions, passesCatFilters, type CatCondition } from '../lib/catFilters'
 import { useStoredState } from '../lib/storage'
 import {
   CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, showInclusionToggle, statVal, zOf, type StatMode,
@@ -35,12 +35,12 @@ function sortValue(r: Row, key: SortKey, mode: StatMode): number | string {
   }
 }
 
-export function PlayersTable({ players, teamFilter, injuryFilter, search, catFilters = {} }: {
+export function PlayersTable({ players, teamFilter, injuryFilter, search, catFilters = [] }: {
   players: Player[]
   teamFilter: string
   injuryFilter: InjuryFilter
   search: string
-  catFilters?: CatFilters
+  catFilters?: CatCondition[]
 }) {
   const { statMode: mode, punts, cats, addToTrade, openPlayer, inclusion } = useAppState()
   const [sort, setSort] = useStoredState<{ key: SortKey; desc: boolean }>('fp.playersSort', { key: 'Z', desc: true })
@@ -49,7 +49,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
 
   const rows = useMemo(() => {
     const q = search.trim().toLocaleLowerCase('tr')
-    const thresholds = activeCatFilters(catFilters, cats)
+    const thresholds = activeConditions(catFilters, cats)
     const filtered = players.filter((p) => {
       if (teamFilter === '__FA__' ? p.FANTASY_TEAM !== FREE_AGENT : teamFilter && p.FANTASY_TEAM !== teamFilter) return false
       if (injuryFilter === 'healthy' && p.INJ_STATUS) return false

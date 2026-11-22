@@ -5,7 +5,7 @@ import { Alert } from '../components/Badges'
 import { CatThresholdFilters, ModeToggle, PuntFilters } from '../components/Filters'
 import { LeagueTable } from '../components/LeagueTable'
 import { PlayersTable, type InjuryFilter } from '../components/PlayersTable'
-import type { CatFilters } from '../lib/catFilters'
+import { normalizeConditions } from '../lib/catFilters'
 import { fantasyTeams, MODE_HINTS } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
@@ -18,7 +18,9 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
   const setTeamFilter = (t: string) => setTeamFilters((f) => ({ ...f, [leagueId]: t }))
   const [injuryFilter, setInjuryFilter] = useStoredState<InjuryFilter>('fp.injuryFilter', '')
   const [search, setSearch] = useState('')
-  const [catFilters, setCatFilters] = useStoredState<CatFilters>('fp.catAvgFilter', {})
+  // Önceki sürümün kaydı ({kategori: eşik}) de okunur
+  const [rawCatFilters, setCatFilters] = useStoredState<unknown>('fp.catAvgFilter', [])
+  const catFilters = useMemo(() => normalizeConditions(rawCatFilters), [rawCatFilters])
   const players: Player[] = data?.items ?? []
 
   const teams = useMemo(
@@ -58,7 +60,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
             <option value="injured">Sadece sakatlar</option>
           </select>
         </div>
-        <div className="col-12"><CatThresholdFilters filters={catFilters} onChange={setCatFilters} /></div>
+        <div className="col-12"><CatThresholdFilters conditions={catFilters} onChange={setCatFilters} /></div>
         {MODE_HINTS[statMode] && <div className="col-12"><small className="text-secondary">{MODE_HINTS[statMode]}</small></div>}
       </div>
 
