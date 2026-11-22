@@ -15,6 +15,8 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
   - `nba_api` → oyuncu/takım istatistikleri ve pozisyonlar (`PlayerIndex`: G, F, C, G-F ...) (stats.nba.com)
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
+  - Yahoo "redzone" JSON'u (`pub-api.fantasysports.yahoo.com/fantasy/v3/redzone/nba`) + canlı maç akışı
+    (`relay-stream.sports.yahoo.com/nba/plays-{ev sahibi takım}.txt`) → içinde bulunulan haftanın eşleşmeleri
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
 - Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
@@ -43,7 +45,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır. `Dockerfile` sadece Render içindir.
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
-  `yahoo_web` (çerezle sayfa okuma), `yahoo_bot` (Selenium girişi, CLI)
+  `yahoo_web` (çerezle sayfa okuma), `yahoo_redzone` (bu haftanın eşleşmeleri, maç sürerken de), `yahoo_bot` (Selenium girişi, CLI)
 - `frontend/src/` – React arayüzü:
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
@@ -98,6 +100,13 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   API hata verirse 10 dk devre dışı kalır.
 - **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
   Eşleşmeyenler `/api/teams` yanıtında `unmatched` olarak döner.
+- **Eşleşme kaynağı sırası:** Yahoo API → redzone (sadece içinde bulunulan hafta) → eşleşme sayfası HTML'i (geçmiş haftalar / yedek).
+  Maç sürerken Yahoo eşleşme sayfası tabloyu HTML'de göndermez (`matchup_live`, boş `#redzone`); bu yüzden redzone kullanılır.
+  Redzone JSON'unda oyuncuların (aktif, yedek `BN`/`IL`, bırakılan `--`) bu haftaki istatistikleri `lastUpdatedDate`'e kadardır;
+  takım toplamı = hepsinin toplamı + bugün aktif slottakilerin maç akışından çıkan istatistikleri. Oranlar isabet/denemeden.
+  Akış satırları: `S` şut (…|atan|asist|blok|tip|yer|değer 1/2/3|isabet), `R` ribaund (oyuncu 0 = takım), `E` top çalma
+  (kaybeden, çalan), `F` faul (`F`) / top kaybı (`T`) / takım ihlali (`V`). Maç günü = akış zaman damgası (Pasifik) − 3 saat.
+  Tanınmayan satırlar sayılmaz, konsola yazdırılır.
 - **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
 - **Kayıt (snapshot):** Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
   Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
@@ -140,4 +149,5 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `requirements.txt` sürüm sabitlemiyor.
 - `frontend/tsconfig.tsbuildinfo` derleme çıktısı ama repoda; `npm run typecheck` her seferinde değiştirir. Commit'e katma; ileride `.gitignore`'a alınmalı.
 - Yahoo sayfa ayrıştırması (`app/sources/yahoo_web.py`) sınıf adlarına değil içeriğe dayanır, ama Yahoo arayüz değişikliklerinde yine bozulabilir.
+- `yahoo_redzone` Yahoo'nun belgelenmemiş uçlarına dayanır; akıştaki top kaybı kodları birkaç maçtan çıkarıldı.
 - Yapılacaklar ve fikirler: `IDEAS.md` (oluşturulduğunda).

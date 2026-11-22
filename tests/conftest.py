@@ -84,7 +84,7 @@ def client(monkeypatch, tmp_path):
     import copy
 
     from app.services import injuries, leagues, matchups, players, rosters
-    from app.sources import espn, nba_stats, yahoo_web
+    from app.sources import espn, nba_stats, yahoo_redzone, yahoo_web
 
     def fake_player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
         return (PG if per_mode == "PerGame" else RECENT if date_from else TOT).copy()
@@ -97,6 +97,11 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
     monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
     monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
+
+    def no_redzone(lid):
+        raise RuntimeError("testte redzone yok")
+
+    monkeypatch.setattr(yahoo_redzone, "scoreboard", no_redzone)
     # Yahoo API ayarlı değil gibi davran; varsayılan lig geçici dosyadan
     monkeypatch.setattr(rosters, "api_league_for", lambda lid: None)
     monkeypatch.setattr(matchups, "api_league_for", lambda lid: None)
