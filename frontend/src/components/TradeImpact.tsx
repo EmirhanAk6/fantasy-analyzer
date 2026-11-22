@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
 import { currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact } from '../lib/stats'
+import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { PlayerPhoto } from './PlayerPhoto'
@@ -46,6 +47,11 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
               <div className="small text-secondary">{sizeDiff > 0 ? `+${sizeDiff}` : sizeDiff}</div>
             </div>
           </div>
+          {t.after.excluded > 0 && (
+            <div className="small text-secondary text-center mb-2">
+              {t.after.excluded} sakat oyuncu {mode === 'ros' ? "Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı).
+            </div>
+          )}
 
           {sizeDiff > 0 && (
             <div className="alert alert-warning py-1 px-2 small mb-2">
@@ -86,8 +92,8 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
           </button>
           {showRoster && (
             <ul className="list-group list-group-flush border rounded mt-2 small">
-              {t.roster.map(({ player: p, incoming }) => (
-                <RosterLine key={p.PLAYER_ID} p={p} tag={incoming ? 'in' : null} punts={punts} mode={mode} />
+              {t.roster.map(({ player: p, incoming, counted }) => (
+                <RosterLine key={p.PLAYER_ID} p={p} tag={incoming ? 'in' : null} punts={punts} mode={mode} counted={counted} />
               ))}
               {t.outgoing.map((p) => <RosterLine key={p.PLAYER_ID} p={p} tag="out" punts={punts} mode={mode} />)}
             </ul>
@@ -98,7 +104,9 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
   )
 }
 
-function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | null; punts: Cat[]; mode: StatMode }) {
+function RosterLine({ p, tag, punts, mode, counted = true }: {
+  p: Player; tag: 'in' | 'out' | null; punts: Cat[]; mode: StatMode; counted?: boolean
+}) {
   const { cats } = useAppState()
   return (
     <li className={`list-group-item d-flex align-items-center gap-2 py-1 ${tag === 'out' ? 'text-decoration-line-through text-secondary' : ''}`}>
@@ -108,8 +116,9 @@ function RosterLine({ p, tag, punts, mode }: { p: Player; tag: 'in' | 'out' | nu
       <span className="flex-grow-1">
         <strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
         <InjuryBadge player={p} />
+        {!counted && tag !== 'out' && <small className="text-secondary ms-1">(toplama katılmıyor)</small>}
       </span>
-      <span className="font-monospace">{currentZ(p, punts, mode, cats).toFixed(2)}</span>
+      <span className={`font-monospace ${counted ? '' : 'text-secondary'}`}>{currentZ(p, punts, mode, cats).toFixed(2)}</span>
     </li>
   )
 }
@@ -120,12 +129,16 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
   const { cats } = useAppState()
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats)
+  // Lig karşılaştırmasındaki "Out olanları katma" seçimi burada da geçerli
+  const [excludeInjured] = useStoredState('fp.excludeInjured', false)
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, excludeInjured)
   return (
     <div className="mt-4">
       <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
+        Lig karşılaştırmasındaki gibi 3 maçtan fazla kaçıracak sakatlar{' '}
+        {excludeInjured ? "ve şu an Out olanlar " : ''}takımın Z'sine ve maç başı toplamlarına katılmaz.
       </p>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>

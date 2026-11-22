@@ -109,6 +109,18 @@ export function formTrend(p: Player, punts: Cat[], cats: Cat[] = DEFAULT_CATS): 
 
 export const isOut = (status: string | null | undefined) => (status || '').toLowerCase().startsWith('out')
 
+/** Bundan fazla maç kaçıracak oyuncu takımın ortalama/Z toplamına katılmaz (backend `config.LONG_INJURY_GAMES` ile aynı). */
+export const LONG_INJURY_GAMES = 3
+
+/**
+ * Oyuncu takımın maç başı toplamına ve Z'sine katılır mı? Lig karşılaştırmasıyla (`services/teams.py`) aynı kural:
+ * uzun süreli sakatlar (LONG_INJURY_GAMES'ten fazla maç) hiç, `excludeInjured` açıksa şu an Out olanlar da katılmaz.
+ */
+export function countsForTeam(p: Player, excludeInjured = false): boolean {
+  if (num(p.GP_MISSED_INJ) > LONG_INJURY_GAMES) return false
+  return !(excludeInjured && isOut(p.INJ_STATUS))
+}
+
 /** Z-skora göre renk (ısı haritası). */
 export function zColor(z: number): { color: string; fontWeight: number } {
   if (z >= 1.5) return { color: '#28a745', fontWeight: 700 }
@@ -194,7 +206,10 @@ export function tradeCategories(teamA: Player[], teamB: Player[], mode: StatMode
 // ---------- Takas sonrası takım durumu ----------
 export interface TeamTotals {
   team: string
+  /** Kadrodaki oyuncu sayısı (sakatlar dahil) */
   players: number
+  /** Toplama katılmayan sakat oyuncu sayısı */
+  excluded: number
   z: number
   /** Sayaç kategorileri toplam; oran kategorileri (FG%, 3P%, A/T) pay/payda, payda yoksa null. */
   cats: Partial<Record<Cat, number | null>>
@@ -223,13 +238,21 @@ export function applyTrade(
   return players.map((p) => (moves.has(p.PLAYER_ID) ? { ...p, FANTASY_TEAM: moves.get(p.PLAYER_ID)! } : p))
 }
 
-/** Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si. */
-export function teamTotals(players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS): TeamTotals {
+/**
+ * Bir fantazi takımının seçili görünümdeki kategori toplamları ve toplam Z'si.
+ * Lig karşılaştırmasıyla aynı: Z ve maç başı toplamlar sakatlar (`countsForTeam`) hariç;
+ * kalan sezon toplamları tüm kadrodan (kaçacak maçlar tahminden zaten düşülmüş).
+ */
+export function teamTotals(
+  players: Player[], team: string, punts: Cat[], mode: StatMode, leagueCats: Cat[] = DEFAULT_CATS, excludeInjured = false,
+): TeamTotals {
   const roster = players.filter((p) => p.FANTASY_TEAM === team)
+  const counted = roster.filter((p) => countsForTeam(p, excludeInjured))
+  const catGroup = mode === 'ros' ? roster : counted
   const cats: Partial<Record<Cat, number | null>> = {}
-  for (const c of leagueCats) cats[c] = groupVal(roster, c, mode)
-  const z = Math.round(roster.reduce((s, p) => s + currentZ(p, punts, mode, leagueCats), 0) * 100) / 100
-  return { team, players: roster.length, z, cats }
+  for (const c of leagueCats) cats[c] = groupVal(catGroup, c, mode)
+  const z = Math.round(counted.reduce((s, p) => s + currentZ(p, punts, mode, leagueCats), 0) * 100) / 100
+  return { team, players: roster.length, excluded: roster.length - counted.length, z, cats }
 }
 
 /** Ligdeki sıra (1 = en iyi). TOV'da az olan iyidir; değeri olmayan takım en sona. */
@@ -266,19 +289,20 @@ export interface TeamImpact {
   zRankBefore: number
   zRankAfter: number
   rows: ImpactRow[]
-  roster: { player: Player; incoming: boolean }[]
+  /** counted: takım toplamına katılıyor mu (sakat değil) */
+  roster: { player: Player; incoming: boolean; counted: boolean }[]
   outgoing: Player[]
 }
 
 /** Takas öncesi/sonrası takım durumu: kategori toplamları, lig sıraları ve yeni kadro. */
 export function tradeImpact(
   players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string, punts: Cat[], mode: StatMode,
-  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS,
+  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS, excludeInjured = false,
 ): TeamImpact[] {
   const after = applyTrade(players, receive, give, myTeam, otherTeam, giveTo)
   const teams = fantasyTeams(players)
-  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats))
-  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats))
+  const allBefore = teams.map((t) => teamTotals(players, t, punts, mode, cats, excludeInjured))
+  const allAfter = teams.map((t) => teamTotals(after, t, punts, mode, cats, excludeInjured))
 
   // Takasa katılan tüm takımlar: benim takımım, seçili karşı takım, alınan oyuncuların takımları, verilenlerin hedefleri
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
@@ -302,7 +326,9 @@ export function tradeImpact(
       }
     })
     const beforeIds = new Set(players.filter((p) => p.FANTASY_TEAM === team).map((p) => p.PLAYER_ID))
-    const roster = teamRoster(after, team, punts, mode, cats).map((p) => ({ player: p, incoming: !beforeIds.has(p.PLAYER_ID) }))
+    const roster = teamRoster(after, team, punts, mode, cats).map((p) => ({
+      player: p, incoming: !beforeIds.has(p.PLAYER_ID), counted: countsForTeam(p, excludeInjured),
+    }))
     const afterIds = new Set(roster.map((r) => r.player.PLAYER_ID))
     const outgoing = players.filter((p) => beforeIds.has(p.PLAYER_ID) && !afterIds.has(p.PLAYER_ID))
     return {

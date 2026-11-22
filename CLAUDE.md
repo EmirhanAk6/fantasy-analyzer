@@ -94,6 +94,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Lig kategorileri:** `services/categories.py` ligin haftalık eşleşme verisindeki sütunları (`config.YAHOO_CATS` ile) iç adlara çevirir
   (6 saat önbellek; okunamazsa standart 9). `/players` ve `/leagues/{id}/teams` yanıtında `categories`; `TOTAL_Z` ve takım Z'leri bu
   kategorilerle. Arayüz `categories`'i `state.cats`'e alır (`lib/stats.ts`: `orderCats`, `RATIO`, `fmtCat`, `groupVal`; fonksiyonlar `cats` parametresi alır).
+- **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine ve maç başı toplamlarına katılmaz
+  (ROS toplamları tüm kadrodan); "Out olanları katma" seçiliyse Out olanlar da. Lig karşılaştırması (`services/teams.py`) ve takas sonrası
+  takım durumu (`lib/stats.ts` `countsForTeam`/`teamTotals`) aynı kuralı kullanır.
 - **ROS tahmini:** kalan maç = 82 − takımın maçı; × oynama oranı; sakatlıkla kaçacak maçlar düşülür.
   Sezon ortalaması ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
