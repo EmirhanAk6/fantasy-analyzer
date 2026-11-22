@@ -12,7 +12,7 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
 - Veri kaynakları:
-  - `nba_api` → oyuncu/takım istatistikleri ve pozisyonlar (`PlayerIndex`: G, F, C, G-F ...) (stats.nba.com)
+  - `nba_api` → oyuncu/takım istatistikleri, pozisyonlar (`PlayerIndex`: G, F, C, G-F ...), maç kayıtları ve sezon takvimi (stats.nba.com)
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Yahoo "redzone" JSON'u (`pub-api.fantasysports.yahoo.com/fantasy/v3/redzone/nba`) + canlı maç akışı
@@ -30,7 +30,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/security.py` – Basic Auth, hatalı deneme kilidi, güvenlik başlıkları (CSP dahil), `.env` yönetimi
 - `app/schemas.py` – `/api/v1` yanıt modelleri (Pydantic)
 - `app/api/v1.py` – JSON GET uçları (arayüzün kullandığı tek API)
-- `app/services/` – `players` (Z-skor, ROS, form tablosu; `apply_categories` lige göre toplam Z), `categories` (ligin kategorileri), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
+- `app/services/` – `players` (Z-skor, ROS, form tablosu; `apply_categories` lige göre toplam Z), `availability` (oynama oranı, kalan sezon maç tahmini), `categories` (ligin kategorileri), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
@@ -107,10 +107,15 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
   Harmanlananlarda bu sezonun ham değerleri `<SÜTUN>_RAW` (geçmiş kaydı bunları yazar). 5+ maçta ve çaylakta değişiklik yok.
   Geçen sezon verisi `players._previous_totals` (12 saat önbellek; hata olursa harman yapılmaz).
-- **ROS tahmini:** kalan maç = 82 − takımın maçı; sakatlıkla kaçacak maçlar düşülür; × oynama oranı (`AVAILABILITY`).
-  Oynama oranı = GP / (takım maçı − sakatlıkla kaçırılan); kaçırılan (`GP_MISSED_PAST`) = DB sakatlık geçmişinde bu sezon "Out" görünen gün
-  × takımın günlük maç hızı. Şu an sakat ya da kaydı olan oyuncuda oran en az geçen sezonun oranı (PREV_GP / 82),
-  çünkü kayıtlar eksik olabilir (sezon başı, sunucunun kapalı olduğu günler).
+- **ROS tahmini:** kalan maçlar − sakatlıkla kaçacak maçlar (ESPN dönüş tarihi), her kalan maça oynama oranı uygulanır (`GP_ROS`, `AVAILABILITY`).
+  Oynama oranı `services/availability.py`: son 2 sezon + bu sezonun maç kayıtlarından (`nba_stats.player_game_logs`/`team_game_logs`)
+  oyuncunun takımının oynayıp oyuncunun oynamadığı ardışık maçlar (seri). 15+ maçlık seri (`AVAIL_SERIOUS_STREAK`) ciddi sakatlık → yok sayılır;
+  kısa seriler (sakatlık riski) ve tek maçlıklar (dinlenme) sayılır; bu sezon devam eden seri sayılmaz. Üç oran: back-to-back 2. gece,
+  sezonun son 15 maçı (sadece geçmiş sezonlar; pencerede başlayan kapatma serileri sayılır), diğer maçlar. Geçmiş iki sezon gözlenen maça göre
+  havuzlanır, lig ortalamasına 20 maçlık ağırlıkla çekilir; bu sezon geçmişi öncül alır (payı ≈ gözlenen / (gözlenen + 20)).
+  Kalan takvim (`nba_stats.season_schedule`) maç maç dolaşılır: türün oranı uygulanır. Döküm sütunları `AV_*`.
+  Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
+  geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.

@@ -28,8 +28,16 @@ export interface Player {
   PREV_GP?: number
   /** Kalan sezon oynama oranı (sakatlıkla kaçırılan maçlar hariç) */
   AVAILABILITY?: number
-  /** Bu sezon sakatlıkla kaçırdığı tahmini maç */
+  /** Bu sezon sakatlıkla kaçırdığı tahmini maç (yedek yöntem) */
   GP_MISSED_PAST?: number
+  /** Oynama oranı dökümü (son 2 sezon + bu sezon maç kayıtlarından; yoksa yedek yöntem kullanılmıştır) */
+  AV_B2B?: number
+  AV_OTHER?: number
+  AV_END?: number
+  AV_HIST_GP?: number
+  AV_HIST_TEAM_GP?: number
+  AV_SERIOUS_N?: number
+  AV_SERIOUS_GP?: number
   [key: string]: unknown
 }
 

@@ -25,6 +25,7 @@ from app.config import (
 from app.db import queries
 from app.db import session as db
 from app.services import public
+from app.services.availability import apply_history_availability
 from app.services.cache import TTLCache
 from app.services.injuries import apply_injuries
 from app.services.names import norm, short_key
@@ -110,8 +111,17 @@ def _compute_player_table():
     df["GP_REMAINING"] = remaining.astype(int)
     # Sakatlık: dönüş tarihine kadar kaçırılacak maçlar düşülür
     df = apply_injuries(df)
-    df = apply_availability(df, _injury_out_days())
-    df["GP_ROS"] = ((remaining - df["GP_MISSED_INJ"]).clip(lower=0) * df["AVAILABILITY"]).round(1)
+    # Oynama oranı: son 2 sezon + bu sezonun maç kayıtlarından (availability.py); alınamazsa eski yöntem
+    hist = None
+    try:
+        hist = apply_history_availability(df.copy(), season)
+    except Exception as e:
+        print(f"Oynama oranı geçmişten hesaplanamadı, yedek yöntem kullanılıyor: {e}")
+    if hist is not None:
+        df = hist
+    else:
+        df = apply_availability(df, _injury_out_days())
+        df["GP_ROS"] = ((remaining - df["GP_MISSED_INJ"]).clip(lower=0) * df["AVAILABILITY"]).round(1)
 
     # Son 15 gün maç başı ortalamaları
     recent = recent[["PLAYER_ID", "GP"] + TOTAL_COLS].rename(

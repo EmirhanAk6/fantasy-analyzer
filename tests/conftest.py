@@ -83,7 +83,7 @@ SCOREBOARD = {
 def client(monkeypatch, tmp_path):
     import copy
 
-    from app.services import injuries, leagues, matchups, players, rosters
+    from app.services import availability, injuries, leagues, matchups, players, rosters
     from app.sources import espn, nba_stats, yahoo_redzone, yahoo_web
 
     def fake_player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
@@ -92,6 +92,13 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(nba_stats, "player_stats", fake_player_stats)
     monkeypatch.setattr(nba_stats, "team_totals", lambda season: TEAMS.copy())
     monkeypatch.setattr(nba_stats, "player_positions", lambda season: POSITIONS.copy())
+
+    # Maç kayıtları/takvim varsayılan olarak yok: oynama oranı yedek yöntemle (test_availability.py kendi verisini verir)
+    def no_game_logs(season):
+        raise RuntimeError("testte maç kaydı yok")
+
+    for name in ("player_game_logs", "team_game_logs", "season_schedule"):
+        monkeypatch.setattr(nba_stats, name, no_game_logs)
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
@@ -116,7 +123,7 @@ def client(monkeypatch, tmp_path):
     db.set_engine(None)
 
     from app.services import categories
-    for cache in (players._cache, players._prev_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
+    for cache in (players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 

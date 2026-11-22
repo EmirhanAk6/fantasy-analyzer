@@ -1,6 +1,16 @@
 """stats.nba.com verileri (nba_api)."""
 
-from nba_api.stats.endpoints import leaguedashplayerstats, leaguedashteamstats, playerindex
+import pandas as pd
+from nba_api.stats.endpoints import (
+    leaguedashplayerstats,
+    leaguedashteamstats,
+    leaguegamelog,
+    playergamelogs,
+    playerindex,
+    scheduleleaguev2,
+)
+
+GAME_LOG_TIMEOUT = 90  # sezonun tüm maç kayıtları büyük; varsayılan 30 sn yetmeyebilir
 
 
 def player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
@@ -25,3 +35,31 @@ def player_positions(season):
     df = playerindex.PlayerIndex(season=season).get_data_frames()[0]
     df = df.rename(columns={"PERSON_ID": "PLAYER_ID"})
     return df[["PLAYER_ID", "POSITION"]]
+
+
+def player_game_logs(season):
+    """Normal sezonda oynanan maçlar (oyuncu başına maç başına satır). Sütunlar: PLAYER_ID, TEAM_ID, GAME_ID, GAME_DATE, MIN."""
+    df = playergamelogs.PlayerGameLogs(
+        season_nullable=season, season_type_nullable="Regular Season", timeout=GAME_LOG_TIMEOUT
+    ).get_data_frames()[0]
+    return df[["PLAYER_ID", "TEAM_ID", "GAME_ID", "GAME_DATE", "MIN"]]
+
+
+def team_game_logs(season):
+    """Takımların normal sezonda oynadığı maçlar. Sütunlar: TEAM_ID, GAME_ID, GAME_DATE."""
+    df = leaguegamelog.LeagueGameLog(
+        season=season, player_or_team_abbreviation="T", season_type_all_star="Regular Season",
+        timeout=GAME_LOG_TIMEOUT,
+    ).get_data_frames()[0]
+    return df[["TEAM_ID", "GAME_ID", "GAME_DATE"]]
+
+
+def season_schedule(season):
+    """Sezonun tüm normal sezon takvimi, takım başına satır. Sütunlar: TEAM_ID, GAME_ID, GAME_DATE."""
+    df = scheduleleaguev2.ScheduleLeagueV2(season=season, timeout=GAME_LOG_TIMEOUT).get_data_frames()[0]
+    df = df[df["gameId"].astype(str).str.startswith("002")]  # 002 = normal sezon
+    date_col = "gameDateEst" if "gameDateEst" in df else "gameDate"
+    rows = []
+    for side in ("homeTeam_teamId", "awayTeam_teamId"):
+        rows.append(pd.DataFrame({"TEAM_ID": df[side], "GAME_ID": df["gameId"], "GAME_DATE": df[date_col]}))
+    return pd.concat(rows, ignore_index=True)
