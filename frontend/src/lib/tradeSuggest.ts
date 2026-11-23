@@ -1,5 +1,7 @@
 // Takas önerileri (saf fonksiyonlar): seçilen takım için, kullanıcının kategori ağırlıklarıyla en çok fayda sağlayan
 // ve karşı takımın (otomatik ihtiyacına göre) makul ölçüde kabul edebileceği 1-1, 1-2, 2-1, 2-2 takaslar.
+// Değerlendirme takımların kategori ortalamalarıyla (görünüme göre maç başı / son 15 gün / kalan sezon toplamı):
+// kazanç = Σ ağırlık × lig sırasındaki yükseliş. Z-skor kullanılmaz.
 // Tasarım: proje dokümanı "Takas Öneri Sistemi".
 import type { Cat, Player } from '../api/types'
 import {
@@ -9,27 +11,29 @@ import {
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
 export type SuggestMode = 'avg' | 'l15' | 'ros'
 export const SUGGEST_MODES: { id: SuggestMode; label: string }[] = [
-  { id: 'ros', label: 'Kalan Sezon (Tahmin)' },
   { id: 'avg', label: 'Maç Başı' },
   { id: 'l15', label: 'Son 15 Gün' },
+  { id: 'ros', label: 'Kalan Sezon (Tahmin)' },
 ]
 
 export type Weights = Partial<Record<Cat, number>>
 
-export const DEFAULT_TOLERANCE = 0.5
+/** Karşı takımın kaybedebileceği en fazla ağırlıklı sıra */
+export const DEFAULT_TOLERANCE = 1
+export const MAX_TOLERANCE = 5
 export const MAX_WEIGHT = 2
 /** 2'li kombinasyonlara girecek en değerli oyuncu sayısı (takım başına) */
-export const PAIR_POOL = 10
+export const PAIR_POOL = 8
 /** 2-1 takaslarda denenecek en iyi serbest oyuncu sayısı */
 const FA_POOL = 8
 /** Kadro artınca bırakılmak üzere denenecek en zayıf oyuncu sayısı */
 const DROP_POOL = 6
 /** Bir oyuncu en fazla bu kadar öneride görünür */
 const MAX_PER_PLAYER = 3
-/** Kabul ihtimali eğrisinin ölçeği (ağırlıklı takım z) */
-const ACCEPT_SCALE = 0.5
+/** Kabul ihtimali eğrisinin ölçeği (ağırlıklı sıra) */
+const ACCEPT_SCALE = 1
 const MAX_AUTO_PUNTS = 2
-/** Bundan küçük kazanç öneri sayılmaz */
+/** Bundan küçük kazanç (ağırlıklı sıra) öneri sayılmaz */
 const MIN_GAIN = 0.01
 
 /** Standart 9-cat başlangıç slotları: PG, SG, G → G; SF, PF, F → F; C, C; Util × 2 (U) */
@@ -74,7 +78,7 @@ export function filledSlots(roster: Player[]): number {
   return n
 }
 
-// ---------- Takım değeri ----------
+// ---------- Takım ortalamaları ----------
 
 /** Hesapta kullanılan sayaç anahtarları: sayaç kategorileri + oranların pay/paydası */
 function statKeys(cats: Cat[]): string[] {
@@ -83,42 +87,36 @@ function statKeys(cats: Cat[]): string[] {
   return [...keys]
 }
 
-interface Ctx {
-  cats: Cat[]
-  keys: string[]
-  /** Kategori → [pay indeksi, payda indeksi] ya da [sayaç indeksi, -1] */
-  catIdx: [number, number][]
-  mean: number[]
-  std: number[]
-  vec: Map<number, Float64Array>
-}
-
-function makeVec(p: Player, ctx: Pick<Ctx, 'keys'>, mode: SuggestMode, inc: Inclusion): Float64Array {
-  const v = new Float64Array(ctx.keys.length)
+function makeVec(p: Player, keys: string[], mode: SuggestMode, inc: Inclusion): Float64Array {
+  const v = new Float64Array(keys.length)
   // Toplama katılmayan (uzun süreli sakat / Σ ✗) oyuncu takım değerine katkı yapmaz (lig tablosuyla aynı kural)
   if (!countsForTeam(p, inc)) return v
-  ctx.keys.forEach((k, i) => { v[i] = statVal(p, k, mode) })
+  keys.forEach((k, i) => { v[i] = statVal(p, k, mode) })
   return v
 }
 
-function sumVecs(vs: Float64Array[], n: number): Float64Array {
-  const s = new Float64Array(n)
-  for (const v of vs) for (let i = 0; i < n; i++) s[i] += v[i]
-  return s
+/** Kategori değerleri; oranlarda payda yoksa NaN (en kötü sayılır) */
+function catValues(sums: Float64Array, catIdx: [number, number][], out = new Float64Array(catIdx.length)): Float64Array {
+  for (let i = 0; i < catIdx.length; i++) {
+    const [a, b] = catIdx[i]
+    out[i] = b === -1 ? sums[a] : sums[b] > 0 ? sums[a] / sums[b] : NaN
+  }
+  return out
 }
 
-/** Kategori değerleri (oranlarda payda yoksa null) */
-function catValues(sums: Float64Array, ctx: Pick<Ctx, 'catIdx'>): (number | null)[] {
-  return ctx.catIdx.map(([a, b]) => (b === -1 ? sums[a] : sums[b] > 0 ? sums[a] / sums[b] : null))
+const EPS = 1e-9
+/** a, b'den iyi mi (TOV'da az olan iyi; NaN hep en kötü) */
+function better(a: number, b: number, sign: number): boolean {
+  if (Number.isNaN(a)) return false
+  if (Number.isNaN(b)) return true
+  return sign * (a - b) > EPS
 }
 
-/** Takım düzeyinde z (TOV ters); değer yoksa lig ortalaması (0). */
-function teamZ(sums: Float64Array, ctx: Ctx): number[] {
-  return catValues(sums, ctx).map((v, i) => {
-    if (v === null) return 0
-    const z = (v - ctx.mean[i]) / ctx.std[i]
-    return lowerIsBetter(ctx.cats[i]) ? -z : z
-  })
+/** Lig sırası (1 = en iyi): kendisinden iyi takım sayısı + 1 */
+function rankAmong(v: number, i: number, others: Float64Array[], sign: number): number {
+  let r = 1
+  for (const o of others) if (better(o[i], v, sign)) r++
+  return r
 }
 
 // ---------- Otomatik ağırlık ve punt ----------
@@ -132,49 +130,57 @@ export function rankWeight(rank: number, n: number): number {
 export interface TeamNeeds {
   /** Kategori → ligdeki sıra (1 = en iyi) */
   ranks: Partial<Record<Cat, number>>
-  /** Kategori → takım düzeyinde z */
-  z: Partial<Record<Cat, number>>
+  /** Kategori → takımın değeri (ortalama / oran / kalan sezon toplamı) */
+  values: Partial<Record<Cat, number | null>>
   /** Otomatik ağırlıklar (punt'lar 0) */
   weights: Weights
   punts: Cat[]
 }
 
-/** Sıra: z'si daha yüksek takım sayısı + 1 */
-function rankOf(zs: number[], mine: number): number {
-  return zs.filter((z) => z > mine + 1e-9).length + 1
+interface League {
+  cats: Cat[]
+  sign: number[]
+  /** Takımların takas öncesi kategori değerleri */
+  vals: Float64Array[]
+  /** Kategori başına takım değerlerinin ortalaması ve yayılımı (std) */
+  mean: number[]
+  spread: number[]
 }
 
 /**
- * Otomatik punt: son 2 sıradaysa ve bir üstteki takımdan 1σ'dan fazla gerideyse (takım z farkı > 1).
+ * Otomatik punt: son 2 sıradaysa ve bir üstteki takımdan, lig takımları arasındaki yayılımın (std) 1 katından fazla gerideyse.
  * En fazla 2 kategori (fark en büyük olanlar). 4'ten az takımlı ligde punt yok.
  */
-function autoPunts(cats: Cat[], allZ: number[][], me: number): Cat[] {
-  const n = allZ.length
+function autoPunts(L: League, me: number): Cat[] {
+  const n = L.vals.length
   if (n < 4) return []
   const found: [Cat, number][] = []
-  cats.forEach((c, i) => {
-    const zs = allZ.map((t) => t[i])
-    const mine = zs[me]
-    if (rankOf(zs, mine) < n - 1) return
-    const above = zs.filter((z) => z > mine + 1e-9)
-    if (!above.length) return
-    const gap = Math.min(...above) - mine
+  L.cats.forEach((c, i) => {
+    const mine = L.vals[me][i]
+    const others = L.vals.filter((_, t) => t !== me)
+    if (rankAmong(mine, i, others, L.sign[i]) < n - 1) return
+    const above = others.map((o) => o[i]).filter((v) => better(v, mine, L.sign[i]))
+    if (!above.length || Number.isNaN(mine)) return
+    const next = L.sign[i] > 0 ? Math.min(...above) : Math.max(...above)
+    const gap = Math.abs(next - mine) / L.spread[i]
     if (gap > 1) found.push([c, gap])
   })
   return found.sort((a, b) => b[1] - a[1]).slice(0, MAX_AUTO_PUNTS).map(([c]) => c)
 }
 
-function needsOf(cats: Cat[], allZ: number[][], me: number): TeamNeeds {
-  const n = allZ.length
-  const punts = autoPunts(cats, allZ, me)
-  const ranks: TeamNeeds['ranks'] = {}, z: TeamNeeds['z'] = {}, weights: Weights = {}
-  cats.forEach((c, i) => {
-    const r = rankOf(allZ.map((t) => t[i]), allZ[me][i])
+function needsOf(L: League, me: number): TeamNeeds {
+  const n = L.vals.length
+  const punts = autoPunts(L, me)
+  const ranks: TeamNeeds['ranks'] = {}, values: TeamNeeds['values'] = {}, weights: Weights = {}
+  const others = L.vals.filter((_, t) => t !== me)
+  L.cats.forEach((c, i) => {
+    const v = L.vals[me][i]
+    const r = rankAmong(v, i, others, L.sign[i])
     ranks[c] = r
-    z[c] = Math.round(allZ[me][i] * 100) / 100
+    values[c] = Number.isNaN(v) ? null : v
     weights[c] = punts.includes(c) ? 0 : rankWeight(r, n)
   })
-  return { ranks, z, weights, punts }
+  return { ranks, values, weights, punts }
 }
 
 // ---------- Öneriler ----------
@@ -185,7 +191,7 @@ export interface SuggestOptions {
   inclusion?: Inclusion
   /** Kullanıcının ağırlıkları (yoksa otomatik) */
   weights?: Weights
-  /** Karşı tarafın kaybedebileceği en fazla ağırlıklı z */
+  /** Karşı tarafın kaybedebileceği en fazla ağırlıklı sıra */
   tolerance?: number
   /** Verilmeyecek oyuncular */
   untouchable?: number[]
@@ -193,6 +199,9 @@ export interface SuggestOptions {
   opponent?: string
   limit?: number
 }
+
+/** Bir takımın kategorideki değişimi: değer (ortalama / oran / toplam) ve lig sırası */
+export interface CatChange { before: number | null; after: number | null; rankBefore: number; rankAfter: number }
 
 export interface Suggestion {
   key: string
@@ -204,12 +213,12 @@ export interface Suggestion {
   myAdd: Player | null
   oppDrop: Player | null
   oppAdd: Player | null
+  /** Ağırlıklı sıra kazancı (Σ ağırlık × sıra yükselişi) */
   gainMe: number
   gainOpp: number
   acceptProb: number
-  /** Takım z değişimi (kategori bazında) */
-  deltaMe: Partial<Record<Cat, number>>
-  deltaOpp: Partial<Record<Cat, number>>
+  changesMe: Partial<Record<Cat, CatChange>>
+  changesOpp: Partial<Record<Cat, CatChange>>
   /** Ağırlıkla en çok iyileşen kategoriler (en fazla 2) */
   why: Cat[]
 }
@@ -230,13 +239,19 @@ export const acceptLabel = (p: number) => (p >= 0.6 ? 'Yüksek' : p >= 0.4 ? 'Or
 
 interface TeamState {
   name: string
+  idx: number
   roster: Player[]
   sums: Float64Array
-  z: number[]
+  vals: Float64Array
+  ranks: number[]
   w: number[]
   /** Takasta değişmeden önce doldurulabilen slot (takas bunu düşüremez) */
   slotsNeeded: number
 }
+
+/** Kazanç: önce ağırlıklı sıra yükselişi; eşitlikte ortalamadaki ağırlıklı göreli iyileşme (lig ortalamasına oranla) */
+interface Score { gain: number; tie: number }
+const cmpScore = (a: Score, b: Score) => b.gain - a.gain || b.tie - a.tie
 
 const round2 = (v: number) => Math.round(v * 100) / 100
 
@@ -254,68 +269,90 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     const r = RATIO[c]
     return r ? [keys.indexOf(r[0]), keys.indexOf(r[1])] : [keys.indexOf(c), -1]
   })
-  const base = { cats, keys, catIdx }
-  const vec = new Map(players.map((p) => [p.PLAYER_ID, makeVec(p, base, mode, inc)]))
+  const vec = new Map(players.map((p) => [p.PLAYER_ID, makeVec(p, keys, mode, inc)]))
   const vecOf = (p: Player) => vec.get(p.PLAYER_ID)!
   const rosters = new Map(teams.map((t) => [t, players.filter((p) => p.FANTASY_TEAM === t)]))
-  const sums = new Map(teams.map((t) => [t, sumVecs(rosters.get(t)!.map(vecOf), keys.length)]))
-
-  // Lig ortalaması / std (takas öncesi takım değerleri; takas sonrası da bu ölçekle)
-  const vals = teams.map((t) => catValues(sums.get(t)!, base))
-  const mean: number[] = [], std: number[] = []
+  const sumsOf = (list: Player[]) => {
+    const s = new Float64Array(keys.length)
+    for (const p of list) { const v = vecOf(p); for (let i = 0; i < s.length; i++) s[i] += v[i] }
+    return s
+  }
+  const sums = teams.map((t) => sumsOf(rosters.get(t)!))
+  const vals = sums.map((s) => catValues(s, catIdx))
+  const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
+  const mean: number[] = [], spread: number[] = []
   cats.forEach((_, i) => {
-    const xs = vals.map((v) => v[i]).filter((v): v is number => v !== null)
+    const xs = vals.map((v) => v[i]).filter((v) => !Number.isNaN(v))
     const m = xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : 0
     const sd = xs.length ? Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / xs.length) : 0
     mean.push(m)
-    std.push(sd > 1e-9 ? sd : 1)
+    spread.push(sd > EPS ? sd : 1)
   })
-  const ctx: Ctx = { ...base, mean, std, vec }
-  const allZ = teams.map((t) => teamZ(sums.get(t)!, ctx))
+  const L: League = { cats, sign, vals, mean, spread }
   const meIdx = teams.indexOf(team)
-  const emptyNeeds: TeamNeeds = { ranks: {}, z: {}, weights: {}, punts: [] }
-  const needs = meIdx >= 0 ? needsOf(cats, allZ, meIdx) : emptyNeeds
+  const emptyNeeds: TeamNeeds = { ranks: {}, values: {}, weights: {}, punts: [] }
+  const needs = meIdx >= 0 ? needsOf(L, meIdx) : emptyNeeds
   const weights: Weights = { ...needs.weights, ...(opts.weights ?? {}) }
   const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [] }
   if (meIdx < 0) return result
 
   const counted = (r: Player[]) => r.filter((p) => countsForTeam(p, inc))
-  const state = (name: string, w: number[]): TeamState => {
-    const roster = rosters.get(name)!
-    return {
-      name, roster, sums: sums.get(name)!, z: allZ[teams.indexOf(name)], w,
-      slotsNeeded: filledSlots(counted(roster)),
-    }
-  }
   const wVec = (ws: Weights) => cats.map((c) => Math.max(0, ws[c] ?? 1))
-  const me = state(team, wVec(weights))
-
-  // Sıcak döngü: her aday için birkaç kez çağrılır; ara dizi ayırmadan hesaplanır
-  const scratch = new Float64Array(keys.length)
-  const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
-  const fillSums = (t: TeamState, out: Player[], inn: Player[]) => {
-    scratch.set(t.sums)
-    for (const p of out) { const v = vecOf(p); for (let i = 0; i < scratch.length; i++) scratch[i] -= v[i] }
-    for (const p of inn) { const v = vecOf(p); for (let i = 0; i < scratch.length; i++) scratch[i] += v[i] }
-  }
-  /** Takımdan çıkan / takıma giren oyuncularla ağırlıklı kazanç (takım z değişimi × ağırlık) */
-  const gainOf = (t: TeamState, out: Player[], inn: Player[]) => {
-    fillSums(t, out, inn)
-    let gain = 0
-    for (let i = 0; i < catIdx.length; i++) {
-      if (t.w[i] === 0) continue
-      const [a, b] = catIdx[i]
-      const v = b === -1 ? scratch[a] : scratch[b] > 0 ? scratch[a] / scratch[b] : null
-      const z = v === null ? 0 : sign[i] * (v - mean[i]) / std[i]
-      gain += t.w[i] * (z - t.z[i])
+  const state = (idx: number, w: number[]): TeamState => {
+    const others = vals.filter((_, t) => t !== idx)
+    return {
+      name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: vals[idx], w,
+      ranks: cats.map((_, i) => rankAmong(vals[idx][i], i, others, sign[i])),
+      slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!)),
     }
-    return gain
   }
-  /** Yeni takım z'leri (sadece seçilen öneri için) */
-  const zAfter = (t: TeamState, out: Player[], inn: Player[]) => {
-    fillSums(t, out, inn)
-    return teamZ(scratch, ctx)
+  const me = state(meIdx, wVec(weights))
+
+  // Sıcak döngü: ara diziler yeniden kullanılır; saklanacak değerler kopyalanır (valuesAfter)
+  const scratchSums = new Float64Array(keys.length)
+  const scratchVals = new Float64Array(cats.length)
+  /** Takımdan çıkan / takıma giren oyuncularla yeni kategori değerleri (paylaşılan dizi; bir sonraki çağrıda değişir) */
+  const valuesInto = (t: TeamState, out: Player[], inn: Player[]) => {
+    const s = scratchSums
+    s.set(t.sums)
+    for (const p of out) { const v = vecOf(p); for (let i = 0; i < s.length; i++) s[i] -= v[i] }
+    for (const p of inn) { const v = vecOf(p); for (let i = 0; i < s.length; i++) s[i] += v[i] }
+    return catValues(s, catIdx, scratchVals)
   }
+  const valuesAfter = (t: TeamState, out: Player[], inn: Player[]) => valuesInto(t, out, inn).slice()
+  /** Diğer takımlar (takas öncesi) + karşı takımın takas sonrası değerleri */
+  const othersCache: (Float64Array[] | undefined)[][] = teams.map(() => [])
+  const othersOf = (t: TeamState, counter: TeamState | null) => {
+    const ci = counter ? counter.idx + 1 : 0
+    return othersCache[t.idx][ci] ??= vals.filter((_, i) => i !== t.idx && i !== counter?.idx)
+  }
+  /** Ağırlıklı sıra kazancı + eşitlik bozucu (ortalamadaki göreli iyileşme) */
+  const scoreOf = (t: TeamState, after: Float64Array, counter: TeamState | null, counterAfter: Float64Array | null): Score => {
+    const base = othersOf(t, counter)
+    let gain = 0, tie = 0
+    for (let i = 0; i < cats.length; i++) {
+      const w = t.w[i]
+      if (w === 0) continue
+      let r = rankAmong(after[i], i, base, sign[i])
+      if (counterAfter && better(counterAfter[i], after[i], sign[i])) r++
+      gain += w * (t.ranks[i] - r)
+      const d = after[i] - t.vals[i]
+      if (!Number.isNaN(d)) tie += w * sign[i] * d / (Math.abs(mean[i]) || 1)
+    }
+    return { gain, tie }
+  }
+  const changesOf = (t: TeamState, after: Float64Array, counter: TeamState, counterAfter: Float64Array) => {
+    const base = othersOf(t, counter)
+    const out: Partial<Record<Cat, CatChange>> = {}
+    cats.forEach((c, i) => {
+      let r = rankAmong(after[i], i, base, sign[i])
+      if (better(counterAfter[i], after[i], sign[i])) r++
+      const num = (v: number) => (Number.isNaN(v) ? null : v)
+      out[c] = { before: num(t.vals[i]), after: num(after[i]), rankBefore: t.ranks[i], rankAfter: r }
+    })
+    return out
+  }
+
   const outIds = (out: Player[]) => new Set(out.map((p) => p.PLAYER_ID))
   const rosterAfter = (t: TeamState, out: Player[], inn: Player[]) => {
     const o = outIds(out)
@@ -324,39 +361,43 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const positionsOk = (t: TeamState, roster: Player[]) =>
     filledSlots(counted(roster)) >= Math.min(t.slotsNeeded, STARTING_SLOTS.length)
 
-  /** Oyuncunun takıma değeri: çıkarılınca kaybedilen ağırlıklı z */
-  const valueTo = (t: TeamState, p: Player) => -gainOf(t, [p], [])
+  /** Oyuncunun takıma değeri (aday budama için): çıkarılınca kaybedilen sıra / ortalama */
+  const valueTo = (t: TeamState, p: Player) => {
+    const s = scoreOf(t, valuesInto(t, [p], []), null, null)
+    return -(s.gain + s.tie)
+  }
+  const byValue = (t: TeamState, list: Player[]) =>
+    list.map((p) => [p, valueTo(t, p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p)
 
   const freeAgents = players.filter((p) => p.FANTASY_TEAM === FREE_AGENT)
   const faCache = new Map<string, Player[]>()
   const topFreeAgents = (t: TeamState) => {
     if (!faCache.has(t.name)) {
       faCache.set(t.name, freeAgents
-        .map((p) => [p, gainOf(t, [], [p])] as const)
-        .sort((a, b) => b[1] - a[1]).slice(0, FA_POOL).map(([p]) => p))
+        .map((p) => [p, scoreOf(t, valuesInto(t, [], [p]), null, null)] as const)
+        .sort((a, b) => cmpScore(a[1], b[1])).slice(0, FA_POOL).map(([p]) => p))
     }
     return faCache.get(t.name)!
   }
-
   const weakCache = new Map<string, Player[]>()
   /** Takımın en zayıf oyuncuları (bırakma adayları), değeri küçükten büyüğe */
   const weakest = (t: TeamState) => {
-    if (!weakCache.has(t.name)) {
-      weakCache.set(t.name, t.roster.map((p) => [p, valueTo(t, p)] as const).sort((a, b) => a[1] - b[1])
-        .slice(0, DROP_POOL + 2).map(([p]) => p))
-    }
+    if (!weakCache.has(t.name)) weakCache.set(t.name, byValue(t, t.roster).reverse().slice(0, DROP_POOL + 2))
     return weakCache.get(t.name)!
   }
-  interface Option { outs: Player[]; inns: Player[]; drop: Player | null; add: Player | null; gain: number }
+
+  interface Option extends Score { outs: Player[]; inns: Player[]; drop: Player | null; add: Player | null }
   /**
    * Takas sonrası kadro seçenekleri, kazanca göre büyükten küçüğe (pozisyon kontrolü yapılmadan).
    * Kadro artarsa yeni gelmeyen bir oyuncu bırakılır; azalırsa en iyi serbest oyunculardan biri eklenir
-   * (hiçbiri pozisyonu geçmezse eksik kalabilir).
+   * (hiçbiri pozisyonu geçmezse eksik kalabilir). Karşı takım takasın yalın hâliyle (bırakma/ekleme olmadan) sayılır.
    */
-  const options = (t: TeamState, out: Player[], inn: Player[]): Option[] => {
+  const options = (t: TeamState, out: Player[], inn: Player[], counter: TeamState, counterAfter: Float64Array): Option[] => {
+    const opt = (outs: Player[], inns: Player[], drop: Player | null, add: Player | null): Option => {
+      const sc = scoreOf(t, valuesInto(t, outs, inns), counter, counterAfter)
+      return { outs, inns, drop, add, gain: sc.gain, tie: sc.tie }
+    }
     const diff = inn.length - out.length
-    const opt = (outs: Player[], inns: Player[], drop: Player | null, add: Player | null): Option =>
-      ({ outs, inns, drop, add, gain: gainOf(t, outs, inns) })
     let list: Option[]
     if (diff === 0) list = [opt(out, inn, null, null)]
     else if (diff > 0) {
@@ -365,7 +406,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     } else {
       list = [...topFreeAgents(t).map((fa) => opt(out, [...inn, fa], null, fa)), opt(out, inn, null, null)]
     }
-    return list.sort((a, b) => b.gain - a.gain)
+    return list.sort(cmpScore)
   }
   /** Pozisyon kontrolünü geçen en iyi seçenek; kazancı `minGain`'in altındaysa (ya da hiçbiri geçmezse) null. */
   const settle = (list: Option[], t: TeamState, minGain: number): Option | null => {
@@ -382,49 +423,59 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) out.push([top[i], top[j]])
     return out
   }
-  const byValue = (t: TeamState, list: Player[]) =>
-    list.map((p) => [p, valueTo(t, p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p)
 
   const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID))
   const giveSets = combos(tradeable, byValue(me, tradeable))
   const opponents = teams.filter((t) => t !== team && (!opts.opponent || t === opts.opponent))
-  const delta = (a: number[], b: number[]) => Object.fromEntries(cats.map((c, i) => [c, round2(a[i] - b[i])])) as Partial<Record<Cat, number>>
 
   // Adaylar hafif tutulur; ayrıntılar (kategori değişimleri) sadece seçilen öneriler için hesaplanır
-  interface Candidate extends Diversifiable { opp: TeamState; mine: Option; theirs: Option; gainOpp: number }
+  interface Candidate extends Diversifiable {
+    opp: TeamState; mine: Option; theirs: Option; myAfter: Float64Array; oppAfter: Float64Array; gainOpp: number; tie: number
+  }
   const all: Candidate[] = []
   for (const oppName of opponents) {
     const oi = teams.indexOf(oppName)
-    const opp = state(oppName, wVec(needsOf(cats, allZ, oi).weights))
+    const opp = state(oi, wVec(needsOf(L, oi).weights))
     const getSets = combos(opp.roster, byValue(opp, opp.roster))
     for (const give of giveSets) {
       for (const get of getSets) {
         result.evaluated++
-        // Önce kazançlar (ucuz), sonra sadece eşiği geçenlerde pozisyon kontrolü
-        const myOpts = options(me, give, get)
+        const bareMe = valuesAfter(me, give, get)
+        const bareOpp = valuesAfter(opp, get, give)
+        // Önce kazançlar, sonra sadece eşiği geçenlerde pozisyon kontrolü
+        const myOpts = options(me, give, get, opp, bareOpp)
         if (myOpts[0].gain <= MIN_GAIN) continue
-        const oppOpts = options(opp, get, give)
+        const oppOpts = options(opp, get, give, me, bareMe)
         if (oppOpts[0].gain < -tolerance) continue
         const mine = settle(myOpts, me, MIN_GAIN)
         if (!mine) continue
         const theirs = settle(oppOpts, opp, -tolerance)
         if (!theirs) continue
-        all.push({ key: tradeKey(give, get), give, get, opp, mine, theirs, gainMe: round2(mine.gain), gainOpp: round2(theirs.gain) })
+        // Son hesap: iki tarafın bırakma/ekleme sonrası değerleriyle
+        const myAfter = valuesAfter(me, mine.outs, mine.inns)
+        const oppAfter = valuesAfter(opp, theirs.outs, theirs.inns)
+        const fMe = scoreOf(me, myAfter, opp, oppAfter)
+        const fOpp = scoreOf(opp, oppAfter, me, myAfter)
+        if (fMe.gain <= MIN_GAIN || fOpp.gain < -tolerance) continue
+        all.push({
+          key: tradeKey(give, get), give, get, opp, mine, theirs, myAfter, oppAfter,
+          gainMe: round2(fMe.gain), gainOpp: round2(fOpp.gain), tie: fMe.tie,
+        })
       }
     }
   }
 
-  all.sort((a, b) => b.gainMe - a.gainMe || b.gainOpp - a.gainOpp)
-  result.items = pickDiverse(all, limit).map(({ key, give, get, opp, mine, theirs, gainMe, gainOpp }): Suggestion => {
-    const deltaMe = delta(zAfter(me, mine.outs, mine.inns), me.z)
+  all.sort((a, b) => b.gainMe - a.gainMe || b.gainOpp - a.gainOpp || b.tie - a.tie)
+  result.items = pickDiverse(all, limit).map(({ key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp }): Suggestion => {
+    const changesMe = changesOf(me, myAfter, opp, oppAfter)
     const why = cats
-      .map((c, i) => [c, me.w[i] * (deltaMe[c] ?? 0)] as const)
-      .filter(([, v]) => v > 0.05).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c)
+      .map((c, i) => [c, me.w[i] * (changesMe[c]!.rankBefore - changesMe[c]!.rankAfter)] as const)
+      .filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c)
     return {
       key, opponent: opp.name, give, get,
       myDrop: mine.drop, myAdd: mine.add, oppDrop: theirs.drop, oppAdd: theirs.add,
-      gainMe, gainOpp, acceptProb: acceptProb(theirs.gain),
-      deltaMe, deltaOpp: delta(zAfter(opp, theirs.outs, theirs.inns), opp.z), why,
+      gainMe, gainOpp, acceptProb: acceptProb(gainOpp),
+      changesMe, changesOpp: changesOf(opp, oppAfter, me, myAfter), why,
     }
   })
   return result

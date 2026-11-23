@@ -55,7 +55,7 @@ describe('ağırlık ve kabul', () => {
 
   it('kabul ihtimali kazanç 0 iken %50', () => {
     expect(acceptProb(0)).toBeCloseTo(0.5)
-    expect(acceptProb(1)).toBeGreaterThan(0.6)
+    expect(acceptProb(1)).toBeGreaterThan(0.7)
     expect(acceptLabel(acceptProb(1))).toBe('Yüksek')
     expect(acceptLabel(acceptProb(-1))).toBe('Düşük')
   })
@@ -65,10 +65,12 @@ describe('suggestTrades', () => {
   // Ben: ribaund çok, asist az. Rakip: asist çok, ribaund az. Diğerleri ortalama.
   const league = () => {
     nextId = 1
-    const me = roster('Ben', { REB: 8, AST: 1 })
+    const me = roster('Ben', { REB: 8, AST: 1.8 })
     const opp = roster('Rakip', { REB: 2, AST: 6 })
-    const others = ['C1', 'C2', 'C3', 'C4'].flatMap((t) => roster(t))
-    const fa = [pl('Free Agent', 'G', { PTS: 12 }), pl('Free Agent', 'C', { REB: 9 })]
+    // Diğerleri birbirine yakın ama farklı: sıra değişimi ölçülebilsin
+    const others = ['C1', 'C2', 'C3', 'C4'].flatMap((t, i) => roster(t, { AST: 1.9 + 0.2 * i, REB: 4 + 0.5 * i, PTS: 9 + i, STL: 0.9 + 0.1 * i }))
+    // Asistçi serbest oyuncu: 2-1'de kadrosu azalan takım onu ekleyip daha çok sıra kazanabilir
+    const fa = [pl('Free Agent', 'G', { PTS: 12, AST: 8 }), pl('Free Agent', 'C', { REB: 9 })]
     return [...me, ...opp, ...others, ...fa]
   }
 
@@ -80,16 +82,28 @@ describe('suggestTrades', () => {
     expect(top.opponent).toBe('Rakip')
     expect(top.gainMe).toBeGreaterThan(0)
     expect(top.gainOpp).toBeGreaterThanOrEqual(-0.5)
-    expect(top.deltaMe.AST).toBeGreaterThan(0)
+    expect(top.changesMe.AST!.after!).toBeGreaterThan(top.changesMe.AST!.before!)
+    // Kazanç = Σ ağırlık × sıra yükselişi
+    const expected = r.cats.reduce((s, c) => s + (r.weights[c] ?? 1) * (top.changesMe[c]!.rankBefore - top.changesMe[c]!.rankAfter), 0)
+    expect(top.gainMe).toBeCloseTo(expected, 2)
     // Sıralama kazanca göre
     for (let i = 1; i < r.items.length; i++) expect(r.items[i - 1].gainMe).toBeGreaterThanOrEqual(r.items[i].gainMe)
   })
 
   it('otomatik ağırlıklar ve punt: ligde çok geride olunan kategori punt', () => {
-    const r = suggestTrades(league(), 'Ben', { mode: 'avg' })
+    nextId = 1
+    const players = [
+      ...roster('Ben', { REB: 8, AST: 1 }), ...roster('Rakip', { REB: 2, AST: 6 }),
+      ...['C1', 'C2', 'C3', 'C4'].flatMap((t) => roster(t)),
+    ]
+    const r = suggestTrades(players, 'Ben', { mode: 'avg' })
     expect(r.needs.punts).toContain('AST')
     expect(r.weights.AST).toBe(0)
     expect(r.needs.ranks.REB).toBe(1)
+    // Yakın arayla son sırada olmak punt değildir
+    const near = suggestTrades(league(), 'Ben', { mode: 'avg' })
+    expect(near.needs.ranks.AST).toBe(6)
+    expect(near.needs.punts).not.toContain('AST')
   })
 
   it('kullanıcı ağırlığı otomatiği ezer', () => {
@@ -104,10 +118,13 @@ describe('suggestTrades', () => {
     for (const s of r.items) for (const p of s.give) expect(mine.slice(0, 5)).not.toContain(p.PLAYER_ID)
     const strict = suggestTrades(players, 'Ben', { mode: 'ros', tolerance: 0 })
     for (const s of strict.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-1e-9)
+    for (const s of r.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-1)
   })
 
   it('2-1: kadrosu azalan takım serbest oyuncu ekler, artan bırakır', () => {
-    const r = suggestTrades(league(), 'Ben', { mode: 'ros', limit: 200 })
+    // Sadece AST önemli: 2 ver 1 al + asistçi serbest oyuncu, 1-1'den daha çok sıra kazandırır
+    const onlyAst = Object.fromEntries(['PTS', 'REB', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV'].map((c) => [c, 0]))
+    const r = suggestTrades(league(), 'Ben', { mode: 'ros', limit: 200, opponent: 'Rakip', tolerance: 5, weights: { ...onlyAst, AST: 1 } })
     const twoForOne = r.items.find((s) => s.give.length === 2 && s.get.length === 1)
     if (twoForOne) {
       expect(twoForOne.myAdd?.FANTASY_TEAM).toBe('Free Agent')
@@ -118,7 +135,8 @@ describe('suggestTrades', () => {
       expect(oneForTwo.myDrop).not.toBeNull()
       expect(oneForTwo.get.map((p) => p.PLAYER_ID)).not.toContain(oneForTwo.myDrop!.PLAYER_ID)
     }
-    expect(twoForOne || oneForTwo).toBeTruthy()
+    expect(twoForOne).toBeTruthy()
+    expect(r.items[0].gainMe).toBe(twoForOne!.gainMe)
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {
@@ -145,7 +163,7 @@ describe('suggestTrades', () => {
 describe('pickDiverse', () => {
   const s = (give: Player[], get: Player[], gainMe: number): Suggestion => ({
     key: tradeKey(give, get), opponent: 'R', give, get, myDrop: null, myAdd: null, oppDrop: null, oppAdd: null,
-    gainMe, gainOpp: 0, acceptProb: 0.5, deltaMe: {}, deltaOpp: {}, why: [],
+    gainMe, gainOpp: 0, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
   })
   it('alt takas en az aynı kazancı veriyorsa büyük takas elenir', () => {
     nextId = 1

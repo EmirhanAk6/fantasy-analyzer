@@ -55,7 +55,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestTolerance`)
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestTolRank`)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -123,15 +123,17 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
-- **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`):** sunucuya yeni uç yok; oyuncu listesinden hesaplanır (yayın modunda da çalışır).
-  Takım kategori değeri = katılan oyuncuların (`countsForTeam`) seçili görünümdeki (ROS / maç başı / son 15 gün) toplamı, oranlar pay/paydadan;
-  lig takımlarının ortalama/std'siyle takım z'ye çevrilir (TOV ters). Kazanç = Σ ağırlık × takım z değişimi. Seçili takımın ağırlıkları
-  kullanıcıdan (kaydırıcı, 0–2), açılışta otomatik: sıra r, N takım → `1 − 0.5·|r − (N+1)/2| / ((N+1)/2)`; otomatik punt = son 2 sırada ve
-  bir üstteki takımdan takım z'de 1'den fazla geride (en fazla 2), ağırlık 0. Rakibin ağırlıkları hep otomatik.
-  Adaylar: 1-1, 1-2, 2-1, 2-2 (2'liler takımın en değerli 10 oyuncusundan; dokunulmazlar verilmez). Kadro artan takım en zayıf 6 oyuncusundan
+- **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
+  hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
+  (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
+  Kazanç = Σ ağırlık × lig sırasındaki yükseliş (diğer takımlar takas öncesi, karşı takım takas sonrası değerleriyle); sıra kazancı eşitse
+  ortalamadaki ağırlıklı göreli iyileşme (lig ortalamasına oranla) büyük olan önde. Seçili takımın ağırlıkları kullanıcıdan (kaydırıcı, 0–2),
+  açılışta otomatik: sıra r, N takım → `1 − 0.5·|r − (N+1)/2| / ((N+1)/2)`; otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin
+  std'sinin 1 katından fazla geride (en fazla 2), ağırlık 0. Rakibin ağırlıkları hep otomatik.
+  Adaylar: 1-1, 1-2, 2-1, 2-2 (2'liler takımın en değerli 8 oyuncusundan; dokunulmazlar verilmez). Kadro artan takım en zayıf 6 oyuncusundan
   birini bırakır, azalan en iyi 8 serbest oyuncudan birini ekler (en yüksek kazançlı ve pozisyonu geçen). Pozisyon: NBA pozisyonu (G/F/C)
   standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
-  Filtre: benim kazancım > 0.01, rakibin ≥ −tolerans (varsayılan 0.5); sıra benim kazancıma göre. Kabul ihtimali = `1/(1+e^(−rakip/0.5))`.
+  Filtre: benim kazancım > 0, rakibinki ≥ −tolerans (ağırlıklı sıra, varsayılan 1); sıra benim kazancıma göre. Kabul ihtimali = `1/(1+e^(−rakip))`.
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.
