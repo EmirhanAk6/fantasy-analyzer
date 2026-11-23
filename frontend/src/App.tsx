@@ -15,6 +15,7 @@ import { useUrlLeague } from './urlLeague'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
 import { StartView } from './views/StartView'
+import { TradeSuggestView } from './views/TradeSuggestView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
 const PlayerModal = lazy(() => import('./components/PlayerModal').then((m) => ({ default: m.PlayerModal })))
@@ -46,7 +47,7 @@ export default function App() {
   const players = usePlayers(leagueId, ready)
   // Ligin kategorileri (ör. 3P% ve DD'li lig) tüm tablolara ve takas hesabına uygulanır
   useEffect(() => { if (players.data) setLeagueCats(players.data.categories) }, [players.data, setLeagueCats])
-  const matchups = useMatchups(ready ? leagueId : '', week, view !== 'players')
+  const matchups = useMatchups(ready ? leagueId : '', week, view === 'matchups' || view === 'compare')
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
   const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
@@ -149,7 +150,12 @@ export default function App() {
 
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
-        {view !== 'players' && (
+        {view === 'suggest' && (
+          <TradeSuggestView data={players.data} loading={players.isLoading} error={players.error}
+            myTeamName={league?.my_team_name ?? null} />
+        )}
+
+        {(view === 'matchups' || view === 'compare') && (
           leagueId ? (
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}

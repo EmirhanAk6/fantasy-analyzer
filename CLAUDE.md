@@ -48,13 +48,14 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `yahoo_web` (çerezle sayfa okuma), `yahoo_redzone` (bu haftanın eşleşmeleri, maç sürerken de), `yahoo_bot` (Selenium girişi, CLI)
 - `frontend/src/` – React arayüzü:
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
-  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
-  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`
+  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `tradeSuggest.ts` takas önerileri, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
+  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-onerileri`
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
-    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı)
+    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestTolerance`)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -122,6 +123,16 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`):** sunucuya yeni uç yok; oyuncu listesinden hesaplanır (yayın modunda da çalışır).
+  Takım kategori değeri = katılan oyuncuların (`countsForTeam`) seçili görünümdeki (ROS / maç başı / son 15 gün) toplamı, oranlar pay/paydadan;
+  lig takımlarının ortalama/std'siyle takım z'ye çevrilir (TOV ters). Kazanç = Σ ağırlık × takım z değişimi. Seçili takımın ağırlıkları
+  kullanıcıdan (kaydırıcı, 0–2), açılışta otomatik: sıra r, N takım → `1 − 0.5·|r − (N+1)/2| / ((N+1)/2)`; otomatik punt = son 2 sırada ve
+  bir üstteki takımdan takım z'de 1'den fazla geride (en fazla 2), ağırlık 0. Rakibin ağırlıkları hep otomatik.
+  Adaylar: 1-1, 1-2, 2-1, 2-2 (2'liler takımın en değerli 10 oyuncusundan; dokunulmazlar verilmez). Kadro artan takım en zayıf 6 oyuncusundan
+  birini bırakır, azalan en iyi 8 serbest oyuncudan birini ekler (en yüksek kazançlı ve pozisyonu geçen). Pozisyon: NBA pozisyonu (G/F/C)
+  standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
+  Filtre: benim kazancım > 0.01, rakibin ≥ −tolerans (varsayılan 0.5); sıra benim kazancıma göre. Kabul ihtimali = `1/(1+e^(−rakip/0.5))`.
+  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.
 - **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).

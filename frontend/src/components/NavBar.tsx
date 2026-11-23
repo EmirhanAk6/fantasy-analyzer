@@ -4,9 +4,9 @@ import type { League } from '../api/types'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 
-export type View = 'players' | 'matchups' | 'compare'
-export const VIEW_HASH: Record<View, string> = { players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir' }
-const VIEW_LABEL: Record<View, string> = { players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır' }
+export type View = 'players' | 'matchups' | 'compare' | 'suggest'
+export const VIEW_HASH: Record<View, string> = { players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', suggest: 'takas-onerileri' }
+const VIEW_LABEL: Record<View, string> = { players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır', suggest: '💡 Takas Önerileri' }
 
 export function NavBar({ view, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true }: {
   view: View; leagues: League[]; isPublic?: boolean; leagueName: string

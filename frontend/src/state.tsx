@@ -26,6 +26,8 @@ interface AppState {
   setTradeTeam: (side: 'A' | 'B', team: string) => void
   tradeOpen: boolean
   setTradeOpen: (v: boolean) => void
+  /** Takası baştan kurar ve analizörü açar (takas önerisinden): alınanlar, verilenler, benim takımım, karşı takım */
+  loadTrade: (receive: number[], give: number[], myTeam: string, otherTeam: string) => void
   playerModal: number | null
   openPlayer: (id: number | null) => void
   /** Takım toplamlarına kimlerin katılacağı (genel anahtar + oyuncu bazında seçim; tarayıcıda hatırlanır) */
@@ -111,6 +113,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     setTradeTeams((t) => ({ ...t, [side]: team }))
   }, [tradeTeams.A, tradeB])
+  const loadTrade = useCallback((receive: number[], give: number[], myTeam: string, otherTeam: string) => {
+    setTradeA(receive)
+    setTradeB(give)
+    setGiveTo(Object.fromEntries(give.map((id) => [id, otherTeam])))
+    setTradeTeams({ A: otherTeam, B: myTeam })
+    setTradeOpen(true)
+  }, [])
   const removeFromTrade = useCallback((side: 'A' | 'B', id: number) => {
     const set = side === 'A' ? setTradeA : setTradeB
     set((list) => list.filter((x) => x !== id))
@@ -120,11 +129,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
-      tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, playerModal, openPlayer,
+      tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, loadTrade, playerModal, openPlayer,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
       rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
