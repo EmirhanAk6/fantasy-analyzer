@@ -6,7 +6,7 @@ import { PlayerPhoto } from '../components/PlayerPhoto'
 import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import {
-  acceptLabel, DEFAULT_TOLERANCE, MAX_TOLERANCE, MAX_WEIGHT, SUGGEST_MODES, suggestTrades, type CatChange, type SuggestMode,
+  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, MAX_WEIGHT, SUGGEST_MODES, suggestTrades, type CatChange, type SuggestMode,
   type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
 } from '../lib/tradeSuggest'
 import type { SuggestRequest, SuggestResponse } from '../lib/tradeSuggest.worker'
@@ -95,7 +95,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   // Seçimler tarayıcıda hatırlanır (lig başına; ağırlıklar lig + takım başına)
   const [savedTeam, setSavedTeam] = useStoredState<Record<string, string>>('fp.suggestTeam', {})
   const [mode, setMode] = useStoredState<SuggestMode>('fp.suggestMode', 'avg')
-  const [tolerance, setTolerance] = useStoredState('fp.suggestTolRank', DEFAULT_TOLERANCE)
+  const [valueMargin, setValueMargin] = useStoredState('fp.suggestValueMargin', DEFAULT_VALUE_MARGIN)
   const [savedWeights, setSavedWeights] = useStoredState<Record<string, Weights>>('fp.suggestWeights', {})
   const [untouchables, setUntouchables] = useStoredState<Record<string, number[]>>('fp.untouchable', {})
   const [opponents, setOpponents] = useStoredState<Record<string, string>>('fp.suggestOpp', {})
@@ -108,13 +108,13 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const untouchable = untouchables[leagueId] ?? []
   const opponent = teams.includes(opponents[leagueId]) && opponents[leagueId] !== team ? opponents[leagueId] : ''
 
-  const current = { userWeights, tolerance, untouchable, opponent, mode, team }
+  const current = { userWeights, valueMargin, untouchable, opponent, mode, team }
   const currentKey = JSON.stringify(current)
   // Anahtar değişmedikçe aynı nesne: hesap sadece ayarlar gerçekten değişince yeniden yapılır
   const stable = useMemo(() => current, [currentKey])
   const input = useDebounced(stable)
   const opts = useMemo((): SuggestOptions | null => (teams.length < 2 ? null : {
-    mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, weights: input.userWeights, tolerance: input.tolerance,
+    mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, weights: input.userWeights, valueMargin: input.valueMargin,
     untouchable: input.untouchable, opponent: input.opponent, limit: 20,
   }), [teams.length, cats, inclusion, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
@@ -208,10 +208,10 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           <div className="row g-3 mt-1 align-items-center">
             <div className="col-md-6">
               <label className="form-label small mb-0" htmlFor="sgTol">
-                Karşı taraf en fazla <strong>{tolerance.toFixed(1)}</strong> sıra kaybedebilir (ağırlıklı)
+                Değer dengesi: rakibin aldığı oyuncular, verdiklerinden en fazla <strong>{valueMargin}</strong> puan düşük olabilir
               </label>
-              <input id="sgTol" type="range" className="form-range" min={0} max={MAX_TOLERANCE} step={0.5} value={tolerance}
-                onChange={(e) => setTolerance(Number(e.target.value))} />
+              <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={1} value={valueMargin}
+                onChange={(e) => setValueMargin(Number(e.target.value))} />
             </div>
             <div className="col-md-6 text-md-end">
               <button className="btn btn-sm btn-outline-warning" onClick={() => setShowUntouchable((v) => !v)}>
@@ -230,11 +230,13 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             </div>
           )}
           <div className="small text-secondary mt-2">
-            Değerlendirme takımların kategori ortalamalarıyla (kalan sezon görünümünde toplamlarla) yapılır: kazanç = her kategoride ligdeki
-            sıra yükselişi × ağırlık (ör. AST'de 8.'likten 5.'liğe çıkmak ×1 ağırlıkla +3). Sıra kazancı eşitse ortalaması daha çok artan önde.
-            Karşı takımın kazancı kendi kategori sıralamasından hesaplanan ağırlıklarla. 2-1 takaslarda kadrosu artan takım en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuyu ekler.
-            Takas sonrası iki kadro da standart slotları (PG, SG, G, SF, PF, F, C, C, Util ×2) doldurabilmeli. Ortalamaya katılmayan (Σ ✗)
-            oyuncular değer taşımaz.
+            Takas <strong>iki taraf için de kazançlı</strong> olmalı. Kazanç: takımın kategori ortalamalarıyla, her kategoride ligdeki sıra
+            yükselişi × ağırlık (ör. AST'de 8.'likten 5.'liğe, ×1 → +3). Rakibin kazancı kendi kategori sıralamasından hesaplanan ağırlıklarla;
+            rakip de en az bir sıra kazanmalı. Ayrıca oyuncuların genel değeri (0–100: her kategoride kadrolardaki oyuncular arasındaki
+            yüzdelik yerin ortalaması) dengeli olmalı; ikili pakette ikinci oyuncu yarım sayılır (iki vasat oyuncu bir yıldız etmez).
+            Sıralama: iki tarafın kazancından küçük olanı. 2-1 takaslarda kadrosu artan takım en zayıf oyuncusunu bırakır, azalan en iyi uygun
+            serbest oyuncuyu ekler. Takas sonrası iki kadro da standart slotları (PG, SG, G, SF, PF, F, C, C, Util ×2) doldurabilmeli.
+            Ortalamaya katılmayan (Σ ✗) oyuncular değer taşımaz.
           </div>
         </div>
       </div>
@@ -258,7 +260,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   )
 }
 
-function PlayerLine({ p, note }: { p: Player; note?: string }) {
+function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: number }) {
   const { openPlayer } = useAppState()
   return (
     <div className="d-flex align-items-center gap-2 small mb-1">
@@ -268,6 +270,7 @@ function PlayerLine({ p, note }: { p: Player; note?: string }) {
       </button>
       <span className="text-secondary text-nowrap">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
       <InjuryBadge player={p} />
+      {value !== undefined && <span className="badge text-bg-dark border border-secondary" title="Genel değer (0–100)">{value}</span>}
       {note && <span className="badge text-bg-secondary">{note}</span>}
     </div>
   )
@@ -284,10 +287,10 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
         <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length}-{s.get.length})</span></span>
         <span className="d-flex gap-1 flex-wrap">
           <span className="badge text-bg-success" title="Senin kazancın: ağırlıklı lig sırası yükselişi">Sen {fmtGain(s.gainMe)} sıra</span>
-          <span className={`badge ${s.gainOpp >= 0 ? 'text-bg-info' : 'text-bg-secondary'}`} title="Rakibin kazancı: kendi ihtiyacına göre ağırlıklı sıra değişimi">
+          <span className="badge text-bg-info" title="Rakibin kazancı: kendi ihtiyacına göre ağırlıklı sıra yükselişi">
             Rakip {fmtGain(s.gainOpp)} sıra
           </span>
-          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali (rakibin kazancından)">
+          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: rakibin sıra kazancı ve değer dengesinden">
             Kabul: {label} (%{Math.round(s.acceptProb * 100)})
           </span>
         </span>
@@ -295,12 +298,12 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
       <div className="card-body">
         <div className="row">
           <div className="col-sm-6">
-            <div className="text-danger small fw-bold mb-1">Ver</div>
-            {s.give.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} />)}
+            <div className="text-danger small fw-bold mb-1">Ver <span className="text-secondary fw-normal" title="Paket değeri: en iyi oyuncu + ikincinin yarısı">(değer {s.valueGive})</span></div>
+            {s.give.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
           </div>
           <div className="col-sm-6">
-            <div className="text-success small fw-bold mb-1">Al</div>
-            {s.get.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} />)}
+            <div className="text-success small fw-bold mb-1">Al <span className="text-secondary fw-normal" title="Paket değeri: en iyi oyuncu + ikincinin yarısı">(değer {s.valueGet})</span></div>
+            {s.get.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
           </div>
         </div>
         {(s.myDrop || s.myAdd || s.oppDrop || s.oppAdd) && (
@@ -335,16 +338,35 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
             })}
           </tbody>
         </table>
+        <OpponentGains s={s} cats={cats} />
         {s.why.length > 0 && (
           <div className="small text-secondary mt-2">
-            Neden? <strong className="text-white">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> sıralaması yükseliyor
-            {s.gainOpp > 0 ? '; rakip de kendi ihtiyacına göre kazanıyor.' : '.'}
+            Neden? <strong className="text-white">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> sıralaması yükseliyor.
           </div>
         )}
       </div>
       <div className="card-footer text-end">
         <button className="btn btn-sm btn-warning" onClick={onOpen}>⚖️ Takas Analizörü'nde aç</button>
       </div>
+    </div>
+  )
+}
+
+/** Rakip için ne değişiyor: sırası değişen kategoriler (takası teklif ederken işe yarar) */
+function OpponentGains({ s, cats }: { s: Suggestion; cats: Cat[] }) {
+  const moved = cats.map((c) => [c, s.changesOpp[c]] as const).filter(([, ch]) => ch && ch.rankAfter !== ch.rankBefore)
+  if (!moved.length) return null
+  return (
+    <div className="small mt-2">
+      <span className="text-secondary">Rakip için ({s.opponent}): </span>
+      {moved.map(([c, ch]) => {
+        const up = ch!.rankAfter < ch!.rankBefore
+        return (
+          <span key={c} className={`me-2 text-nowrap ${up ? 'text-success' : 'text-danger'}`}>
+            {CAT_LABEL[c]} {ch!.rankBefore}.→{ch!.rankAfter}.{up ? '▲' : '▼'}
+          </span>
+        )
+      })}
     </div>
   )
 }

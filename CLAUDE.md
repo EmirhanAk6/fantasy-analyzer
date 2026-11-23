@@ -55,7 +55,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestTolRank`)
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestValueMargin`)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -133,7 +133,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Adaylar: 1-1, 1-2, 2-1, 2-2 (2'liler takımın en değerli 8 oyuncusundan; dokunulmazlar verilmez). Kadro artan takım en zayıf 6 oyuncusundan
   birini bırakır, azalan en iyi 8 serbest oyuncudan birini ekler (en yüksek kazançlı ve pozisyonu geçen). Pozisyon: NBA pozisyonu (G/F/C)
   standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
-  Filtre: benim kazancım > 0, rakibinki ≥ −tolerans (ağırlıklı sıra, varsayılan 1); sıra benim kazancıma göre. Kabul ihtimali = `1/(1+e^(−rakip))`.
+  **İki taraf da kazanmalı:** benim ve rakibin sıra kazancı > 0, ayrıca değer dengesi: oyuncu genel değeri (`playerValues`, 0–100: her kategoride
+  kadrolardaki oyuncular arasındaki yüzdelik yerin ortalaması; oranlar hacimle, isabet − deneme × havuz oranı; punt'a bakılmaz), paket değeri =
+  en iyi + ikincinin yarısı; rakibin aldığı paket verdiğinden en fazla `valueMargin` (varsayılan 5) puan düşük olabilir.
+  Sıra: dengeli kazanç (iki kazançtan küçüğü), sonra benim kazancım. Kabul ihtimali = `σ(0.5·rakip kazancı + değer farkı/10 − 1)`, %5–95.
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.

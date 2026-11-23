@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
-import { acceptLabel, acceptProb, filledSlots, pickDiverse, positionsOf, rankWeight, suggestTrades, tradeKey, type Suggestion } from './tradeSuggest'
+import {
+  acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, rankWeight, suggestTrades, tradeKey, type Suggestion,
+} from './tradeSuggest'
 
 let nextId = 1
 /** Kategori değerleri maç başı; ROS = 60 maç. */
@@ -53,11 +55,33 @@ describe('ağırlık ve kabul', () => {
     expect(rankWeight(12, 12)).toBeCloseTo(0.58, 2)
   })
 
-  it('kabul ihtimali kazanç 0 iken %50', () => {
-    expect(acceptProb(0)).toBeCloseTo(0.5)
-    expect(acceptProb(1)).toBeGreaterThan(0.7)
-    expect(acceptLabel(acceptProb(1))).toBe('Yüksek')
-    expect(acceptLabel(acceptProb(-1))).toBe('Düşük')
+  it('kabul ihtimali rakibin sıra kazancı ve değer farkıyla', () => {
+    // Rakip 2 sıra kazanıyor, değer eşit → yarı yarıya; uçlar %5–95
+    expect(acceptProb(2)).toBeCloseTo(0.5)
+    expect(acceptLabel(acceptProb(4))).toBe('Yüksek')
+    expect(acceptLabel(acceptProb(0.5))).toBe('Düşük')
+    expect(acceptProb(50, 50)).toBe(0.95)
+    expect(acceptProb(0, -50)).toBe(0.05)
+  })
+})
+
+describe('genel değer', () => {
+  it('her kategoride yüzdelik yerin ortalaması (0–100); az deneyen yüksek yüzdeli şutçu öne geçmez', () => {
+    nextId = 1
+    const star = pl('A', 'G', { PTS: 30, REB: 10, AST: 9, STL: 2, BLK: 1.5, FG3M: 3, TOV: 1, FGM: 11, FGA: 20, FTM: 7, FTA: 8 })
+    const mids = Array.from({ length: 20 }, () => pl('B', 'F'))
+    const v = playerValues([star, ...mids], ['PTS', 'REB', 'AST', 'FG_PCT', 'TOV'], 'avg')
+    expect(v.get(star.PLAYER_ID)!).toBeGreaterThan(90)
+    expect(v.get(mids[0].PLAYER_ID)!).toBeLessThan(55)
+    // Az denemeli %100 şutçu, çok denemeli %55'likten iyi sayılmaz
+    const lowVol = pl('C', 'C', { FGM: 1, FGA: 1 }), highVol = pl('C', 'C', { FGM: 11, FGA: 20 })
+    const v2 = playerValues([lowVol, highVol, ...mids], ['FG_PCT'], 'avg')
+    expect(v2.get(highVol.PLAYER_ID)!).toBeGreaterThan(v2.get(lowVol.PLAYER_ID)!)
+  })
+
+  it('kabul ihtimali değer farkıyla değişir', () => {
+    expect(acceptProb(1, 10)).toBeGreaterThan(acceptProb(1, 0))
+    expect(acceptProb(1, -10)).toBeLessThan(acceptProb(1, 0))
   })
 })
 
@@ -66,7 +90,8 @@ describe('suggestTrades', () => {
   const league = () => {
     nextId = 1
     const me = roster('Ben', { REB: 8, AST: 1.8 })
-    const opp = roster('Rakip', { REB: 2, AST: 6 })
+    // Rakip ribaundda sonuncu ama bir üstteki takıma yakın: ribaundçu alınca sırası yükselir
+    const opp = roster('Rakip', { REB: 3.6, AST: 6 })
     // Diğerleri birbirine yakın ama farklı: sıra değişimi ölçülebilsin
     const others = ['C1', 'C2', 'C3', 'C4'].flatMap((t, i) => roster(t, { AST: 1.9 + 0.2 * i, REB: 4 + 0.5 * i, PTS: 9 + i, STL: 0.9 + 0.1 * i }))
     // Asistçi serbest oyuncu: 2-1'de kadrosu azalan takım onu ekleyip daha çok sıra kazanabilir
@@ -116,15 +141,27 @@ describe('suggestTrades', () => {
     const mine = players.filter((p) => p.FANTASY_TEAM === 'Ben').map((p) => p.PLAYER_ID)
     const r = suggestTrades(players, 'Ben', { mode: 'ros', untouchable: mine.slice(0, 5) })
     for (const s of r.items) for (const p of s.give) expect(mine.slice(0, 5)).not.toContain(p.PLAYER_ID)
-    const strict = suggestTrades(players, 'Ben', { mode: 'ros', tolerance: 0 })
-    for (const s of strict.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-1e-9)
-    for (const s of r.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-1)
+    // İki taraf da kazanır, değer dengesi korunur
+    for (const s of r.items) {
+      expect(s.gainOpp).toBeGreaterThan(0)
+      expect(s.valueGive).toBeGreaterThanOrEqual(s.valueGet - 5 - 1)
+    }
+    const strict = suggestTrades(players, 'Ben', { mode: 'ros', valueMargin: 0 })
+    for (const s of strict.items) expect(s.valueGive).toBeGreaterThanOrEqual(s.valueGet - 1)
   })
 
   it('2-1: kadrosu azalan takım serbest oyuncu ekler, artan bırakır', () => {
-    // Sadece AST önemli: 2 ver 1 al + asistçi serbest oyuncu, 1-1'den daha çok sıra kazandırır
+    // Sadece AST önemli: 2 ver 1 al + asistçi serbest oyuncu, 2-2'den daha çok sıra kazandırır
+    nextId = 1
+    const players = [
+      ...roster('Ben', { REB: 8, AST: 1.8 }),
+      // Rakip diğer kategorilerde rahat önde: bir oyuncu bırakınca sırası düşmez
+      ...roster('Rakip', { REB: 3.6, AST: 6, PTS: 15, STL: 1.5, BLK: 1, FG3M: 2, TOV: 1 }),
+      ...['C1', 'C2', 'C3', 'C4'].flatMap((t, i) => roster(t, { AST: [1.9, 2.1, 2.3, 2.7][i], REB: 4 + 0.5 * i })),
+      pl('Free Agent', 'G', { PTS: 12, AST: 8 }),
+    ]
     const onlyAst = Object.fromEntries(['PTS', 'REB', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV'].map((c) => [c, 0]))
-    const r = suggestTrades(league(), 'Ben', { mode: 'ros', limit: 200, opponent: 'Rakip', tolerance: 5, weights: { ...onlyAst, AST: 1 } })
+    const r = suggestTrades(players, 'Ben', { mode: 'ros', limit: 200, opponent: 'Rakip', valueMargin: 100, weights: { ...onlyAst, AST: 1 } })
     const twoForOne = r.items.find((s) => s.give.length === 2 && s.get.length === 1)
     if (twoForOne) {
       expect(twoForOne.myAdd?.FANTASY_TEAM).toBe('Free Agent')
@@ -136,7 +173,8 @@ describe('suggestTrades', () => {
       expect(oneForTwo.get.map((p) => p.PLAYER_ID)).not.toContain(oneForTwo.myDrop!.PLAYER_ID)
     }
     expect(twoForOne).toBeTruthy()
-    expect(r.items[0].gainMe).toBe(twoForOne!.gainMe)
+    expect(r.items[0].give.length).toBe(2)
+    expect(r.items[0].get.length).toBe(1)
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {
@@ -163,7 +201,7 @@ describe('suggestTrades', () => {
 describe('pickDiverse', () => {
   const s = (give: Player[], get: Player[], gainMe: number): Suggestion => ({
     key: tradeKey(give, get), opponent: 'R', give, get, myDrop: null, myAdd: null, oppDrop: null, oppAdd: null,
-    gainMe, gainOpp: 0, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
+    gainMe, gainOpp: 0, balance: gainMe, valueGive: 0, valueGet: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
   })
   it('alt takas en az aynı kazancı veriyorsa büyük takas elenir', () => {
     nextId = 1
