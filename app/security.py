@@ -9,6 +9,7 @@
 """
 import base64
 import os
+import re
 import secrets
 import time
 
@@ -111,7 +112,9 @@ def _check(header):
 
 _hits = {}  # yayın modu: istemci -> (dakika, istek sayısı)
 DOCS_PATHS = ("/api/docs", "/api/openapi.json")
-PUBLIC_POST_PATH = "/api/v1/league-requests"  # yayın modunda yazılabilen tek uç (ziyaretçinin lig isteği)
+PUBLIC_POST_PATH = "/api/v1/league-requests"  # ziyaretçinin lig isteği
+# Yayın modunda yazılabilen diğer uçlar: takas oylaması (kişisel link ya da yönetici anahtarıyla; kurallar services/votes.py)
+PUBLIC_POST_RE = re.compile(r"^/api/v1/(polls/\d+/vote|admin/polls|admin/polls/\d+/cancel|admin/managers)$")
 
 
 def _finish(request, response):
@@ -125,9 +128,10 @@ def _finish(request, response):
 
 
 async def public_middleware(request: Request, call_next):
-    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD; tek istisna lig isteği POST'u),
+    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD; istisnalar lig isteği ve takas oylaması POST'ları),
     adres başına dakikada PUBLIC_RATE_LIMIT istek."""
-    allowed_post = request.method == "POST" and request.url.path == PUBLIC_POST_PATH
+    allowed_post = request.method == "POST" and (
+        request.url.path == PUBLIC_POST_PATH or PUBLIC_POST_RE.match(request.url.path))
     if request.method not in ("GET", "HEAD") and not allowed_post:
         return _finish(request, PlainTextResponse("Sadece okuma.", status_code=405))
     if request.url.path in DOCS_PATHS:

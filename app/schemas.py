@@ -3,6 +3,7 @@
 İstatistik alanları NBA kısaltmalarıyla büyük harf tutulur (PTS, REB, TOTAL_Z ...).
 Oyuncu ve takım modelleri ek alanlara izin verir: hesaplanan tüm sütunlar yanıtta yer alır.
 """
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,7 @@ class AppConfig(BaseModel):
     categories: list[str]
     min_minutes: float
     public: bool = Field(False, description="Yayın modu: tek lig, şifresiz, veri yayından")
+    vote_league_ids: list[str] = Field(default_factory=list, description="Takas oylaması açık ligler")
 
 
 class League(BaseModel):
@@ -208,3 +210,125 @@ class LeagueRequestStatus(BaseModel):
     status: Literal["ready", "pending", "error", "none"]
     error: str | None = None
     queue: int | None = Field(None, description="Bekleyenler arasında sıra (1 = sıradaki)")
+
+
+# ---------- Maç kayıtları ----------
+class GameLog(BaseModel):
+    date: str = Field(description="Maç tarihi (YYYY-MM-DD)")
+    opp: str = Field(description="Rakip takım kısaltması")
+    home: bool = Field(description="Ev sahibi mi")
+    wl: str | None = Field(None, description="W / L")
+    MIN: float | None = None
+    PTS: float | None = None
+    REB: float | None = None
+    AST: float | None = None
+    STL: float | None = None
+    BLK: float | None = None
+    FG3M: float | None = None
+    FGM: float | None = None
+    FGA: float | None = None
+    FTM: float | None = None
+    FTA: float | None = None
+    TOV: float | None = None
+
+
+class PlayerGames(BaseModel):
+    player_id: int
+    items: list[GameLog] = Field(description="Yeniden eskiye")
+
+
+# ---------- Takas oylaması ----------
+class PollPlayer(BaseModel):
+    id: int | None = None
+    name: str
+
+
+class PollSide(BaseModel):
+    team_key: str
+    team_name: str
+    gives: list[PollPlayer]
+
+
+class PollVoteOut(BaseModel):
+    team_key: str
+    team_name: str
+    vote: Literal["approve", "veto"] | None = Field(None, description="None: oy vermedi")
+    reason: str | None = None
+
+
+class MyVote(BaseModel):
+    vote: Literal["approve", "veto"]
+    reason: str | None = None
+
+
+class Poll(BaseModel):
+    id: int
+    league_id: str
+    status: Literal["open", "passed", "rejected", "cancelled"]
+    team_a: PollSide
+    team_b: PollSide
+    required_approvals: int
+    opens_at: datetime
+    closes_at: datetime
+    closed_at: datetime | None = None
+    voter_count: int
+    votes_cast: int
+    my_vote: MyVote | None = None
+    can_vote: bool = False
+    is_party: bool = False
+    approvals: int | None = Field(None, description="Sadece oylama bitince")
+    vetoes: int | None = Field(None, description="Sadece oylama bitince")
+    votes: list[PollVoteOut] | None = Field(None, description="Sadece oylama bitince: kimin ne oy verdiği")
+    snapshot: dict | None = Field(None, description="Açılış anındaki istatistikler, maçlar ve sakatlıklar")
+
+
+class PollList(BaseModel):
+    items: list[Poll]
+
+
+class VoterMe(BaseModel):
+    league_id: str
+    team_key: str
+    team_name: str
+    display_name: str
+    polls: list[Poll]
+
+
+class VoteIn(BaseModel):
+    vote: Literal["approve", "veto"]
+    reason: str | None = Field(None, max_length=280)
+
+
+class PollIn(BaseModel):
+    league_id: str = Field(pattern=r"^\d+$")
+    team_a: str = Field(max_length=64)
+    team_b: str = Field(max_length=64)
+    players_a: list[PollPlayer] = Field(min_length=1, max_length=4)
+    players_b: list[PollPlayer] = Field(min_length=1, max_length=4)
+    snapshot: dict = Field(default_factory=dict)
+
+
+class Manager(BaseModel):
+    team_key: str
+    team_name: str
+    display_name: str | None = None
+    has_link: bool
+    link_created_at: datetime | None = None
+
+
+class ManagerList(BaseModel):
+    items: list[Manager]
+
+
+class ManagerIn(BaseModel):
+    league_id: str = Field(pattern=r"^\d+$")
+    team_key: str = Field(max_length=64)
+    display_name: str | None = Field(None, max_length=100)
+    rotate: bool = Field(False, description="Yeni link üret (eskisi geçersiz olur)")
+
+
+class ManagerSaved(BaseModel):
+    team_key: str
+    team_name: str
+    display_name: str | None = None
+    token: str | None = Field(None, description="Sadece yeni link üretildiğinde, bir kez")

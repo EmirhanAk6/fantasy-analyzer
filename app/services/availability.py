@@ -22,6 +22,7 @@ from app.config import (
 )
 from app.services.cache import TTLCache
 from app.services.season import previous_season
+from app.services import game_logs
 from app.sources import nba_stats
 
 BUCKETS = ("b2b", "other", "end")
@@ -226,7 +227,12 @@ def _current(season):
     if cached is not None:
         return cached
     played = team_schedules(nba_stats.team_game_logs(season))
-    obs = season_observations(nba_stats.player_game_logs(season), played, complete=False, ongoing=True)
+    try:  # takas oylamasının maç kayıtlarıyla aynı çağrı (önbellekte tek kopya)
+        logs = game_logs.season_box_scores(season)
+    except Exception as e:
+        print(f"{season} kutu skorları alınamadı, kısa maç kaydı deneniyor: {e}")
+        logs = nba_stats.player_game_logs(season)
+    obs = season_observations(logs, played, complete=False, ongoing=True)
     data = {"obs": obs, "played": played}
     _current_cache.set(data, season)
     return data

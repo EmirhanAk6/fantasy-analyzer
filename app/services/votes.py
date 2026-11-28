@@ -1,0 +1,305 @@
+"""Takas oylaması (sadece VOTE_LEAGUE_ID'deki liglerde).
+
+- Kimlik: her takım yöneticisine kalıcı kişisel link verilir (anahtar). Veritabanında sadece SHA-256 özeti tutulur;
+  link sızarsa yönetici yeniler, eski anahtar geçersiz olur.
+- Oylamayı sadece yönetici (ADMIN_KEY) açar. Seçmenler açılışta sabitlenir: ligdeki takımlar, takasın iki tarafı hariç.
+- Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
+  onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu.
+- Bitiş: bütün seçmenler oy verince ya da süre (VOTE_DURATION_SECONDS) dolunca. Süre kontrolü istek geldiğinde yapılır.
+  Sonuç: onay ≥ VOTE_REQUIRED_APPROVALS → passed, değilse rejected.
+"""
+import hashlib
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.config import (
+    VOTE_DURATION_SECONDS,
+    VOTE_MAX_OPEN_POLLS,
+    VOTE_REASON_MAX,
+    VOTE_REQUIRED_APPROVALS,
+    VOTE_TOKEN_BYTES,
+    vote_league_ids,
+)
+from app.db import session as db
+from app.db.models import LeagueManager, PollVote, TradePoll
+from app.services.rosters import load_rosters
+
+OPEN, PASSED, REJECTED, CANCELLED = "open", "passed", "rejected", "cancelled"
+VOTES = ("approve", "veto")
+
+
+class VoteError(ValueError):
+    """İstek kurala aykırı. status: HTTP kodu."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _aware(dt):
+    return dt if dt is None or dt.tzinfo else dt.replace(tzinfo=timezone.utc)  # SQLite saat dilimini saklamaz
+
+
+def _engine():
+    engine = db.get_engine()
+    if engine is None:
+        raise VoteError(503, "Oylama için veritabanı gerekli (DATABASE_URL).")
+    return engine
+
+
+def enabled_for(league_id):
+    return str(league_id) in vote_league_ids()
+
+
+def _require_league(league_id):
+    if not enabled_for(league_id):
+        raise VoteError(404, "Bu ligde takas oylaması kapalı.")
+
+
+def hash_token(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+# ---------- Ligin takımları ----------
+def team_key(info, name):
+    """Yahoo takım numarası: sayfa okumasında team_id (3), API'de team_key (466.l.37808.t.3). İkisi de "3" olur."""
+    tid = info.get("team_id")
+    if tid not in (None, ""):
+        return str(tid)
+    m = re.search(r"\.t\.(\d+)$", str(info.get("team_key") or ""))
+    return m.group(1) if m else name
+
+
+def league_teams(league_id):
+    """[{team_key, team_name, manager, players}] (kadro sırasıyla)."""
+    rosters, _ = load_rosters(league_id)
+    return [{"team_key": team_key(info, name), "team_name": name, "manager": info.get("manager"),
+             "players": list(info.get("players", []))} for name, info in rosters.items()]
+
+
+# ---------- Kişisel linkler (yönetici) ----------
+def managers(league_id):
+    """Ligdeki takımlar ve link durumları (anahtarlar gösterilmez; sadece oluşturulduğunda bir kez döner)."""
+    _require_league(league_id)
+    teams = league_teams(league_id)
+    with Session(_engine()) as s:
+        rows = {m.team_key: m for m in s.scalars(select(LeagueManager).where(LeagueManager.league_id == league_id))}
+    out = []
+    for t in teams:
+        m = rows.get(t["team_key"])
+        out.append({"team_key": t["team_key"], "team_name": t["team_name"],
+                    "display_name": (m.display_name if m else None) or t["manager"] or None,
+                    "has_link": m is not None, "link_created_at": _aware(m.updated_at) if m else None})
+    return out
+
+
+def save_manager(league_id, key, display_name=None, rotate=False):
+    """Yöneticinin görünen adını kaydeder; rotate ya da ilk kez ise yeni anahtar üretir ve (bir kez) döndürür."""
+    _require_league(league_id)
+    team = next((t for t in league_teams(league_id) if t["team_key"] == key), None)
+    if team is None:
+        raise VoteError(404, "Takım bu ligde yok.")
+    name = (display_name or "").strip()[:100] or None
+    token = None
+    with Session(_engine()) as s:
+        m = s.scalar(select(LeagueManager).where(LeagueManager.league_id == league_id, LeagueManager.team_key == key))
+        if m is None or rotate:
+            token = secrets.token_urlsafe(VOTE_TOKEN_BYTES)
+        if m is None:
+            m = LeagueManager(league_id=league_id, team_key=key, team_name=team["team_name"],
+                              display_name=name or team["manager"], token_hash=hash_token(token))
+            s.add(m)
+        else:
+            m.team_name = team["team_name"]
+            if display_name is not None:
+                m.display_name = name
+            if token:
+                m.token_hash = hash_token(token)
+                m.updated_at = _now()
+        s.commit()
+        return {"team_key": key, "team_name": m.team_name, "display_name": m.display_name, "token": token}
+
+
+def identify(token):
+    """Anahtarın sahibi {league_id, team_key, team_name, display_name} ya da VoteError(401)."""
+    if not token or len(token) > 100:
+        raise VoteError(401, "Kişisel link gerekli.")
+    with Session(_engine()) as s:
+        m = s.scalar(select(LeagueManager).where(LeagueManager.token_hash == hash_token(token)))
+        if m is None or not enabled_for(m.league_id):
+            raise VoteError(401, "Link geçersiz ya da yenilenmiş. Yeni linki lig yöneticisinden iste.")
+        return {"league_id": m.league_id, "team_key": m.team_key, "team_name": m.team_name,
+                "display_name": m.display_name or m.team_name}
+
+
+# ---------- Oylamalar ----------
+def _clean_players(items):
+    out = []
+    for p in items or []:
+        name = str(p.get("name") or "").strip()[:100]
+        if not name:
+            continue
+        pid = p.get("id")
+        out.append({"id": int(pid) if isinstance(pid, (int, float)) or str(pid).isdigit() else None, "name": name})
+    return out
+
+
+def create_poll(league_id, team_a, team_b, players_a, players_b, snapshot):
+    """Yönetici takası oylamaya açar. Seçmenler: ligdeki diğer takımlar."""
+    _require_league(league_id)
+    teams = {t["team_key"]: t for t in league_teams(league_id)}
+    if team_a not in teams or team_b not in teams:
+        raise VoteError(400, "Takımlar bu ligde değil.")
+    if team_a == team_b:
+        raise VoteError(400, "Takasın iki tarafı aynı takım olamaz.")
+    pa, pb = _clean_players(players_a), _clean_players(players_b)
+    if not pa or not pb:
+        raise VoteError(400, "İki taraf da en az bir oyuncu vermeli.")
+    voters = [{"team_key": k, "team_name": t["team_name"]} for k, t in teams.items() if k not in (team_a, team_b)]
+    if not voters:
+        raise VoteError(400, "Oy verecek takım yok.")
+    now = _now()
+    with Session(_engine()) as s:
+        n_open = s.scalar(select(func.count()).select_from(TradePoll).where(TradePoll.status == OPEN))
+        if n_open >= VOTE_MAX_OPEN_POLLS:
+            raise VoteError(429, "Çok fazla açık oylama var.")
+        poll = TradePoll(league_id=league_id, team_a=team_a, team_a_name=teams[team_a]["team_name"],
+                         team_b=team_b, team_b_name=teams[team_b]["team_name"], players_a=pa, players_b=pb,
+                         voters=voters, snapshot=snapshot or {}, required_approvals=VOTE_REQUIRED_APPROVALS,
+                         status=OPEN, opens_at=now, closes_at=now + timedelta(seconds=VOTE_DURATION_SECONDS))
+        s.add(poll)
+        s.commit()
+        return poll.id
+
+
+def _votes(s, poll_id):
+    return list(s.scalars(select(PollVote).where(PollVote.poll_id == poll_id)))
+
+
+def _settle(s, poll, votes, now=None):
+    """Bitme koşulu sağlandıysa sonucu yazar (commit çağıranda)."""
+    if poll.status != OPEN:
+        return False
+    now = now or _now()
+    voter_keys = {v["team_key"] for v in poll.voters}
+    cast = {v.team_key for v in votes} & voter_keys
+    if cast != voter_keys and now < _aware(poll.closes_at):
+        return False
+    approvals = sum(1 for v in votes if v.vote == "approve" and v.team_key in voter_keys)
+    poll.status = PASSED if approvals >= poll.required_approvals else REJECTED
+    poll.closed_at = now
+    return True
+
+
+def _poll_out(poll, votes, me=None, detail=False):
+    """Oylama yanıtı. Açıkken oylar ve sayılar gizli; sadece kullanılan oy sayısı ve kişinin kendi oyu."""
+    voter_keys = [v["team_key"] for v in poll.voters]
+    by_team = {v.team_key: v for v in votes if v.team_key in voter_keys}
+    mine = by_team.get(me["team_key"]) if me else None
+    closed = poll.status != OPEN
+    out = {
+        "id": poll.id, "league_id": poll.league_id, "status": poll.status,
+        "team_a": {"team_key": poll.team_a, "team_name": poll.team_a_name, "gives": poll.players_a},
+        "team_b": {"team_key": poll.team_b, "team_name": poll.team_b_name, "gives": poll.players_b},
+        "required_approvals": poll.required_approvals,
+        "opens_at": _aware(poll.opens_at), "closes_at": _aware(poll.closes_at), "closed_at": _aware(poll.closed_at),
+        "voter_count": len(voter_keys), "votes_cast": len(by_team),
+        "my_vote": ({"vote": mine.vote, "reason": mine.reason} if mine else None),
+        "can_vote": bool(me) and not closed and me["team_key"] in voter_keys and mine is None,
+        "is_party": bool(me) and me["team_key"] in (poll.team_a, poll.team_b),
+        "approvals": None, "vetoes": None, "votes": None,
+    }
+    if closed and poll.status != CANCELLED:
+        out["approvals"] = sum(1 for v in by_team.values() if v.vote == "approve")
+        out["vetoes"] = sum(1 for v in by_team.values() if v.vote == "veto")
+        if detail:
+            out["votes"] = [{"team_key": v["team_key"], "team_name": v["team_name"],
+                             "vote": by_team[v["team_key"]].vote if v["team_key"] in by_team else None,
+                             "reason": by_team[v["team_key"]].reason if v["team_key"] in by_team else None}
+                            for v in poll.voters]
+    if detail:
+        out["snapshot"] = poll.snapshot
+    return out
+
+
+def _load(s, poll_id, league_id=None):
+    poll = s.get(TradePoll, poll_id)
+    if poll is None or (league_id and poll.league_id != league_id) or not enabled_for(poll.league_id):
+        raise VoteError(404, "Oylama bulunamadı.")
+    votes = _votes(s, poll.id)
+    if _settle(s, poll, votes):
+        s.commit()
+    return poll, votes
+
+
+def list_polls(league_id, me=None, limit=50):
+    """Ligin oylamaları, yeniden eskiye (özet; anlık görüntü yok)."""
+    _require_league(league_id)
+    with Session(_engine()) as s:
+        polls = list(s.scalars(select(TradePoll).where(TradePoll.league_id == league_id)
+                               .order_by(TradePoll.id.desc()).limit(limit)))
+        out, changed = [], False
+        for p in polls:
+            votes = _votes(s, p.id)
+            changed |= _settle(s, p, votes)
+            out.append(_poll_out(p, votes, me))
+        if changed:
+            s.commit()
+        return out
+
+
+def get_poll(poll_id, me=None, league_id=None):
+    with Session(_engine()) as s:
+        poll, votes = _load(s, poll_id, league_id)
+        if me and me["league_id"] != poll.league_id:
+            raise VoteError(404, "Oylama bulunamadı.")
+        return _poll_out(poll, votes, me, detail=True)
+
+
+def cast_vote(poll_id, me, vote, reason=None):
+    """Tek seferlik oy. 409: zaten oy verdi ya da oylama bitti; 403: seçmen değil."""
+    if vote not in VOTES:
+        raise VoteError(400, "Oy 'approve' ya da 'veto' olmalı.")
+    reason = (reason or "").strip()[:VOTE_REASON_MAX] or None
+    with Session(_engine()) as s:
+        poll, votes = _load(s, poll_id)
+        if me["league_id"] != poll.league_id:
+            raise VoteError(404, "Oylama bulunamadı.")
+        if poll.status != OPEN:
+            raise VoteError(409, "Oylama bitti.")
+        if me["team_key"] in (poll.team_a, poll.team_b):
+            raise VoteError(403, "Takasın tarafları oy veremez.")
+        if me["team_key"] not in {v["team_key"] for v in poll.voters}:
+            raise VoteError(403, "Bu oylamada oy hakkın yok.")
+        if any(v.team_key == me["team_key"] for v in votes):
+            raise VoteError(409, "Bu oylamada zaten oy verdin.")
+        s.add(PollVote(poll_id=poll.id, team_key=me["team_key"], vote=vote, reason=reason, created_at=_now()))
+        try:
+            s.flush()
+        except IntegrityError:  # aynı anda iki istek
+            s.rollback()
+            raise VoteError(409, "Bu oylamada zaten oy verdin.")
+        votes = _votes(s, poll.id)
+        _settle(s, poll, votes)
+        s.commit()
+        return _poll_out(poll, votes, me, detail=True)
+
+
+def cancel_poll(poll_id, league_id):
+    """Yönetici açık oylamayı iptal eder (ör. takas Yahoo'da geri çekildi)."""
+    with Session(_engine()) as s:
+        poll, votes = _load(s, poll_id, league_id)
+        if poll.status != OPEN:
+            raise VoteError(409, "Oylama zaten bitti.")
+        poll.status, poll.closed_at = CANCELLED, _now()
+        s.commit()
+        return _poll_out(poll, votes)

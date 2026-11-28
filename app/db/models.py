@@ -135,3 +135,50 @@ class LeagueRequest(Base):
     requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())  # son açılış
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class LeagueManager(Base):
+    """Takas oylaması için takım yöneticisinin kişisel linki. Anahtarın kendisi saklanmaz, SHA-256 özeti saklanır."""
+    __tablename__ = "league_managers"
+    __table_args__ = (UniqueConstraint("league_id", "team_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league_id: Mapped[str] = mapped_column(String(32), index=True)
+    team_key: Mapped[str] = mapped_column(String(64))          # Yahoo takım no (ör. "3")
+    team_name: Mapped[str] = mapped_column(String(200))
+    display_name: Mapped[str | None] = mapped_column(String(100))  # linki açan kişiye gösterilen ad
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TradePoll(Base):
+    """Takas oylaması. Seçmenler açılışta sabitlenir (takasın iki tarafı hariç ligdeki takımlar)."""
+    __tablename__ = "trade_polls"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    league_id: Mapped[str] = mapped_column(String(32), index=True)
+    team_a: Mapped[str] = mapped_column(String(64))
+    team_a_name: Mapped[str] = mapped_column(String(200))
+    team_b: Mapped[str] = mapped_column(String(64))
+    team_b_name: Mapped[str] = mapped_column(String(200))
+    players_a: Mapped[list] = mapped_column(JSONType)   # A'nın verdiği oyuncular [{id, name}]
+    players_b: Mapped[list] = mapped_column(JSONType)
+    voters: Mapped[list] = mapped_column(JSONType)      # [{team_key, team_name}]
+    snapshot: Mapped[dict] = mapped_column(JSONType)    # açılış anındaki istatistikler, maçlar, sakatlıklar
+    required_approvals: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16), index=True)  # open | passed | rejected | cancelled
+    opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PollVote(Base):
+    """Tek oy: takım başına oylamada bir satır, değiştirilmez."""
+    __tablename__ = "poll_votes"
+
+    poll_id: Mapped[int] = mapped_column(ForeignKey("trade_polls.id", ondelete="CASCADE"), primary_key=True)
+    team_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    vote: Mapped[str] = mapped_column(String(8))        # approve | veto
+    reason: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

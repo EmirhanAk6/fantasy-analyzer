@@ -233,6 +233,14 @@ def player_injuries(player_id, days):
     return [r for r in data.get(str(player_id), []) if r["date"] >= since]
 
 
+def player_games(player_id, league_id, limit):
+    """Takas oylaması açık ligin yayınındaki maç kayıtları; oyuncu yoksa boş liste."""
+    data = get("game_logs", league_id, required=False)
+    if data is None:
+        raise NotPublished("Maç kayıtları henüz yayınlanmadı.")
+    return (data.get(str(player_id)) or [])[:limit]
+
+
 def last_published():
     meta = _shared("meta", required=False) or {}
     return meta.get("published_at")
