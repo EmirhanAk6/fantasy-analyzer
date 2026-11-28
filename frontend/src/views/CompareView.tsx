@@ -28,7 +28,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
 
   if (!me || teams.length < 2 || !cats.length) {
     return (
-      <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+      <div className="card fp-card mb-4">
         <div className="card-body text-secondary">Bu hafta için karşılaştırılacak eşleşme verisi yok. Üstteki çubuktan haftayı değiştirebilirsin.</div>
       </div>
     )
@@ -47,7 +47,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           {h.w > h.l ? <><strong>{me.name}</strong> kazanırdı</> : h.w < h.l ? <><strong>{opp.name}</strong> kazanırdı</> : 'Berabere biterdi'}
           {meTeam.opp === opp.team_key && <span className="badge bg-info text-dark ms-2">Gerçek rakip</span>}
         </div>
-        <table className="table table-dark table-sm text-center mb-0">
+        <table className="table table-sm text-center mb-0">
           <tbody>
             {cats.map((cat) => (
               <tr key={cat}>
@@ -77,7 +77,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           <small className="text-secondary ms-2">(kategori bazında {W}-{L}-{T})</small>
         </div>
         <div className="table-responsive">
-          <table className="table table-dark table-sm table-hover text-center align-middle mb-0 small">
+          <table className="table table-sm table-hover text-center align-middle mb-0 small">
             <thead>
               <tr><th className="text-start">Rakip</th><th>Skor</th>{cats.map((c) => <th key={c}>{c}</th>)}</tr>
               <tr className="table-active">
@@ -114,11 +114,11 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
   }
 
   return (
-    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+    <div className="card fp-card mb-4">
       <div className="card-body">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <h4 className="mb-0 me-2">🔍 Bu Haftanın Sonuçlarıyla Karşılaştır</h4>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={me.team_key} aria-label="Takımın"
+          <select className="form-select form-select-sm w-auto" value={me.team_key} aria-label="Takımın"
             onChange={(e) => {
               const t = teams.find((x) => x.team_key === e.target.value)
               if (t) setSavedName((s) => ({ ...s, [leagueId]: t.name }))
@@ -127,7 +127,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
             {teams.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
           </select>
           <span className="text-secondary">vs</span>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={opp ? opp.team_key : '__ALL__'}
+          <select className="form-select form-select-sm w-auto" value={opp ? opp.team_key : '__ALL__'}
             onChange={(e) => setOppKey(e.target.value)} aria-label="Rakip">
             <option value="__ALL__">Tüm lig</option>
             {others.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
@@ -139,7 +139,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
             <div className="border border-secondary rounded p-2">
               <div className="fw-bold mb-1">📊 Haftanın güç sıralaması</div>
               <small className="text-secondary d-block mb-2">Herkes herkesle oynasaydı (maç W-L-T, kategori kazanma %)</small>
-              <table className="table table-dark table-sm mb-0 small align-middle">
+              <table className="table table-sm mb-0 small align-middle">
                 <tbody>
                   {ranking.map((r, i) => (
                     <tr key={r.team.team_key} className={r.team.team_key === me.team_key ? 'table-active fw-bold' : ''}>

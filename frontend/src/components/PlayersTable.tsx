@@ -100,7 +100,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
   return (
     <>
       <div className="table-responsive">
-        <table className="table table-dark table-striped table-hover align-middle w-100">
+        <table className="table table-striped table-hover align-middle w-100">
           <thead>
             <tr>
               <th>Takas</th>
@@ -123,7 +123,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
                 </td>
                 <td className="text-nowrap">
                   <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} />
-                  <button className="btn btn-link p-0 text-white fw-bold text-decoration-none" title="Geçmişi göster" onClick={() => openPlayer(p.PLAYER_ID)}>
+                  <button className="btn btn-link p-0 text-body fw-bold text-decoration-none" title="Geçmişi göster" onClick={() => openPlayer(p.PLAYER_ID)}>
                     {p.PLAYER_NAME}
                   </button>
                   <TrendBadge player={p} punts={punts} cats={cats} />
@@ -153,16 +153,16 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
       </div>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div className="d-flex align-items-center gap-2 small text-secondary">
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={pageSize}
+          <select className="form-select form-select-sm w-auto" value={pageSize}
             onChange={(e) => { setPageSize(Number(e.target.value)); setPage(0) }} aria-label="Sayfa başına">
             {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
           {rows.length ? `${current * pageSize + 1}–${Math.min((current + 1) * pageSize, rows.length)} / ${rows.length} oyuncu` : '0 oyuncu'}
         </div>
         <div className="btn-group btn-group-sm">
-          <button className="btn btn-outline-light" disabled={current === 0} onClick={() => setPage(current - 1)}>‹ Önceki</button>
-          <span className="btn btn-outline-light disabled">{current + 1} / {pages}</span>
-          <button className="btn btn-outline-light" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Sonraki ›</button>
+          <button className="btn btn-outline-secondary" disabled={current === 0} onClick={() => setPage(current - 1)}>‹ Önceki</button>
+          <span className="btn btn-outline-secondary disabled">{current + 1} / {pages}</span>
+          <button className="btn btn-outline-secondary" disabled={current >= pages - 1} onClick={() => setPage(current + 1)}>Sonraki ›</button>
         </div>
       </div>
     </>

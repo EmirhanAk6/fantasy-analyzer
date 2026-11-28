@@ -166,21 +166,21 @@ export function toggleOverride(inc: Inclusion, p: Player): Record<number, boolea
   return overrides
 }
 
-/** Z-skora göre renk (ısı haritası). */
-export function zColor(z: number): { color: string; fontWeight: number } {
-  if (z >= 1.5) return { color: '#28a745', fontWeight: 700 }
-  if (z >= 0.5) return { color: '#75c786', fontWeight: 400 }
-  if (z <= -1.5) return { color: '#dc3545', fontWeight: 700 }
-  if (z <= -0.5) return { color: '#e47d86', fontWeight: 400 }
-  return { color: '#ffffff', fontWeight: 400 }
+/** Z-skora göre ısı tonu sınıfı (theme.css: teal iyi, gül kötü; açık/koyu temada ayrı tonlar). */
+export function heatClass(z: number): string {
+  if (z >= 1.5) return 'fp-heat fp-heat-p2'
+  if (z >= 0.5) return 'fp-heat fp-heat-p1'
+  if (z <= -1.5) return 'fp-heat fp-heat-n2'
+  if (z <= -0.5) return 'fp-heat fp-heat-n1'
+  return 'fp-heat'
 }
 
-/** Ligdeki sıraya göre renk: ilk üçte bir yeşil, son üçte bir kırmızı. */
+/** Ligdeki sıraya göre renk: ilk üçte bir iyi, son üçte bir kötü, ortası yazı rengi (temaya göre). */
 export function rankColor(rank: number, n: number): string {
   const third = Math.ceil(n / 3)
-  if (rank <= third) return '#28a745'
-  if (rank > n - third) return '#dc3545'
-  return '#ffffff'
+  if (rank <= third) return 'var(--fp-good)'
+  if (rank > n - third) return 'var(--fp-bad)'
+  return 'inherit'
 }
 
 // ---------- Takas ----------

@@ -2,18 +2,39 @@ import { useState } from 'react'
 
 import type { League } from '../api/types'
 import { useStoredState } from '../lib/storage'
+import { useTheme } from '../lib/theme'
 import { useAppState } from '../state'
 
 export type View = 'players' | 'matchups' | 'compare' | 'vote' | 'admin'
 export const VIEW_HASH: Record<View, string> = {
   players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', vote: 'oylama', admin: 'yonetim',
 }
-const VIEW_LABEL: Record<View, string> = {
-  players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır', vote: '🗳️ Oylama', admin: '🔑 Yönetim',
-}
 export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare']
 
-export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true }: {
+const ICONS: Record<View | 'trade' | 'theme' | 'menu' | 'collapse', string> = {
+  players: 'M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0',
+  matchups: 'M4 5h16v14H4zM12 5v14',
+  compare: 'M7 4v16M17 4v16M3 8h8M13 16h8',
+  vote: 'M4 12l5 5L20 6',
+  admin: 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
+  trade: 'M7 7h13l-3-3M17 17H4l3 3',
+  theme: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  collapse: 'M3 4h18v16H3zM9 4v16',
+}
+
+export function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
+      strokeLinejoin="round" aria-hidden="true"><path d={ICONS[name]} /></svg>
+  )
+}
+
+const VIEW_ICON: Record<View, keyof typeof ICONS> = { players: 'players', matchups: 'matchups', compare: 'compare', vote: 'vote', admin: 'admin' }
+export const VIEW_TEXT: Record<View, string> = { players: 'Oyuncular', matchups: 'Eşleşmeler', compare: 'Karşılaştır', vote: 'Oylama', admin: 'Yönetim' }
+
+/** Kenar menüsü: masaüstünde solda, açılır kapanır (fp.sidebarOpen); telefonda üst çubuktaki ☰ ile açılan çekmece. */
+export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true, badges = {} }: {
   view: View
   /** Menüde görünen sekmeler (oylama ve yönetim sadece oylama açık ligde) */
   views?: View[]
@@ -22,39 +43,65 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
   onSelectLeague?: (id: string) => void
   /** Başlangıç / lig isteği ekranında sekmeler ve takas düğmesi gizli */
   showViews?: boolean
+  /** Sekme yanında sayı (ör. oyunu bekleyen oylama) */
+  badges?: Partial<Record<View, number>>
 }) {
   const { tradeA, tradeB, setTradeOpen } = useAppState()
-  const [open, setOpen] = useState(false)
+  const [expanded, setExpanded] = useStoredState('fp.sidebarOpen', true)
+  const [drawer, setDrawer] = useState(false)
+  const [theme, setTheme] = useTheme()
+  const close = () => setDrawer(false)
+  const tradeCount = tradeA.length + tradeB.length
+  const brand = (
+    <a className="fp-brand text-reset text-decoration-none" href={isPublic ? './' : '#oyuncular'}
+      onClick={isPublic && onSelectLeague ? (e) => { e.preventDefault(); close(); onSelectLeague('') } : undefined}>
+      FANTAZİ<span>PANEL</span>
+    </a>
+  )
   return (
-    <nav className="navbar navbar-expand-lg navbar-dark bg-black border-bottom border-secondary sticky-top mb-4">
-      <div className="container-fluid px-4">
-        <a className="navbar-brand fw-bold" href={isPublic ? './' : '#oyuncular'}
-          onClick={isPublic && onSelectLeague ? (e) => { e.preventDefault(); onSelectLeague('') } : undefined}>
-          🏀 Fantazi Panel
-        </a>
-        <button className="navbar-toggler" type="button" aria-label="Menü" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <span className="navbar-toggler-icon" />
-        </button>
-        <div className={`collapse navbar-collapse ${open ? 'show' : ''}`}>
-          <ul className="navbar-nav me-auto">
-            {showViews && views.map((v) => (
-              <li className="nav-item" key={v}>
-                <a className={`nav-link text-nowrap ${view === v ? 'active' : ''}`} aria-current={view === v ? 'page' : undefined}
-                  href={`#${VIEW_HASH[v]}`} onClick={() => setOpen(false)}>
-                  {VIEW_LABEL[v]}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <LeagueSelector leagues={leagues} isPublic={isPublic} onSelect={onSelectLeague} />
-          {showViews && (
-            <button className="btn btn-warning btn-sm text-nowrap" onClick={() => setTradeOpen(true)} title={leagueName}>
-              ⚖️ Takas Analizi ({tradeA.length + tradeB.length})
-            </button>
-          )}
+    <>
+      <header className="fp-topbar">
+        <button className="fp-icon-btn" aria-label="Menüyü aç" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
+        {brand}
+        {showViews && (
+          <button className="btn btn-accent btn-sm ms-auto text-nowrap" onClick={() => setTradeOpen(true)} title={leagueName}>
+            Takas ({tradeCount})
+          </button>
+        )}
+      </header>
+      {drawer && <div className="fp-backdrop d-lg-none" onClick={close} />}
+      <aside className={`fp-sidebar ${expanded ? '' : 'collapsed'} ${drawer ? 'drawer-open' : ''}`} aria-label="Ana menü">
+        <div className="d-flex align-items-center justify-content-between gap-2 px-1 pb-3">
+          <span className="fp-label">{brand}</span>
+          <button className="fp-icon-btn fp-collapse-btn" aria-label={expanded ? 'Menüyü daralt' : 'Menüyü genişlet'}
+            title={expanded ? 'Menüyü daralt' : 'Menüyü genişlet'} onClick={() => setExpanded(!expanded)}><Icon name="collapse" size={16} /></button>
+          <button className="fp-icon-btn d-lg-none" aria-label="Menüyü kapat" onClick={close}>✕</button>
         </div>
-      </div>
-    </nav>
+        <div className="fp-label mb-2">
+          <LeagueSelector leagues={leagues} isPublic={isPublic} onSelect={onSelectLeague ? (id) => { close(); onSelectLeague(id) } : undefined} />
+        </div>
+        {showViews && views.map((v) => (
+          <a key={v} className={`fp-nav-item ${view === v ? 'active' : ''}`} aria-current={view === v ? 'page' : undefined}
+            href={`#${VIEW_HASH[v]}`} title={VIEW_TEXT[v]} onClick={close}>
+            <Icon name={VIEW_ICON[v]} />
+            <span className="fp-label flex-grow-1">{VIEW_TEXT[v]}</span>
+            {!!badges[v] && <span className="badge rounded-pill" style={{ background: 'var(--fp-accent)', color: 'var(--fp-on-accent)' }}>{badges[v]}</span>}
+          </a>
+        ))}
+        {showViews && (
+          <button className="fp-nav-item mt-2" onClick={() => { close(); setTradeOpen(true) }} title="Takas analizi">
+            <Icon name="trade" />
+            <span className="fp-label flex-grow-1">Takas analizi</span>
+            {tradeCount > 0 && <span className="badge rounded-pill text-bg-secondary">{tradeCount}</span>}
+          </button>
+        )}
+        <button className="fp-nav-item mt-auto" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          title={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}>
+          <Icon name="theme" />
+          <span className="fp-label">{theme === 'dark' ? 'Açık tema' : 'Koyu tema'}</span>
+        </button>
+      </aside>
+    </>
   )
 }
 
@@ -88,9 +135,9 @@ function LeagueSelector({ leagues, isPublic, onSelect }: {
   }
 
   return (
-    <div className="d-flex flex-nowrap align-items-center gap-2 me-lg-3 my-2 my-lg-0">
-      <span className="text-secondary small text-nowrap">🏟️ Lig</span>
-      <select className="form-select form-select-sm bg-dark text-white" style={{ minWidth: 200, maxWidth: 280 }} aria-label="Lig seç"
+    <div className="d-flex flex-column gap-1">
+      <span className="text-secondary small px-1">Lig</span>
+      <select className="form-select form-select-sm" aria-label="Lig seç"
         value={leagueId}
         onChange={(e) => {
           if (e.target.value === '__add__') {
@@ -115,13 +162,13 @@ function LeagueSelector({ leagues, isPublic, onSelect }: {
         <option value="__add__">{isPublic ? '➕ Başka lig (ID ile)…' : '➕ ID ile lig aç…'}</option>
       </select>
       {adding && (
-        <form className="input-group input-group-sm" style={{ width: 200 }} onSubmit={submit}>
-          <input className="form-control bg-dark text-white" placeholder="Lig ID (ör. 123456)" inputMode="numeric" autoFocus
+        <form className="input-group input-group-sm" onSubmit={submit}>
+          <input className="form-control" placeholder="Lig ID (ör. 123456)" inputMode="numeric" autoFocus
             aria-label="Lig ID" value={input} onChange={(e) => setInput(e.target.value)} />
-          <button className="btn btn-primary" type="submit">Aç</button>
+          <button className="btn btn-accent" type="submit">Aç</button>
         </form>
       )}
-      {error && <small className="text-warning text-nowrap">{error}</small>}
+      {error && <small className="text-danger">{error}</small>}
     </div>
   )
 }
