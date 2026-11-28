@@ -71,6 +71,8 @@ export interface LeagueRequestStatus {
 }
 
 export interface AppConfig {
+  /** Takas oylaması açık ligler */
+  vote_league_ids?: string[]
   season: string
   default_league_id: string | null
   categories: Cat[]
@@ -164,4 +166,85 @@ export interface PlayerInjuryHistory {
   player_id: number
   days: number
   items: InjuryHistoryItem[]
+}
+
+// ---------- Maç kayıtları ----------
+export interface GameLog {
+  date: string
+  opp: string
+  home: boolean
+  wl: 'W' | 'L' | null
+  MIN: number | null
+  PTS: number | null
+  REB: number | null
+  AST: number | null
+  STL: number | null
+  BLK: number | null
+  FG3M: number | null
+  FGM: number | null
+  FGA: number | null
+  FTM: number | null
+  FTA: number | null
+  TOV: number | null
+}
+
+export interface PlayerGames {
+  player_id: number
+  items: GameLog[]
+}
+
+// ---------- Takas oylaması ----------
+export type PollStatus = 'open' | 'passed' | 'rejected' | 'cancelled'
+export type VoteChoice = 'approve' | 'veto'
+
+export interface PollSide {
+  team_key: string
+  team_name: string
+  gives: { id: number | null; name: string }[]
+}
+
+export interface Poll {
+  id: number
+  league_id: string
+  status: PollStatus
+  team_a: PollSide
+  team_b: PollSide
+  required_approvals: number
+  opens_at: string
+  closes_at: string
+  closed_at: string | null
+  voter_count: number
+  votes_cast: number
+  my_vote: { vote: VoteChoice; reason: string | null } | null
+  can_vote: boolean
+  is_party: boolean
+  /** Sadece oylama bitince */
+  approvals: number | null
+  vetoes: number | null
+  votes: { team_key: string; team_name: string; display_name: string | null; vote: VoteChoice | null; reason: string | null }[] | null
+  /** lib/vote.ts Snapshot (ayrıntıda) */
+  snapshot?: unknown
+}
+
+export interface VoterMe {
+  league_id: string
+  team_key: string
+  team_name: string
+  display_name: string
+  polls: Poll[]
+}
+
+export interface Manager {
+  team_key: string
+  team_name: string
+  display_name: string | null
+  has_link: boolean
+  link_created_at: string | null
+}
+
+export interface ManagerSaved {
+  team_key: string
+  team_name: string
+  display_name: string | null
+  token: string | null
 }

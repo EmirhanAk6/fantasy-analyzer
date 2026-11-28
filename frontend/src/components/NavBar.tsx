@@ -4,12 +4,20 @@ import type { League } from '../api/types'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 
-export type View = 'players' | 'matchups' | 'compare'
-export const VIEW_HASH: Record<View, string> = { players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir' }
-const VIEW_LABEL: Record<View, string> = { players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır' }
+export type View = 'players' | 'matchups' | 'compare' | 'vote' | 'admin'
+export const VIEW_HASH: Record<View, string> = {
+  players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', vote: 'oylama', admin: 'yonetim',
+}
+const VIEW_LABEL: Record<View, string> = {
+  players: '📊 Oyuncular', matchups: '⚔️ Eşleşmeler', compare: '🔍 Karşılaştır', vote: '🗳️ Oylama', admin: '🔑 Yönetim',
+}
+export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare']
 
-export function NavBar({ view, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true }: {
-  view: View; leagues: League[]; isPublic?: boolean; leagueName: string
+export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true }: {
+  view: View
+  /** Menüde görünen sekmeler (oylama ve yönetim sadece oylama açık ligde) */
+  views?: View[]
+  leagues: League[]; isPublic?: boolean; leagueName: string
   /** Yayındaki site: lig adresten seçilir ('' = başlangıç sayfası) */
   onSelectLeague?: (id: string) => void
   /** Başlangıç / lig isteği ekranında sekmeler ve takas düğmesi gizli */
@@ -29,7 +37,7 @@ export function NavBar({ view, leagues, isPublic = false, leagueName, onSelectLe
         </button>
         <div className={`collapse navbar-collapse ${open ? 'show' : ''}`}>
           <ul className="navbar-nav me-auto">
-            {showViews && (Object.keys(VIEW_HASH) as View[]).map((v) => (
+            {showViews && views.map((v) => (
               <li className="nav-item" key={v}>
                 <a className={`nav-link text-nowrap ${view === v ? 'active' : ''}`} aria-current={view === v ? 'page' : undefined}
                   href={`#${VIEW_HASH[v]}`} onClick={() => setOpen(false)}>

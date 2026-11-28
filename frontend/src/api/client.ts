@@ -10,19 +10,22 @@ export class ApiError extends Error {
 
 type Params = Record<string, string | number | boolean | null | undefined>
 
-export async function apiGet<T>(path: string, params: Params = {}): Promise<T> {
+/** Ek başlıklar: takas oylamasında kişisel link (X-Vote-Token) ve yönetici anahtarı (X-Admin-Key). */
+type Headers = Record<string, string>
+
+export async function apiGet<T>(path: string, params: Params = {}, headers: Headers = {}): Promise<T> {
   const qs = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
     if (v !== null && v !== undefined && v !== '') qs.set(k, String(v))
   }
-  return request<T>(`/api/v1${path}${qs.size ? `?${qs}` : ''}`, { headers: { Accept: 'application/json' } })
+  return request<T>(`/api/v1${path}${qs.size ? `?${qs}` : ''}`, { headers: { Accept: 'application/json', ...headers } })
 }
 
-/** JSON gövdeli POST (yayındaki sitede sadece lig isteği). */
-export function apiPost<T>(path: string, body: unknown): Promise<T> {
+/** JSON gövdeli POST (yayındaki sitede lig isteği ve takas oylaması). */
+export function apiPost<T>(path: string, body: unknown, headers: Headers = {}): Promise<T> {
   return request<T>(`/api/v1${path}`, {
     method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
 }

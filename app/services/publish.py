@@ -4,6 +4,7 @@ Veri burada (Yahoo girişin ve nba_api ile) hesaplanır; bulut sadece okur. Böy
 buluta hiç çıkmaz ve stats.nba.com'un bulut sunucularını engellemesi sorun olmaz.
 Sadece içeriği değişen kayıtlar gönderilir. Oyuncu tablosu ve geçmiş liglerden bağımsızdır, bir kez
 PUBLISH_SHARED_ID altında gönderilir; her lig için sadece kadro, lig adı ve eşleşmeler gönderilir.
+Takas oylaması açık liglerde (VOTE_LEAGUE_ID) ayrıca kadrodaki oyuncuların son maçları ("game_logs") gönderilir.
 
 .env:  PUBLISH_DATABASE_URL=<Supabase bağlantı adresi>   PUBLISH_LEAGUE_ID=37808,12345
 Elle:  python -m app.publish        (ilk kurulumda: python -m app.publish --migrate)
@@ -26,11 +27,12 @@ from app.config import (
     PUBLISH_INTERVAL_SECONDS,
     PUBLISH_START_DELAY_SECONDS,
     get_env,
+    vote_league_ids,
 )
 from app.db import published, queries
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import leagues, matchups
+from app.services import game_logs, leagues, matchups
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -113,11 +115,18 @@ def build_payloads(league_id, existing_keys=(), featured=False):
     featured: sitede başlangıç sayfasında/menüde herkese gösterilir (PUBLISH_FEATURED_LEAGUE_ID)."""
     payloads, errors = {}, {}
 
+    rosters = None
     try:
         rosters, source = load_rosters(league_id)
         payloads["rosters"] = {"rosters": rosters, "source": source}
     except Exception as e:
         errors["rosters"] = str(e)
+
+    if league_id in vote_league_ids() and rosters:
+        try:
+            payloads["game_logs"] = league_game_logs(rosters)
+        except Exception as e:
+            errors["game_logs"] = str(e)
 
     try:
         payloads["league"] = {"name": _league_name(league_id), "featured": featured}
@@ -139,6 +148,12 @@ def build_payloads(league_id, existing_keys=(), featured=False):
     except Exception as e:
         errors["matchups"] = str(e)
     return payloads, errors
+
+
+def league_game_logs(rosters):
+    """Kadrodaki oyuncuların son maçları {PLAYER_ID: [maç]} (takas oylaması ekranı için)."""
+    ids = game_logs.roster_player_ids(build_player_table(), rosters)
+    return game_logs.recent_games(game_logs.season_box_scores(), ids)
 
 
 def _write(engine, league_id, payloads):

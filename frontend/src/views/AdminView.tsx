@@ -1,0 +1,150 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+
+import { cancelPoll, saveManager, useAdminPolls, useManagers } from '../api/hooks'
+import type { Manager } from '../api/types'
+import { Alert } from '../components/Badges'
+import { PollStatusBadge } from '../components/PollCard'
+import { useStoredState } from '../lib/storage'
+import { inviteMessage, personalLink, pollAnnouncement, timeLeft } from '../lib/vote'
+
+/** Yöneticinin ürettiği linkler bu tarayıcıda saklanır (sunucu sadece özetini tutar, linki bir daha veremez). */
+export type StoredLinks = Record<string, Record<string, string>>  // lig → takım → anahtar
+
+async function copy(text: string) {
+  try { await navigator.clipboard.writeText(text); return true } catch { return false }
+}
+
+function CopyButton({ text, label = 'Kopyala' }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false)
+  return (
+    <button className="btn btn-sm btn-outline-light text-nowrap" onClick={async () => { if (await copy(text)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
+      {done ? '✓ Kopyalandı' : label}
+    </button>
+  )
+}
+
+function ManagerRow({ m, leagueId, adminKey, token, onToken }: {
+  m: Manager; leagueId: string; adminKey: string; token: string | undefined; onToken: (t: string) => void
+}) {
+  const [name, setName] = useState(m.display_name ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const qc = useQueryClient()
+  const save = async (rotate: boolean) => {
+    if (rotate && m.has_link && !confirm(`${m.team_name} için yeni link üretilsin mi? Eski link çalışmaz olur.`)) return
+    setBusy(true); setError('')
+    try {
+      const r = await saveManager(adminKey, { league_id: leagueId, team_key: m.team_key, display_name: name.trim() || null, rotate })
+      if (r.token) onToken(r.token)
+      qc.invalidateQueries({ queryKey: ['managers', leagueId] })
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  const link = token ? personalLink(window.location.origin, window.location.pathname, leagueId, token) : ''
+  return (
+    <tr>
+      <td className="text-nowrap">{m.team_name}</td>
+      <td style={{ minWidth: 160 }}>
+        <input className="form-control form-control-sm" value={name} maxLength={100} placeholder="Yöneticinin adı"
+          onChange={(e) => setName(e.target.value)} onBlur={() => m.has_link && name !== (m.display_name ?? '') && save(false)} />
+      </td>
+      <td>
+        {m.has_link ? <span className="badge text-bg-success">Link var</span> : <span className="badge text-bg-secondary">Link yok</span>}
+        {m.has_link && !token && <div className="small text-secondary">Bu tarayıcıda kayıtlı değil</div>}
+      </td>
+      <td className="text-nowrap">
+        <div className="d-flex gap-1 flex-wrap">
+          <button className="btn btn-sm btn-outline-warning" disabled={busy} onClick={() => save(true)}>{m.has_link ? 'Yenile' : 'Link oluştur'}</button>
+          {link && <CopyButton text={inviteMessage(name.trim() || null, m.team_name, link)} label="Mesajı kopyala" />}
+          {link && <CopyButton text={link} label="Linki kopyala" />}
+        </div>
+        {error && <div className="text-danger small">{error}</div>}
+      </td>
+    </tr>
+  )
+}
+
+/** Oylama yönetimi: yönetici anahtarı, kişisel linkler ve oylamalar. Oylamayı Takas Analizörü'nden açarsın. */
+export function AdminView({ leagueId }: { leagueId: string }) {
+  const [adminKey, setAdminKey] = useStoredState('fp.adminKey', '')
+  const [draft, setDraft] = useState('')
+  const [links, setLinks] = useStoredState<StoredLinks>('fp.voteLinks', {})
+  const managers = useManagers(leagueId, adminKey)
+  const polls = useAdminPolls(leagueId, adminKey)
+  const qc = useQueryClient()
+
+  if (!adminKey) {
+    return (
+      <div style={{ maxWidth: 480 }}>
+        <h4>🔑 Oylama yönetimi</h4>
+        <p className="text-secondary small">Render'daki <code>ADMIN_KEY</code> değerini gir. Bu tarayıcıda saklanır.</p>
+        <form className="d-flex gap-2" onSubmit={(e) => { e.preventDefault(); setAdminKey(draft.trim()) }}>
+          <input type="password" className="form-control" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Yönetici anahtarı" />
+          <button className="btn btn-warning" type="submit">Giriş</button>
+        </form>
+      </div>
+    )
+  }
+  const authError = managers.error ?? polls.error
+  const leagueLinks = links[leagueId] ?? {}
+  const setToken = (team: string, t: string) => setLinks((all) => ({ ...all, [leagueId]: { ...(all[leagueId] ?? {}), [team]: t } }))
+
+  return (
+    <div style={{ maxWidth: 1100 }}>
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <h4 className="mb-0">🔑 Oylama yönetimi</h4>
+        <button className="btn btn-sm btn-outline-secondary" onClick={() => setAdminKey('')}>Çıkış</button>
+      </div>
+      {authError && <Alert>{authError.message}</Alert>}
+
+      <h5>Kişisel linkler</h5>
+      <p className="small text-secondary">
+        Her yöneticiye linkini Yahoo Messenger'dan <strong>özel mesajla</strong> bir kez gönder (lig sohbetine atma: link sahibinin adına oy verilir).
+        Linkler kalıcıdır; yeni oylamalarda tekrar göndermene gerek yok. Sızan linki <strong>Yenile</strong> ile geçersiz kıl.
+      </p>
+      <div className="table-responsive mb-4">
+        <table className="table table-sm align-middle">
+          <thead><tr><th>Takım</th><th>Görünen ad</th><th>Durum</th><th /></tr></thead>
+          <tbody>
+            {(managers.data ?? []).map((m) => (
+              <ManagerRow key={m.team_key} m={m} leagueId={leagueId} adminKey={adminKey} token={leagueLinks[m.team_key]}
+                onToken={(t) => setToken(m.team_key, t)} />
+            ))}
+          </tbody>
+        </table>
+        {managers.isLoading && <div className="text-secondary small">Yükleniyor…</div>}
+      </div>
+
+      <h5>Oylamalar</h5>
+      <p className="small text-secondary">
+        Yeni oylama: <strong>⚖️ Takas Analizi</strong> penceresinde iki takımı ve oyuncuları seç, <strong>🗳️ Oylamaya aç</strong>.
+        Açık oylamanın sonucunu yönetici de göremez.
+      </p>
+      <div className="list-group">
+        {(polls.data ?? []).map((p) => (
+          <div key={p.id} className="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <span><strong>#{p.id}</strong> {p.team_a.team_name} ⇄ {p.team_b.team_name}
+              <span className="small text-secondary ms-2">
+                {p.team_a.gives.map((x) => x.name).join(', ')} ⇄ {p.team_b.gives.map((x) => x.name).join(', ')}
+              </span>
+            </span>
+            <span className="d-flex align-items-center gap-2 small">
+              {p.status === 'open' ? <>{p.votes_cast}/{p.voter_count} oy · ⏱ {timeLeft(p.closes_at)}</>
+                : p.approvals !== null ? <>{p.approvals} onay · {p.vetoes} veto</> : null}
+              <PollStatusBadge poll={p} />
+              {p.status === 'open' && <CopyButton text={pollAnnouncement(p.team_a.team_name, p.team_b.team_name, new Date(p.closes_at))} label="Duyuruyu kopyala" />}
+              {p.status === 'open' && (
+                <button className="btn btn-sm btn-outline-danger" onClick={async () => {
+                  if (!confirm(`#${p.id} oylaması iptal edilsin mi?`)) return
+                  try { await cancelPoll(adminKey, leagueId, p.id) } catch (e) { alert(e instanceof Error ? e.message : String(e)) }
+                  qc.invalidateQueries({ queryKey: ['adminPolls', leagueId] })
+                }}>İptal</button>
+              )}
+            </span>
+          </div>
+        ))}
+        {polls.data?.length === 0 && <div className="text-secondary small">Henüz oylama yok.</div>}
+      </div>
+    </div>
+  )
+}

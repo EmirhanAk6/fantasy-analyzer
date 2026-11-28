@@ -1,0 +1,221 @@
+// Takas oylaması: kişisel link, anlık görüntü (oylama açıldığı andaki istatistikler) ve gösterim hesapları.
+import type { Cat, GameLog, Player } from '../api/types'
+import {
+  DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type StatMode, type TeamImpact,
+} from './stats'
+
+export const VOTE_HASH = 'oylama'
+export const ADMIN_HASH = 'yonetim'
+
+/** Anlık görüntüdeki görünümler (toplam görünümü oylamada anlamsız: maç sayıları farklı) */
+export type SnapMode = 'avg' | 'l15' | 'ros'
+export const SNAP_MODES: { id: SnapMode; label: string }[] = [
+  { id: 'avg', label: 'Maç başı' },
+  { id: 'l15', label: 'Son 15 gün' },
+  { id: 'ros', label: 'Kalan sezon' },
+]
+
+export interface SnapInjury { status: string; type: string | null; return: string | null; note: string | null; missed: number | null }
+
+export interface SnapPlayer {
+  id: number
+  name: string
+  nba_team: string | null
+  position: string
+  /** görünüm → istatistik (sayaçlar + oranların pay/paydaları + GP) */
+  stats: Record<SnapMode, Record<string, number>>
+  injury: SnapInjury | null
+  /** Yeniden eskiye son maçlar (alınamadıysa boş) */
+  games: GameLog[]
+}
+
+export interface SnapTeammate { name: string; status: string; type: string | null; return: string | null }
+
+export interface SnapImpactRow { cat: Cat; label: string; before: string; after: string; rankBefore: number; rankAfter: number; good: boolean | null }
+
+export interface Snapshot {
+  version: 1
+  created_at: string
+  cats: Cat[]
+  /** a: A takımının verdikleri, b: B takımının verdikleri */
+  sides: { a: SnapPlayer[]; b: SnapPlayer[] }
+  /** NBA takımı → o takımdaki sakatlar (takastaki oyuncular hariç) */
+  team_injuries: Record<string, SnapTeammate[]>
+  /** Takasın tarafları için lig sırası etkisi (maç başı) */
+  impact: { team: string; leagueSize: number; rows: SnapImpactRow[] }[]
+}
+
+// ---------- Kişisel link ----------
+/** '#oylama/ANAHTAR' → anahtar; '#oylama' → null; başka sekme → undefined. */
+export function parseVoteHash(hash: string): string | null | undefined {
+  const h = hash.replace(/^#/, '')
+  if (h === VOTE_HASH) return null
+  if (!h.startsWith(`${VOTE_HASH}/`)) return undefined
+  const token = decodeURIComponent(h.slice(VOTE_HASH.length + 1)).trim()
+  return /^[A-Za-z0-9_-]{16,100}$/.test(token) ? token : null
+}
+
+/** Yöneticinin kopyalayacağı kişisel link (anahtar adresin # kısmında: sunucuya gitmez). */
+export function personalLink(origin: string, pathname: string, leagueId: string, token: string): string {
+  return `${origin}${pathname}?lig=${encodeURIComponent(leagueId)}#${VOTE_HASH}/${token}`
+}
+
+export function inviteMessage(name: string | null, team: string, link: string): string {
+  const hi = name ? `Merhaba ${name},` : 'Merhaba,'
+  return `${hi} DÜZGÜN LİG takas oylamaları için ${team} takımına özel linkin:\n${link}\n\n`
+    + 'Bu link sadece sana ait, kimseyle paylaşma. Yer imlerine ekleyebilirsin; yeni oylamalar hep burada görünecek.'
+}
+
+export function pollAnnouncement(teamA: string, teamB: string, closesAt: Date): string {
+  return `🗳️ Yeni takas oylaması: ${teamA} ⇄ ${teamB}. Kişisel linkinden oyunu ver. `
+    + `Son: ${closesAt.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. `
+    + 'Takasın geçmesi için 4 onay gerekiyor.'
+}
+
+// ---------- Anlık görüntü ----------
+/** Kaydedilen istatistik anahtarları: ligin sayaç kategorileri + oranların pay/paydaları + GP. */
+export function snapKeys(cats: Cat[]): string[] {
+  const keys = new Set<string>(['GP', 'MIN'])
+  for (const c of cats) {
+    const r = RATIO[c]
+    if (r) { keys.add(r[0]); keys.add(r[1]) } else keys.add(c)
+  }
+  return [...keys]
+}
+
+const MODE_SRC: Record<SnapMode, StatMode> = { avg: 'avg', l15: 'l15', ros: 'ros' }
+
+function snapPlayer(p: Player, cats: Cat[], games: GameLog[]): SnapPlayer {
+  const keys = snapKeys(cats)
+  const stats = {} as SnapPlayer['stats']
+  for (const m of SNAP_MODES) {
+    const row: Record<string, number> = {}
+    for (const k of keys) {
+      // GP: maç başında sezonda oynanan, son 15 günde o dönemde oynanan, kalan sezonda beklenen maç
+      row[k] = k === 'GP' ? Number((m.id === 'avg' ? p.GP : m.id === 'l15' ? p.GP_L15 : p.GP_ROS) ?? 0) : statVal(p, k, MODE_SRC[m.id])
+      row[k] = Math.round(row[k] * 1000) / 1000
+    }
+    stats[m.id] = row
+  }
+  return {
+    id: p.PLAYER_ID, name: p.PLAYER_NAME, nba_team: p.TEAM_ABBREVIATION, position: p.POSITION,
+    stats, games,
+    injury: p.INJ_STATUS ? { status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN, note: p.INJ_NOTE, missed: p.GP_MISSED_INJ } : null,
+  }
+}
+
+/** Takastaki oyuncuların NBA takımlarındaki diğer sakatlar. */
+export function teamInjuries(all: Player[], traded: Player[]): Record<string, SnapTeammate[]> {
+  const ids = new Set(traded.map((p) => p.PLAYER_ID))
+  const out: Record<string, SnapTeammate[]> = {}
+  for (const team of new Set(traded.map((p) => p.TEAM_ABBREVIATION).filter((t): t is string => !!t))) {
+    out[team] = all
+      .filter((p) => p.TEAM_ABBREVIATION === team && p.INJ_STATUS && !ids.has(p.PLAYER_ID))
+      .sort((x, y) => Number(isOut(y.INJ_STATUS)) - Number(isOut(x.INJ_STATUS)) || x.PLAYER_NAME.localeCompare(y.PLAYER_NAME))
+      .map((p) => ({ name: p.PLAYER_NAME, status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN }))
+  }
+  return out
+}
+
+export function buildSnapshot(
+  gaveA: Player[], gaveB: Player[], all: Player[], games: Record<number, GameLog[]>, cats: Cat[] = DEFAULT_CATS,
+  impact: TeamImpact[] = [], now = new Date(),
+): Snapshot {
+  const ordered = orderCats(cats)
+  return {
+    version: 1,
+    created_at: now.toISOString(),
+    cats: ordered,
+    sides: {
+      a: gaveA.map((p) => snapPlayer(p, ordered, games[p.PLAYER_ID] ?? [])),
+      b: gaveB.map((p) => snapPlayer(p, ordered, games[p.PLAYER_ID] ?? [])),
+    },
+    team_injuries: teamInjuries(all, [...gaveA, ...gaveB]),
+    impact: impact.map((t) => ({
+      team: t.team, leagueSize: t.leagueSize,
+      rows: t.rows.map((r) => ({ cat: r.cat, label: r.label, before: r.before, after: r.after, rankBefore: r.rankBefore, rankAfter: r.rankAfter, good: r.good })),
+    })),
+  }
+}
+
+// ---------- Gösterim ----------
+const val = (row: Record<string, number> | undefined, key: string) => (row && Number.isFinite(row[key]) ? row[key] : 0)
+
+/** Oyuncunun kategori değeri (oranlar pay/paydadan; payda yoksa null). */
+export function snapVal(p: SnapPlayer, cat: Cat, mode: SnapMode): number | null {
+  return snapTotal([p], cat, mode)
+}
+
+/** Paket toplamı: sayaçlar toplanır; oranlar toplam isabet / toplam deneme (yüzdelerin ortalaması değil). */
+export function snapTotal(players: SnapPlayer[], cat: Cat, mode: SnapMode): number | null {
+  const sum = (k: string) => players.reduce((s, p) => s + val(p.stats[mode], k), 0)
+  const r = RATIO[cat]
+  if (!r) return sum(cat)
+  const att = sum(r[1])
+  return att > 0 ? sum(r[0]) / att : null
+}
+
+/** Oranın altındaki küçük yazı: isabet/deneme (ör. 10.8/20.8). */
+export function snapRatioSub(players: SnapPlayer[], cat: Cat, mode: SnapMode): string | null {
+  const r = RATIO[cat]
+  if (!r || !isPct(cat)) return null
+  const sum = (k: string) => players.reduce((s, p) => s + val(p.stats[mode], k), 0)
+  const f = (v: number) => (mode === 'ros' ? Math.round(v).toString() : v.toFixed(1))
+  return sum(r[1]) > 0 ? `${f(sum(r[0]))}/${f(sum(r[1]))}` : null
+}
+
+export const fmtSnap = (v: number | null, cat: Cat, mode: SnapMode) => fmtCat(v, cat, MODE_SRC[mode])
+
+/** Maç kaydından kategori değeri (yüzdeler o maçın isabet/denemesinden). */
+export function gameVal(g: GameLog, cat: Cat): number | null {
+  const r = RATIO[cat]
+  const n = (k: string) => Number((g as unknown as Record<string, number | null>)[k] ?? 0)
+  if (!r) return (g as unknown as Record<string, number | null>)[cat] ?? null
+  return n(r[1]) > 0 ? n(r[0]) / n(r[1]) : null
+}
+
+/** Son n maçın ortalaması: kategori → değer (oranlar toplam isabet / toplam deneme; maç yoksa null). */
+export function gamesAverage(games: GameLog[], cats: Cat[], n = 5): Partial<Record<Cat, number | null>> {
+  const g = games.slice(0, n)
+  const sum = (k: string) => g.reduce((s, x) => s + Number((x as unknown as Record<string, number | null>)[k] ?? 0), 0)
+  const out: Partial<Record<Cat, number | null>> = {}
+  for (const cat of cats) {
+    const r = RATIO[cat]
+    out[cat] = !g.length ? null : r ? (sum(r[1]) > 0 ? sum(r[0]) / sum(r[1]) : null) : sum(cat) / g.length
+  }
+  return out
+}
+
+/** Değer ortalamadan iyi mi (TOV'da az olan iyi): true/false/null (fark yok). */
+export function better(cat: Cat, value: number | null, base: number | null): boolean | null {
+  if (value === null || base === null) return null
+  const eps = isPct(cat) ? 0.005 : 0.05
+  if (Math.abs(value - base) < eps) return null
+  return lowerIsBetter(cat) ? value < base : value > base
+}
+
+/** Maç kaydı hücresi: yüzdelerde "9/21", sayaçlarda sayı. */
+export function gameCell(g: GameLog, cat: Cat): string {
+  const r = RATIO[cat]
+  const rec = g as unknown as Record<string, number | null>
+  if (r && isPct(cat)) return `${rec[r[0]] ?? 0}/${rec[r[1]] ?? 0}`
+  if (r) { const v = gameVal(g, cat); return v === null ? '-' : v.toFixed(2) }
+  const v = rec[cat]
+  return v === null || v === undefined ? '-' : String(v)
+}
+
+/** Kalan süre metni: "17 sa 42 dk", 1 saatten azsa "42 dk", bittiyse "süre doldu". */
+export function timeLeft(closesAt: string | Date, now = new Date()): string {
+  const ms = new Date(closesAt).getTime() - now.getTime()
+  if (ms <= 0) return 'süre doldu'
+  const min = Math.ceil(ms / 60_000)
+  const h = Math.floor(min / 60)
+  return h > 0 ? `${h} sa ${min % 60} dk` : `${min} dk`
+}
+
+/** Sakatlık durumu oylama açıldıktan sonra değişti mi (oyuncu artık listede yoksa: iyileşti). */
+export function injuryChanged(snap: SnapInjury | null, current: Player | undefined): boolean {
+  if (!current) return false
+  const now = current.INJ_STATUS || ''
+  return (snap?.status || '') !== now || (!!now && (snap?.return || null) !== (current.INJ_RETURN || null))
+}

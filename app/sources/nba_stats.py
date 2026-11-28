@@ -45,6 +45,18 @@ def player_game_logs(season):
     return df[["PLAYER_ID", "TEAM_ID", "GAME_ID", "GAME_DATE", "MIN"]]
 
 
+BOX_COLS = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION", "GAME_ID", "GAME_DATE", "MATCHUP", "WL",
+            "MIN", "PTS", "REB", "AST", "STL", "BLK", "FG3M", "FGM", "FGA", "FTM", "FTA", "TOV"]
+
+
+def player_box_scores(season):
+    """Normal sezonda oynanan maçların kutu skorları (oyuncu başına maç başına satır). Sütunlar: BOX_COLS."""
+    df = playergamelogs.PlayerGameLogs(
+        season_nullable=season, season_type_nullable="Regular Season", timeout=GAME_LOG_TIMEOUT
+    ).get_data_frames()[0]
+    return df[[c for c in BOX_COLS if c in df.columns]]
+
+
 def team_game_logs(season):
     """Takımların normal sezonda oynadığı maçlar. Sütunlar: TEAM_ID, GAME_ID, GAME_DATE."""
     df = leaguegamelog.LeagueGameLog(
