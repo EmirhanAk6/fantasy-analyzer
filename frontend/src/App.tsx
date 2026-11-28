@@ -27,6 +27,9 @@ import { VoteView } from './views/VoteView'
 // Kişisel oylama linki (#oylama/ANAHTAR): anahtar tarayıcıya kaydedilir, adresten silinir (ekran görüntüsüyle sızmasın)
 const captured = parseVoteHash(window.location.hash)
 if (captured) {
+  // Önceki link saklanır: yeni link bu cihazda reddedilirse (cihaz başka takıma bağlı) kendi linkine dönülebilsin
+  const previous = readStorage<string | null>('fp.voteToken', null)
+  if (previous && previous !== captured) writeStorage('fp.voteTokenPrev', previous)
   writeStorage('fp.voteToken', captured)
   window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${VOTE_HASH}`)
 }
@@ -60,7 +63,7 @@ export default function App() {
   const matchups = useMatchups(ready ? leagueId : '', week, weekly)
   // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde
   const voteEnabled = !!leagueId && !!config.data?.vote_league_ids?.includes(leagueId)
-  const [voteToken] = useState<string | null>(() => readStorage<string | null>('fp.voteToken', null))
+  const [voteToken, setVoteToken] = useStoredState<string | null>('fp.voteToken', null)
   const views: View[] = voteEnabled
     ? [...BASE_VIEWS, 'vote', ...(readStorage('fp.adminKey', '') || view === 'admin' ? ['admin' as View] : [])]
     : BASE_VIEWS
@@ -168,7 +171,7 @@ export default function App() {
 
         {(view === 'vote' || view === 'admin') && (
           !voteEnabled ? <Alert kind="info">Bu ligde takas oylaması kapalı.</Alert>
-            : view === 'vote' ? <VoteView token={voteToken} leagueId={leagueId} players={allPlayers} />
+            : view === 'vote' ? <VoteView token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
             : <AdminView leagueId={leagueId} />
         )}
 

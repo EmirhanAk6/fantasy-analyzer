@@ -221,7 +221,11 @@ export interface Poll {
   /** Sadece oylama bitince */
   approvals: number | null
   vetoes: number | null
-  votes: { team_key: string; team_name: string; display_name: string | null; vote: VoteChoice | null; reason: string | null }[] | null
+  votes: {
+    team_key: string; team_name: string; display_name: string | null; vote: VoteChoice | null; reason: string | null
+    /** Aynı ağdan (adresten) başka bir takım da oy verdi */
+    same_network: boolean
+  }[] | null
   /** lib/vote.ts Snapshot (ayrıntıda) */
   snapshot?: unknown
 }
@@ -240,6 +244,9 @@ export interface Manager {
   display_name: string | null
   has_link: boolean
   link_created_at: string | null
+  /** Link bir cihaza bağlandı (ilk açılış) */
+  has_device: boolean
+  device_bound_at: string | null
 }
 
 export interface ManagerSaved {

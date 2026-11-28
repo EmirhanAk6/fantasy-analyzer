@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { GameLog, Player } from '../api/types'
 import {
-  better, buildSnapshot, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
+  better, buildSnapshot, newDeviceId, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
   snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft,
 } from './vote'
 
@@ -30,11 +30,19 @@ describe('kişisel link', () => {
     expect(parseVoteHash('#oyuncular')).toBeUndefined()
   })
 
+  it('cihaz kimliği base64url ve linkteki anahtarla aynı biçim kuralına uyar', () => {
+    const id = newDeviceId(new Uint8Array(16).fill(255))
+    expect(id).toBe('_____________________w')
+    expect(/^[A-Za-z0-9_-]{16,100}$/.test(newDeviceId())).toBe(true)
+    expect(newDeviceId()).not.toBe(newDeviceId())
+  })
+
   it('link ve davet mesajı', () => {
     const link = personalLink('https://site.com', '/', '37808', 'TOKEN123')
     expect(link).toBe('https://site.com/?lig=37808#oylama/TOKEN123')
     expect(inviteMessage('Ahmet', 'Kara Şimşekler', link)).toContain('Merhaba Ahmet, DÜZGÜN LİG takas oylamaları için Kara Şimşekler')
     expect(inviteMessage(null, 'X', link).startsWith('Merhaba,')).toBe(true)
+    expect(inviteMessage(null, 'X', link)).toContain('ilk açtığın cihaza')
   })
 })
 

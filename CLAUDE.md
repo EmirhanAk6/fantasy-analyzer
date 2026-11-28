@@ -58,7 +58,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
+    takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
+    yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
 
@@ -90,9 +91,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
 - `GET /api/v1/players/{id}/games?league_id=&limit=` → son maçlar (yayında sadece `VOTE_LEAGUE_ID` liglerinde)
-- Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token`, yönetici `X-Admin-Key` başlığıyla):
+- Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
-  yönetici: `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez), `GET|POST /api/v1/admin/polls`,
+  yönetici: `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
   `POST /api/v1/admin/polls/{id}/cancel?league_id=`
 
 
@@ -147,7 +148,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
 - **Takas oylaması (`services/votes.py`):** Kişisel link anahtarının sadece SHA-256 özeti saklanır. Oylamayı yönetici (`ADMIN_KEY`) açar;
   seçmenler açılışta sabitlenir (ligdeki takımlar, takasın iki tarafı hariç). Takım kimliği Yahoo takım numarası (`team_id` ya da
-  `team_key`'in `.t.N` kısmı). Her takım bir kez oy verir (`poll_votes` birincil anahtar `(poll_id, team_key)`). Açıkken kimseye
+  `team_key`'in `.t.N` kısmı). Cihaz kilidi: link ilk açıldığı cihaza (`X-Device-Id` özeti, `league_managers.device_hash`) bağlanır, başka
+  cihazda 403; bir cihaz ligde tek takıma bağlı olabilir (`(league_id, device_hash)` benzersiz); yeni link ve "Cihazı sıfırla" bağı kaldırır.
+  Oyun geldiği adresin HMAC özeti (`poll_votes.ip_hash`, anahtar `ADMIN_KEY`) saklanır; aynı ağdan birden fazla takım oy verdiyse sonuçta
+  `same_network` işaretlenir, engellenmez (mobil operatör / aynı ev). Her takım bir kez oy verir (`poll_votes` birincil anahtar `(poll_id, team_key)`). Açıkken kimseye
   (yöneticiye de) onay/veto sayıları ve kimin ne oy verdiği gösterilmez, sadece kullanılan oy sayısı ve kişinin kendi oyu.
   Bitiş: herkes oy verince ya da 24 saat dolunca (istek geldiğinde kontrol edilir, zamanlayıcı yok); `onay ≥ 4` → passed, değilse rejected.
   Anlık görüntü (oyuncu istatistikleri, son maçlar, sakatlıklar, lig sırası) oylama açılırken arayüzde (`lib/vote.ts buildSnapshot`) üretilir.

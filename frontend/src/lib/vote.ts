@@ -63,7 +63,15 @@ export function personalLink(origin: string, pathname: string, leagueId: string,
 export function inviteMessage(name: string | null, team: string, link: string): string {
   const hi = name ? `Merhaba ${name},` : 'Merhaba,'
   return `${hi} DÜZGÜN LİG takas oylamaları için ${team} takımına özel linkin:\n${link}\n\n`
-    + 'Bu link sadece sana ait, kimseyle paylaşma. Yer imlerine ekleyebilirsin; yeni oylamalar hep burada görünecek.'
+    + 'Linki oy vereceğin cihazda aç: ilk açtığın cihaza (tarayıcıya) bağlanır, başka cihazda çalışmaz. '
+    + 'Kimseyle paylaşma. Yer imlerine ekleyebilirsin; yeni oylamalar hep burada görünecek.'
+}
+
+/** Tarayıcıya özel rastgele cihaz kimliği (base64url, 22 karakter). Kişisel link ilk açıldığı cihaza bağlanır. */
+export function newDeviceId(bytes: Uint8Array = crypto.getRandomValues(new Uint8Array(16))): string {
+  let bin = ''
+  bytes.forEach((b) => { bin += String.fromCharCode(b) })
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 export function pollAnnouncement(teamA: string, teamB: string, closesAt: Date): string {

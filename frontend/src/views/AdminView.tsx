@@ -31,11 +31,14 @@ function ManagerRow({ m, leagueId, adminKey, token, onToken }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const qc = useQueryClient()
-  const save = async (rotate: boolean) => {
+  const save = async (rotate: boolean, resetDevice = false) => {
     if (rotate && m.has_link && !confirm(`${m.team_name} için yeni link üretilsin mi? Eski link çalışmaz olur.`)) return
+    if (resetDevice && !confirm(`${m.team_name} linkinin cihaz bağı kaldırılsın mı? Link açıldığı ilk cihaza yeniden bağlanır.`)) return
     setBusy(true); setError('')
     try {
-      const r = await saveManager(adminKey, { league_id: leagueId, team_key: m.team_key, display_name: name.trim() || null, rotate })
+      const r = await saveManager(adminKey, {
+        league_id: leagueId, team_key: m.team_key, display_name: name.trim() || null, rotate, reset_device: resetDevice,
+      })
       if (r.token) onToken(r.token)
       qc.invalidateQueries({ queryKey: ['managers', leagueId] })
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
@@ -50,11 +53,15 @@ function ManagerRow({ m, leagueId, adminKey, token, onToken }: {
       </td>
       <td>
         {m.has_link ? <span className="badge text-bg-success">Link var</span> : <span className="badge text-bg-secondary">Link yok</span>}
-        {m.has_link && !token && <div className="small text-secondary">Bu tarayıcıda kayıtlı değil</div>}
+        {m.has_link && (m.has_device
+          ? <span className="badge text-bg-info ms-1" title={m.device_bound_at ? `Bağlandı: ${new Date(m.device_bound_at).toLocaleString('tr-TR')}` : ''}>📱 Cihaza bağlı</span>
+          : <span className="badge text-bg-secondary ms-1" title="Link henüz açılmadı">Açılmadı</span>)}
+        {m.has_link && !token && <div className="small text-secondary">Link bu tarayıcıda kayıtlı değil</div>}
       </td>
       <td className="text-nowrap">
         <div className="d-flex gap-1 flex-wrap">
           <button className="btn btn-sm btn-outline-warning" disabled={busy} onClick={() => save(true)}>{m.has_link ? 'Yenile' : 'Link oluştur'}</button>
+          {m.has_device && <button className="btn btn-sm btn-outline-info" disabled={busy} onClick={() => save(false, true)}>Cihazı sıfırla</button>}
           {link && <CopyButton text={inviteMessage(name.trim() || null, m.team_name, link)} label="Mesajı kopyala" />}
           {link && <CopyButton text={link} label="Linki kopyala" />}
         </div>
@@ -101,6 +108,11 @@ export function AdminView({ leagueId }: { leagueId: string }) {
       <p className="small text-secondary">
         Her yöneticiye linkini Yahoo Messenger'dan <strong>özel mesajla</strong> bir kez gönder (lig sohbetine atma: link sahibinin adına oy verilir).
         Linkler kalıcıdır; yeni oylamalarda tekrar göndermene gerek yok. Sızan linki <strong>Yenile</strong> ile geçersiz kıl.
+      </p>
+      <p className="small text-secondary">
+        🔒 Link <strong>ilk açıldığı cihaza bağlanır</strong>, başka cihazda çalışmaz; bir cihazdan da sadece bir takımın linki kullanılabilir.
+        Bu yüzden başkalarının linkini kendin açma. Telefonunu değiştiren ya da tarayıcı verisini silen için <strong>Cihazı sıfırla</strong>.
+        Aynı ağdan gelen oylar oylama bitince sonuçta “⚠ aynı ağ” diye işaretlenir.
       </p>
       <div className="table-responsive mb-4">
         <table className="table table-sm align-middle">
