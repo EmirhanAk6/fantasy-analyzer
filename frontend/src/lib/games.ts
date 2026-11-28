@@ -47,3 +47,35 @@ export function gameLabel(g: GameLog): { day: string; opp: string } {
   const [, m, d] = g.date.slice(0, 10).split('-')
   return { day: `${d}.${m}`, opp: `${g.home ? '' : '@'}${g.opp}` }
 }
+
+/** Gösterilecek maç satırları: oynadığı son `played` maç; aradaki art arda oynamadığı maçlar tek satırda (seri). */
+export type GameItem =
+  | { kind: 'game'; game: GameLog }
+  | { kind: 'dnp'; games: GameLog[]; from: string; to: string }
+
+export function gameItems(games: GameLog[], played: number): GameItem[] {
+  const out: GameItem[] = []
+  let n = 0
+  for (const g of games) {
+    if (n >= played) break
+    if (!g.dnp) {
+      out.push({ kind: 'game', game: g })
+      n++
+      continue
+    }
+    const last = out[out.length - 1]
+    if (last?.kind === 'dnp') {
+      last.games.push(g)
+      last.from = g.date
+    } else {
+      out.push({ kind: 'dnp', games: [g], from: g.date, to: g.date })
+    }
+  }
+  return out
+}
+
+/** Seri satırının etiketi: "26.10" ya da "28.10 – 25.11". */
+export function dnpRange(from: string, to: string): string {
+  const d = (s: string) => { const [, m, day] = s.slice(0, 10).split('-'); return `${day}.${m}` }
+  return from === to ? d(from) : `${d(from)} – ${d(to)}`
+}

@@ -240,7 +240,9 @@ def player_games(player_id, limit, league_id=None):
         data = get("game_logs", league_id, required=False)
     if data is None:
         raise NotPublished("Maç kayıtları henüz yayınlanmadı.")
-    return (data.get(str(player_id)) or [])[:limit]
+    from app.services.game_logs import limit_rows
+
+    return limit_rows(data.get(str(player_id)) or [], limit)
 
 
 def last_published():
