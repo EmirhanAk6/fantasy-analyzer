@@ -39,7 +39,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/services/game_logs.py` – bu sezonun kutu skorları (`nba_stats.player_box_scores`, tek çağrı; oynama oranı da kullanır), oyuncu başına son maçlar
   (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
   her takım kendi döneminde; `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir (`limit_rows`); arayüzde art arda
-  oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz, son 5 maç ortalamasına girmez)
+  oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -65,7 +65,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
-    ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta son 5 maç ve sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
+    ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
     altında açılır, oyuncu penceresinde ve oylama ekranında da aynı bileşen
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
     (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)

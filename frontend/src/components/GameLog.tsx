@@ -4,7 +4,6 @@ import type { Cat, GameLog } from '../api/types'
 import { dnpRange, gameHeat, gameItems, gameLabel, gameValue } from '../lib/games'
 import { CAT_LABEL, fmtCat, isPct, RATIO } from '../lib/stats'
 import { stripValue } from '../lib/strip'
-import { better, gamesAverage } from '../lib/vote'
 import { HeatStrip } from './HeatStrip'
 
 /** Maç hücresi: yüzdeler "43%" + altında isabet/deneme (9/21); sayaçlar sayı. */
@@ -39,7 +38,7 @@ function WL({ wl }: { wl: GameLog['wl'] }) {
 }
 
 /** Son maçlar: her kategori hücresi oyuncunun maç başı ortalamasına göre renkli (teal üstünde, gül altında).
- *  Masaüstünde tablo, telefonda maç başına kart (kaydırmasız). Altta son 5 maç ve sezon ortalaması. */
+ *  Masaüstünde tablo, telefonda maç başına kart (kaydırmasız). Altta sezon ortalaması. */
 export function GameLogTable({ games, cats, avg, loading, error, title = 'Son maçlar' }: {
   games: GameLog[] | undefined
   cats: Cat[]
@@ -53,14 +52,7 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
   const list = games ?? []
   const playedCount = list.filter((g) => !g.dnp).length
   const items = gameItems(list, all ? 10 : 5)
-  const last5 = gamesAverage(list, cats, 5)
-  const played5 = Math.min(5, list.filter((g) => !g.dnp).length)
-  const dnpNote = list.some((g) => g.dnp) ? <span className="fw-normal text-secondary small"> (oynadığı)</span> : null
   const fmtAvg = (v: number | null | undefined, c: Cat) => fmtCat(v ?? null, c, 'avg')
-  const trend = (c: Cat) => {
-    const b = better(c, last5[c] ?? null, avg[c] ?? null)
-    return b === null ? '' : b ? 'text-success' : 'text-danger'
-  }
 
   return (
     <div className="fp-gamelog">
@@ -111,11 +103,7 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
                     </tr>
                   )
                 })}
-                <tr className="fw-semibold" style={{ borderTop: '2px solid var(--bs-border-color)' }}>
-                  <td className="text-start">Son {played5} maç ort.{dnpNote}</td><td />
-                  {cats.map((c) => <td key={c} className={trend(c)}>{fmtAvg(last5[c], c)}</td>)}
-                </tr>
-                <tr className="text-secondary">
+                <tr className="text-secondary" style={{ borderTop: '2px solid var(--bs-border-color)' }}>
                   <td className="text-start">Sezon ort.</td><td />
                   {cats.map((c) => <td key={c}>{fmtAvg(avg[c], c)}</td>)}
                 </tr>
@@ -151,12 +139,7 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
                 )
               })}
               <div>
-                <div className="small fw-semibold mb-1">Son {played5} maç ort.{dnpNote}</div>
-                <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => {
-                  const t = trend(c)
-                  return { key: c, value: stripValue(last5[c], c), cls: t === 'text-success' ? 'fp-heat-p1' : t === 'text-danger' ? 'fp-heat-n1' : '' }
-                })} />
-                <div className="small text-secondary mt-2 mb-1">Sezon ort.</div>
+                <div className="small text-secondary mb-1">Sezon ort.</div>
                 <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripValue(avg[c], c) }))} />
               </div>
             </div>
