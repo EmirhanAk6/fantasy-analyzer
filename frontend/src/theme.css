@@ -85,6 +85,21 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .fp-board { background: var(--fp-board); color: var(--fp-board-text); border-radius: 20px; }
 .fp-board .text-secondary { color: rgba(244, 247, 246, 0.75) !important; }
 
+/* ---------- Uyarı kutuları: Bootstrap'in düz sarı/mavi zemini yerine temaya uygun yarı saydam tonlar ---------- */
+.alert { border-radius: 12px; border-width: 1px; }
+[data-bs-theme='dark'] .alert-warning { --bs-alert-bg: var(--bs-tertiary-bg); --bs-alert-border-color: rgba(245, 158, 11, 0.35); --bs-alert-color: var(--bs-body-color); --bs-alert-link-color: #fcd34d; }
+[data-bs-theme='dark'] .alert-info { --bs-alert-bg: var(--fp-accent-soft); --bs-alert-border-color: rgba(20, 184, 166, 0.35); --bs-alert-color: var(--fp-accent-text); --bs-alert-link-color: #99f6e4; }
+[data-bs-theme='dark'] .alert-danger { --bs-alert-bg: rgba(251, 113, 133, 0.1); --bs-alert-border-color: rgba(251, 113, 133, 0.32); --bs-alert-color: #fda4af; --bs-alert-link-color: #fecdd3; }
+[data-bs-theme='dark'] .alert-success { --bs-alert-bg: rgba(52, 211, 153, 0.1); --bs-alert-border-color: rgba(52, 211, 153, 0.3); --bs-alert-color: #6ee7b7; --bs-alert-link-color: #a7f3d0; }
+[data-bs-theme='dark'] .alert-secondary { --bs-alert-bg: var(--bs-tertiary-bg); --bs-alert-border-color: var(--bs-border-color); --bs-alert-color: var(--bs-secondary-color); }
+[data-bs-theme='light'] .alert-warning { --bs-alert-bg: #fffbf0; --bs-alert-border-color: #f2d38f; --bs-alert-color: var(--bs-body-color); --bs-alert-link-color: #8a4b08; }
+/* Uyarı: nötr zemin, kehribar çerçeve ve simge; yazı normal renkte (uzun listeler okunaklı kalsın) */
+.alert-warning::before { content: '⚠'; color: #f59e0b; font-weight: 700; margin-right: 0.5rem; }
+[data-bs-theme='light'] .alert-info { --bs-alert-bg: #e6f8f5; --bs-alert-border-color: #a7e3da; --bs-alert-color: #0f5f57; --bs-alert-link-color: #134e4a; }
+[data-bs-theme='light'] .alert-danger { --bs-alert-bg: #fff1f3; --bs-alert-border-color: #f9c1cc; --bs-alert-color: #9f1239; --bs-alert-link-color: #881337; }
+[data-bs-theme='light'] .alert-success { --bs-alert-bg: #ecfdf5; --bs-alert-border-color: #a7f3d0; --bs-alert-color: #065f46; --bs-alert-link-color: #064e3b; }
+[data-bs-theme='light'] .alert-secondary { --bs-alert-bg: var(--bs-tertiary-bg); --bs-alert-border-color: var(--bs-border-color); --bs-alert-color: var(--bs-secondary-color); }
+
 /* ---------- Vurgu ---------- */
 .btn-accent { --bs-btn-bg: var(--fp-accent); --bs-btn-border-color: var(--fp-accent); --bs-btn-color: var(--fp-on-accent);
   --bs-btn-hover-bg: #2dd4bf; --bs-btn-hover-border-color: #2dd4bf; --bs-btn-hover-color: var(--fp-on-accent);
