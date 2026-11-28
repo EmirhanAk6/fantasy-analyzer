@@ -18,7 +18,7 @@ const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-
 
 export function PlayerModal({ player }: { player: Player }) {
   const { openPlayer, cats, leagueId } = useAppState()
-  const games = usePlayerGames(player.PLAYER_ID, leagueId)
+  const games = usePlayerGames(player.PLAYER_ID, leagueId, true, true)
   const history = usePlayerHistory(player.PLAYER_ID)
   const injuries = usePlayerInjuries(player.PLAYER_ID)
   const noDb = history.error instanceof ApiError && history.error.status === 503
@@ -65,7 +65,7 @@ export function PlayerModal({ player }: { player: Player }) {
       {isExpected(player) && <div className="text-secondary small mb-3">{expectedTitle(player)}. Z-skor ve kalan sezon tahmini beklenen ortalamayla.</div>}
 
       <div className="fp-card p-3 mb-4">
-        <GameLogTable games={games.data?.items} cats={cats} avg={seasonAverages(player, cats)} loading={games.isLoading}
+        <GameLogTable season games={games.data?.items} cats={cats} avg={seasonAverages(player, cats)} loading={games.isLoading}
           error={games.error ? (games.error instanceof ApiError && games.error.status === 503 ? 'Maç kayıtları henüz yayınlanmadı.' : games.error.message) : null} />
       </div>
 

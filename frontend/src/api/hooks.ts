@@ -96,10 +96,11 @@ export const usePlayerInjuries = (playerId: number | null) =>
   })
 
 // ---------- Maç kayıtları ----------
-export const usePlayerGames = (playerId: number | null, leagueId: string, enabled = true) =>
+/** Son maçlar; `season` ile tüm sezon (oyuncu penceresi, limit = oynadığı maç). */
+export const usePlayerGames = (playerId: number | null, leagueId: string, enabled = true, season = false) =>
   useQuery({
-    queryKey: ['playerGames', playerId, leagueId],
-    queryFn: () => apiGet<PlayerGames>(`/players/${playerId}/games`, { league_id: leagueId || null }),
+    queryKey: ['playerGames', playerId, leagueId, season],
+    queryFn: () => apiGet<PlayerGames>(`/players/${playerId}/games`, { league_id: leagueId || null, limit: season ? 100 : null }),
     enabled: enabled && playerId !== null,
     staleTime: 10 * 60_000,
     retry: false,

@@ -7,7 +7,7 @@ import threading
 
 import pandas as pd
 
-from app.config import GAME_LOG_CACHE_SECONDS, GAME_LOG_LIMIT
+from app.config import GAME_LOG_CACHE_SECONDS, GAME_LOG_LIMIT, GAME_LOG_SEASON_LIMIT
 from app.services.cache import TTLCache
 from app.services.names import norm, short_key
 from app.services.season import current_season
@@ -123,6 +123,21 @@ def recent_games(box, player_ids, limit=GAME_LOG_LIMIT):
     teams = team_games(box)
     sub = box[box["PLAYER_ID"].astype(int).isin(wanted)]
     return {str(int(pid)): game_rows(g, limit, teams) for pid, g in sub.groupby("PLAYER_ID")}
+
+
+SEASON_COLS = ["date", "opp", "home", "wl", "dnp", "MIN", *STAT_COLS]
+
+
+def season_games(box, player_ids):
+    """Tüm sezon, yayın için sıkıştırılmış: {"cols": [...], "players": {PLAYER_ID: [[değerler], ...]}} (yeniden eskiye)."""
+    rows = recent_games(box, player_ids, GAME_LOG_SEASON_LIMIT)
+    return {"cols": SEASON_COLS, "players": {pid: [[r.get(c) for c in SEASON_COLS] for r in games] for pid, games in rows.items()}}
+
+
+def expand_season(data, player_id):
+    """season_games kaydından tek oyuncunun maçları (sözlük listesi)."""
+    cols = data.get("cols") or SEASON_COLS
+    return [dict(zip(cols, r)) for r in (data.get("players") or {}).get(str(player_id), [])]
 
 
 def player_games(player_id, limit=GAME_LOG_LIMIT):

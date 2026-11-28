@@ -45,7 +45,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/snapshot.py` – elle kayıt CLI'ı
 - Yayın: `app/services/publish.py` (yayıncı: bilgisayardaki panel `PUBLISH_LEAGUE_ID`'deki ligleri (virgülle ayrılmış) `PUBLISH_DATABASE_URL`'e 15 dk'da bir,
   sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
-  ortak kayıtta oyuncu tablosundaki herkesin son 10 maçı `game_logs`; her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
+  ortak kayıtta oyuncu tablosundaki herkesin son 10 maçı `game_logs` ve tüm sezonu `season_games` (sıkıştırılmış: `cols` + satır dizileri); her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
   veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar (`PUBLISH_FEATURED_LEAGUE_ID`) başlangıç sayfasında/menüde listelenir,
   `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
@@ -66,7 +66,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
-    altında açılır, oyuncu penceresinde ve oylama ekranında da aynı bileşen
+    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") ve oylama ekranında da aynı bileşen
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
     (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
@@ -105,7 +105,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/leagues/{league_id}/rosters | /teams | /matchups?week=`
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
-- `GET /api/v1/players/{id}/games?league_id=&limit=` → son maçlar, yeniden eskiye (yayında ortak `game_logs` kaydından)
+- `GET /api/v1/players/{id}/games?league_id=&limit=` → son maçlar, yeniden eskiye; `limit` oynadığı maç (en fazla 100 = tüm sezon,
+  `GAME_LOG_SEASON_LIMIT`). Yayında 10'a kadar `game_logs`, üstü `season_games` kaydından (yoksa `game_logs`'a düşer)
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
   yönetici: `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
