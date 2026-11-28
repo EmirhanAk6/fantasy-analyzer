@@ -233,9 +233,11 @@ def player_injuries(player_id, days):
     return [r for r in data.get(str(player_id), []) if r["date"] >= since]
 
 
-def player_games(player_id, league_id, limit):
-    """Takas oylaması açık ligin yayınındaki maç kayıtları; oyuncu yoksa boş liste."""
-    data = get("game_logs", league_id, required=False)
+def player_games(player_id, limit, league_id=None):
+    """Yayındaki maç kayıtları: ortak kayıt (herkes); eski yayıncı sadece oylama liginin kadrosunu lig altına yazıyordu."""
+    data = get("game_logs", PUBLISH_SHARED_ID, required=False)
+    if data is None and league_id:
+        data = get("game_logs", league_id, required=False)
     if data is None:
         raise NotPublished("Maç kayıtları henüz yayınlanmadı.")
     return (data.get(str(player_id)) or [])[:limit]

@@ -1,6 +1,9 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 
+import { ApiError } from '../api/client'
+import { usePlayerGames } from '../api/hooks'
 import type { Cat, Player } from '../api/types'
+import { seasonAverages } from '../lib/games'
 import { activeConditions, passesCatFilters, type CatCondition } from '../lib/catFilters'
 import { useStoredState } from '../lib/storage'
 import {
@@ -8,6 +11,7 @@ import {
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
+import { GameLogTable } from './GameLog'
 import { InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -97,6 +101,10 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
     )
   }
 
+  // Satırın altında açılan son maçlar (aynı anda birden fazla açılabilir)
+  const [openGames, setOpenGames] = useState<Record<number, boolean>>({})
+  const toggleGames = (id: number) => setOpenGames((o) => ({ ...o, [id]: !o[id] }))
+
   return (
     <>
       <div className="table-responsive">
@@ -116,12 +124,15 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
           </thead>
           <tbody>
             {visible.map(({ p, z }) => (
-              <tr key={p.PLAYER_ID}>
+              <Fragment key={p.PLAYER_ID}>
+              <tr className={openGames[p.PLAYER_ID] ? 'fp-row-open' : ''}>
                 <td className="text-nowrap">
                   <button className="btn btn-sm btn-outline-success py-0 px-2 me-1" title="Takım A'ya (aldıkların) ekle" onClick={() => addToTrade('A', p.PLAYER_ID)}>A</button>
                   <button className="btn btn-sm btn-outline-danger py-0 px-2" title="Takım B'ye (verdiklerin) ekle" onClick={() => addToTrade('B', p.PLAYER_ID)}>B</button>
                 </td>
                 <td className="text-nowrap">
+                  <button className={`fp-games-btn ${openGames[p.PLAYER_ID] ? 'active' : ''}`} aria-expanded={!!openGames[p.PLAYER_ID]}
+                    title="Son maçları göster" onClick={() => toggleGames(p.PLAYER_ID)}>{openGames[p.PLAYER_ID] ? '▾' : '▸'}</button>
                   <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} />
                   <button className="btn btn-link p-0 text-body fw-bold text-decoration-none" title="Geçmişi göster" onClick={() => openPlayer(p.PLAYER_ID)}>
                     {p.PLAYER_NAME}
@@ -146,6 +157,12 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
                 {cats.map((c) => <td key={c}>{catCell(p, c)}</td>)}
                 <td>{p.FANTASY_TEAM === FREE_AGENT ? <span className="badge bg-success">Free Agent</span> : <small>{p.FANTASY_TEAM}</small>}</td>
               </tr>
+              {openGames[p.PLAYER_ID] && (
+                <tr className="fp-games-row">
+                  <td colSpan={9 + cats.length}><PlayerGames player={p} cats={cats} /></td>
+                </tr>
+              )}
+              </Fragment>
             ))}
             {!visible.length && <tr><td colSpan={9 + cats.length} className="text-center text-secondary">Oyuncu bulunamadı.</td></tr>}
           </tbody>
@@ -166,5 +183,18 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
         </div>
       </div>
     </>
+  )
+}
+
+/** Oyuncu tablosunda satırın altında açılan son maçlar. */
+function PlayerGames({ player, cats }: { player: Player; cats: Cat[] }) {
+  const { leagueId } = useAppState()
+  const q = usePlayerGames(player.PLAYER_ID, leagueId)
+  const error = q.error ? (q.error instanceof ApiError && q.error.status === 503 ? 'Maç kayıtları henüz yayınlanmadı.' : q.error.message) : null
+  return (
+    <div className="py-2 px-1 fp-games-inner">
+      <GameLogTable games={q.data?.items} cats={cats} avg={seasonAverages(player, cats)} loading={q.isLoading} error={error}
+        title={`${player.PLAYER_NAME} · son maçlar`} />
+    </div>
   )
 }

@@ -38,29 +38,35 @@ def test_live_endpoint(client, monkeypatch):
     assert client.get("/api/v1/players/1001/games?limit=11").status_code == 422
 
 
-def test_live_endpoint_source_error(client):
+def test_live_endpoint_source_error(client, monkeypatch):
+    from app.sources import nba_stats
+
+    def fail(season):
+        raise RuntimeError("stats.nba.com yanıt vermedi")
+
+    monkeypatch.setattr(nba_stats, "player_box_scores", fail)
     assert client.get("/api/v1/players/1001/games").status_code == 502
 
 
-def test_published_only_for_vote_league(client, go_public, target, monkeypatch):
-    from app.api import v1
+def test_published_for_all_players(client, go_public, target, monkeypatch):
+    """Oyuncu tablosundaki herkesin son maçları ortak kayıtla yayına gider; site ligden bağımsız okur."""
+    from app.config import PUBLISH_SHARED_ID
     from app.services import publish
     from app.sources import nba_stats
 
     monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: _box())
-    monkeypatch.setattr(publish, "vote_league_ids", lambda: ())
-    assert "game_logs" not in publish.publish()["sent"]["123"]
-
-    monkeypatch.setattr(publish, "vote_league_ids", lambda: ("123",))
     res = publish.publish()
-    assert "game_logs" in res["sent"]["123"] and "123" not in res["errors"]
+    assert "game_logs" in res["sent"][PUBLISH_SHARED_ID] and "game_logs" not in res["sent"]["123"]
+    assert res["errors"] == {}
 
     c = go_public()
-    # Oylama açık değilse uç kapalı
-    monkeypatch.setattr(v1, "vote_league_ids", lambda: ())
-    assert c.get("/api/v1/players/1000/games?league_id=123").status_code == 404
-    monkeypatch.setattr(v1, "vote_league_ids", lambda: ("123",))
-    assert c.get("/api/v1/players/1000/games").status_code == 404  # lig gerekli
-    items = c.get("/api/v1/players/1000/games?league_id=123&limit=10").json()["items"]
+    items = c.get("/api/v1/players/1000/games?limit=10").json()["items"]
     assert len(items) == 10 and items[0]["date"] == "2026-11-12"
-    assert c.get("/api/v1/players/1039/games?league_id=123").json()["items"] == []
+    assert len(c.get("/api/v1/players/1001/games?league_id=123&limit=3").json()["items"]) == 3
+    assert c.get("/api/v1/players/1039/games").json()["items"] == []
+    assert c.get("/api/v1/players/1000/games?league_id=999").status_code == 404  # yayında olmayan lig
+
+
+def test_public_before_game_logs_published(go_public):
+    c = go_public()
+    assert c.get("/api/v1/players/1000/games").status_code == 503

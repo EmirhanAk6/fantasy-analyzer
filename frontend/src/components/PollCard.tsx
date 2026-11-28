@@ -1,11 +1,12 @@
 import { useState } from 'react'
 
 import type { Cat, Player, Poll, VoteChoice } from '../api/types'
-import { CAT_LABEL, isOut, isPct } from '../lib/stats'
+import { CAT_LABEL, isOut } from '../lib/stats'
 import {
-  better, fmtSnap, gameCell, gamesAverage, gamesLeft, injuryChanged, packageCompare, returnText, SNAP_MODES, snapRatioSub, snapTotal,
+  fmtSnap, gamesLeft, injuryChanged, packageCompare, returnText, SNAP_MODES, snapRatioSub, snapTotal,
   snapVal, timeLeft, type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
 } from '../lib/vote'
+import { GameLogTable } from './GameLog'
 import { PlayerPhoto } from './PlayerPhoto'
 
 const STATUS: Record<Poll['status'], [string, string]> = {
@@ -50,84 +51,14 @@ function StatGrid({ cats, value, sub, highlight }: {
   )
 }
 
-/** Mobilde maç kayıtları: her maç bir satır başlığı + kategoriler tek sırada (dar sütunlar, kaydırma yok). */
-function MobileGames({ p, cats }: { p: SnapPlayer; cats: Cat[] }) {
-  const [all, setAll] = useState(false)
-  if (!p.games.length) return <div className="small text-secondary mt-2">Maç kaydı yok.</div>
-  const shown = p.games.slice(0, all ? 10 : 5)
-  const avg5 = gamesAverage(p.games, cats, 5)
-  const grid = { display: 'grid', gridTemplateColumns: `repeat(${cats.length}, minmax(0, 1fr))`, fontSize: 11, textAlign: 'center' as const }
+/** Anlık görüntüdeki son maçlar (ortak maç tablosu; renkler oyuncunun maç başı ortalamasına göre). */
+function SnapGames({ p, cats }: { p: SnapPlayer; cats: Cat[] }) {
+  const avg: Partial<Record<Cat, number | null>> = {}
+  for (const c of cats) avg[c] = snapVal(p, c, 'avg')
   return (
-    <div className="mt-2 border-top pt-2" onClick={(e) => e.stopPropagation()}>
-      <div style={grid} className="text-secondary">{cats.map((c) => <div key={c}>{CAT_LABEL[c]}</div>)}</div>
-      {shown.map((g) => (
-        <div key={g.date + g.opp} className="py-1 border-bottom">
-          <div style={{ fontSize: 11 }} className="text-secondary">
-            {g.date.slice(5).split('-').reverse().join('.')} {g.home ? '' : '@'}{g.opp}
-            {g.wl && <span className={`ms-1 ${g.wl === 'W' ? 'text-success' : 'text-danger'}`}>{g.wl === 'W' ? 'G' : 'M'}</span>} · {g.MIN ?? 0} dk
-          </div>
-          <div style={grid}>{cats.map((c) => <div key={c}>{gameCell(g, c)}</div>)}</div>
-        </div>
-      ))}
-      <div className="py-1">
-        <div style={{ fontSize: 11 }} className="text-secondary">Son {Math.min(5, p.games.length)} maç ortalaması (maç başına göre ▲▼)</div>
-        <div style={grid}>
-          {cats.map((c) => {
-            const v = avg5[c] ?? null
-            const b = better(c, v, snapVal(p, c, 'avg'))
-            // Dar sütunda yüzdeler tam sayı (44%), iki satıra taşmasın
-            const text = v !== null && isPct(c) ? `${Math.round(v * 100)}%` : fmtSnap(v, c, 'avg')
-            return <div key={c} className={b === null ? '' : b ? 'text-success' : 'text-danger'}>{text}</div>
-          })}
-        </div>
-      </div>
-      {p.games.length > 5 && (
-        <button className="btn btn-link btn-sm p-0" onClick={() => setAll(!all)}>
-          {all ? 'Son 5 maçı göster' : `Son ${Math.min(10, p.games.length)} maçı göster`}
-        </button>
-      )}
+    <div className="mt-2" onClick={(e) => e.stopPropagation()}>
+      <GameLogTable games={p.games} cats={cats} avg={avg} title={`${p.name} · son maçlar`} />
     </div>
-  )
-}
-
-/** Maç kayıtları (son 5, isteğe bağlı 10) + son 5 maç ortalaması / maç başı ortalama karşılaştırması. */
-function GameLogs({ p, cats }: { p: SnapPlayer; cats: Cat[] }) {
-  const [all, setAll] = useState(false)
-  if (!p.games.length) return <tr><td colSpan={cats.length + 1} className="small text-secondary">Maç kaydı yok.</td></tr>
-  const shown = p.games.slice(0, all ? 10 : 5)
-  const avg5 = gamesAverage(p.games, cats, 5)
-  return (
-    <>
-      {shown.map((g) => (
-        <tr key={g.date + g.opp} className="small table-active">
-          <td className="text-start ps-4 text-nowrap">
-            {g.date.slice(5).split('-').reverse().join('.')} {g.home ? '' : '@'}{g.opp}
-            {g.wl && <span className={`ms-1 ${g.wl === 'W' ? 'text-success' : 'text-danger'}`}>{g.wl === 'W' ? 'G' : 'M'}</span>}
-            <span className="text-secondary ms-1">{g.MIN ?? 0} dk</span>
-          </td>
-          {cats.map((c) => <td key={c}>{gameCell(g, c)}</td>)}
-        </tr>
-      ))}
-      <tr className="small table-active">
-        <td className="text-start ps-4 text-secondary">Son {Math.min(5, p.games.length)} maç ort.</td>
-        {cats.map((c) => {
-          const v = avg5[c] ?? null
-          const b = better(c, v, snapVal(p, c, 'avg'))
-          return <td key={c} className={b === null ? '' : b ? 'text-success' : 'text-danger'}>
-            {fmtSnap(v, c, 'avg')}{b === null ? '' : b ? ' ▲' : ' ▼'}
-          </td>
-        })}
-      </tr>
-      {p.games.length > 5 && (
-        <tr className="small table-active">
-          <td colSpan={cats.length + 1} className="text-start ps-4">
-            <button className="btn btn-link btn-sm p-0" onClick={() => setAll(!all)}>
-              {all ? 'Son 5 maçı göster' : `Son ${Math.min(10, p.games.length)} maçı göster`}
-            </button>
-          </td>
-        </tr>
-      )}
-    </>
   )
 }
 
@@ -152,7 +83,7 @@ function SideTable({ title, side, cats, mode, current }: {
               <small className="text-secondary ms-auto">{Math.round(p.stats[mode]?.GP ?? 0)} maç</small>
             </div>
             <StatGrid cats={cats} value={(c) => fmtSnap(snapVal(p, c, mode), c, mode)} sub={(c) => snapRatioSub([p], c, mode)} />
-            {open[p.id] && <MobileGames p={p} cats={cats} />}
+            {open[p.id] && <SnapGames p={p} cats={cats} />}
           </div>
         ))}
         {side.length > 1 && (
@@ -214,7 +145,7 @@ function PlayerRows({ p, cats, mode, open, onToggle, changed }: {
           </td>
         ))}
       </tr>
-      {open && <GameLogs p={p} cats={cats} />}
+      {open && <tr className="fp-games-row"><td colSpan={cats.length + 1}><SnapGames p={p} cats={cats} /></td></tr>}
     </>
   )
 }

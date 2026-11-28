@@ -157,3 +157,15 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .list-group { --bs-list-group-bg: transparent; --bs-list-group-border-color: var(--bs-border-color);
   --bs-list-group-active-bg: var(--fp-accent-soft); --bs-list-group-active-border-color: var(--bs-border-color); --bs-list-group-active-color: var(--bs-body-color);
   --bs-list-group-action-hover-bg: var(--bs-tertiary-bg); }
+
+/* ---------- Maç kayıtları ---------- */
+.fp-games-btn { width: 26px; height: 26px; margin-right: 6px; border-radius: 8px; border: 1px solid var(--bs-border-color);
+  background: var(--fp-surface); color: var(--bs-secondary-color); font-size: 12px; line-height: 1; vertical-align: middle; }
+.fp-games-btn:hover, .fp-games-btn.active { background: var(--fp-accent-soft); color: var(--fp-accent-text); border-color: transparent; }
+.fp-row-open > td { border-bottom-color: transparent !important; }
+.fp-games-row > td { background: var(--bs-tertiary-bg) !important; box-shadow: inset 3px 0 0 var(--fp-accent); }
+.fp-gamelog .table > :not(caption) > * > * { padding-top: 0.35rem; padding-bottom: 0.35rem; }
+/* Satır altındaki maç tablosu geniş oyuncu tablosuyla birlikte kaymasın: görünen alana sabit */
+.fp-games-inner { position: sticky; left: 0; max-width: calc(100vw - var(--fp-sidebar-w) - 4rem); }
+.fp-sidebar.collapsed ~ .fp-main .fp-games-inner { max-width: calc(100vw - var(--fp-sidebar-w-collapsed) - 4rem); }
+@media (max-width: 991.98px) { .fp-games-inner { max-width: calc(100vw - 2.5rem); } }

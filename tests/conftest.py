@@ -97,8 +97,10 @@ def client(monkeypatch, tmp_path):
     def no_game_logs(season):
         raise RuntimeError("testte maç kaydı yok")
 
-    for name in ("player_game_logs", "player_box_scores", "team_game_logs", "season_schedule"):
+    for name in ("player_game_logs", "team_game_logs", "season_schedule"):
         monkeypatch.setattr(nba_stats, name, no_game_logs)
+    # Kutu skorlar varsayılan olarak boş (yayında "game_logs" boş gider); test_game_logs.py kendi verisini verir
+    monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: pd.DataFrame(columns=nba_stats.BOX_COLS))
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])

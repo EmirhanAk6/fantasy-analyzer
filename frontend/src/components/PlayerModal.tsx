@@ -1,11 +1,13 @@
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 
 import { ApiError } from '../api/client'
-import { usePlayerHistory, usePlayerInjuries } from '../api/hooks'
+import { usePlayerGames, usePlayerHistory, usePlayerInjuries } from '../api/hooks'
 import type { Player } from '../api/types'
 import { availabilitySummary, CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
+import { seasonAverages } from '../lib/games'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, ZBadge } from './Badges'
+import { GameLogTable } from './GameLog'
 import { InclusionToggle } from './Inclusion'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
@@ -13,7 +15,8 @@ import { PlayerPhoto } from './PlayerPhoto'
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
 
 export function PlayerModal({ player }: { player: Player }) {
-  const { openPlayer, cats } = useAppState()
+  const { openPlayer, cats, leagueId } = useAppState()
+  const games = usePlayerGames(player.PLAYER_ID, leagueId)
   const history = usePlayerHistory(player.PLAYER_ID)
   const injuries = usePlayerInjuries(player.PLAYER_ID)
   const noDb = history.error instanceof ApiError && history.error.status === 503
@@ -50,6 +53,11 @@ export function PlayerModal({ player }: { player: Player }) {
         </div>
       )}
       {isExpected(player) && <div className="text-secondary small mb-3">{expectedTitle(player)}. Z-skor ve kalan sezon tahmini beklenen ortalamayla.</div>}
+
+      <div className="fp-card p-3 mb-4">
+        <GameLogTable games={games.data?.items} cats={cats} avg={seasonAverages(player, cats)} loading={games.isLoading}
+          error={games.error ? (games.error instanceof ApiError && games.error.status === 503 ? 'Maç kayıtları henüz yayınlanmadı.' : games.error.message) : null} />
+      </div>
 
       <h6>📈 Değer geçmişi (son 60 gün)</h6>
       {history.isLoading && <div className="text-secondary">Yükleniyor...</div>}

@@ -133,6 +133,7 @@ def test_players_endpoint_uses_history(client, monkeypatch):
 
     monkeypatch.setattr(nba_stats, "team_game_logs", tl)
     monkeypatch.setattr(nba_stats, "player_game_logs", pl)
+    monkeypatch.setattr(nba_stats, "player_box_scores", pl)  # bu sezonun maçları kutu skorlardan okunur
     monkeypatch.setattr(nba_stats, "season_schedule", sched)
     monkeypatch.setattr(av, "date", type("D", (), {"today": staticmethod(lambda: date(2026, 11, 30))}))
     items = {p["PLAYER_NAME"]: p for p in client.get("/api/v1/players", params={"min_minutes": 0}).json()["items"]}
