@@ -5,7 +5,7 @@ import { gameHeat, gameLabel, gameValue } from '../lib/games'
 import { CAT_LABEL, fmtCat, isPct, RATIO } from '../lib/stats'
 import { better, gamesAverage } from '../lib/vote'
 
-/** Maç hücresi: yüzdeler "%43" + altında isabet/deneme (9/21); sayaçlar sayı. */
+/** Maç hücresi: yüzdeler "43%" + altında isabet/deneme (9/21); sayaçlar sayı. */
 function cell(g: GameLog, c: Cat) {
   const r = g as unknown as Record<string, number | null>
   const ratio = RATIO[c]
@@ -13,7 +13,7 @@ function cell(g: GameLog, c: Cat) {
   if (ratio && isPct(c)) {
     return (
       <>
-        {v === null ? '-' : `%${Math.round(v * 100)}`}
+        {v === null ? '-' : `${Math.round(v * 100)}%`}
         <small className="d-block opacity-75" style={{ fontSize: '0.72em', lineHeight: 1.1 }}>{r[ratio[0]] ?? 0}/{r[ratio[1]] ?? 0}</small>
       </>
     )
