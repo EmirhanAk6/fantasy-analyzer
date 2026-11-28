@@ -96,6 +96,10 @@ def build_shared_payloads(include_history=False):
             payloads["game_logs"] = game_logs.recent_games(game_logs.season_box_scores(), table["PLAYER_ID"])
         except Exception as e:
             errors["game_logs"] = str(e)
+        try:  # oyuncu penceresi için tüm sezon (ayrı kayıt: Oyuncular sekmesi küçük kaydı indirir)
+            payloads["season_games"] = game_logs.season_games(game_logs.season_box_scores(), table["PLAYER_ID"])
+        except Exception as e:
+            errors["season_games"] = str(e)
     if include_history and db.enabled():
         try:
             payloads["history:players"] = queries.all_player_history(PUBLISH_HISTORY_DAYS)

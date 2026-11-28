@@ -12,6 +12,7 @@ from app import schemas
 from app.config import (
     CATS,
     GAME_LOG_LIMIT,
+    GAME_LOG_SEASON_LIMIT,
     MIN_MINUTES,
     VOTE_ADMIN_FAIL_LIMIT,
     VOTE_SNAPSHOT_MAX_BYTES,
@@ -172,8 +173,8 @@ def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
 
 @router.get("/players/{player_id}/games", response_model=schemas.PlayerGames, tags=["oyuncular"])
 def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
-                 limit: int = Query(GAME_LOG_LIMIT, ge=1, le=GAME_LOG_LIMIT)):
-    """Oyuncunun bu sezonki son maçları (kutu skor), yeniden eskiye."""
+                 limit: int = Query(GAME_LOG_LIMIT, ge=1, le=GAME_LOG_SEASON_LIMIT)):
+    """Oyuncunun bu sezonki son maçları (kutu skor), yeniden eskiye. `limit` oynadığı maç sayısı; tüm sezon için 100."""
     if public.enabled():
         _check_league(league_id)
         try:

@@ -120,6 +120,7 @@ REQUEST_MAX_TOTAL = 300                # toplam istek sınırı (Supabase ücret
 # ---------- Maç kayıtları ----------
 GAME_LOG_CACHE_SECONDS = STATS_CACHE_SECONDS  # bu sezonun maç kayıtları (oynama oranı da kullanır)
 GAME_LOG_LIMIT = 10                    # oyuncu başına yayına giden / gösterilen en fazla maç
+GAME_LOG_SEASON_LIMIT = 100            # oyuncu penceresinde tüm sezon (oynadığı maç; ayrı, sıkıştırılmış yayın kaydı)
 
 # ---------- Takas oylaması (sadece VOTE_LEAGUE_ID'deki liglerde) ----------
 # VOTE_LEAGUE_ID: virgülle ayrılmış lig ID'leri (ör. 37808). Hem bilgisayardaki .env'de (maç kayıtları yayına gitsin)

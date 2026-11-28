@@ -39,7 +39,7 @@ function WL({ wl }: { wl: GameLog['wl'] }) {
 
 /** Son maçlar: her kategori hücresi oyuncunun maç başı ortalamasına göre renkli (teal üstünde, gül altında).
  *  Masaüstünde tablo, telefonda maç başına kart (kaydırmasız). Altta sezon ortalaması. */
-export function GameLogTable({ games, cats, avg, loading, error, title = 'Son maçlar' }: {
+export function GameLogTable({ games, cats, avg, loading, error, title = 'Son maçlar', season = false }: {
   games: GameLog[] | undefined
   cats: Cat[]
   /** Maç başı (sezon) ortalaması: renk ve karşılaştırma için */
@@ -47,11 +47,14 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
   loading?: boolean
   error?: string | null
   title?: string
+  /** Tüm sezon yüklü: düğme "Tüm sezon" açar */
+  season?: boolean
 }) {
   const [all, setAll] = useState(false)
   const list = games ?? []
   const playedCount = list.filter((g) => !g.dnp).length
-  const items = gameItems(list, all ? 10 : 5)
+  const full = season ? playedCount : Math.min(10, playedCount)
+  const items = gameItems(list, all ? full : 5)
   const fmtAvg = (v: number | null | undefined, c: Cat) => fmtCat(v ?? null, c, 'avg')
 
   return (
@@ -63,7 +66,7 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
         </span>
         {playedCount > 5 && (
           <button className="btn btn-sm btn-outline-secondary ms-auto" onClick={() => setAll(!all)}>
-            {all ? 'Son 5 maç' : `Son ${Math.min(10, playedCount)} maç`}
+            {all ? 'Son 5 maç' : season ? `Tüm sezon (${playedCount} maç)` : `Son ${full} maç`}
           </button>
         )}
       </div>

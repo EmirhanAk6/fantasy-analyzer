@@ -71,7 +71,8 @@ def test_live_endpoint(client, monkeypatch):
     data = client.get("/api/v1/players/1001/games?limit=5").json()
     assert data["player_id"] == 1001 and len(data["items"]) == 5
     assert client.get("/api/v1/players/1999/games").json()["items"] == []
-    assert client.get("/api/v1/players/1001/games?limit=11").status_code == 422
+    assert len(client.get("/api/v1/players/1001/games?limit=100").json()["items"]) == 12  # tüm sezon
+    assert client.get("/api/v1/players/1001/games?limit=101").status_code == 422
 
 
 def test_live_endpoint_source_error(client, monkeypatch):
@@ -101,6 +102,21 @@ def test_published_for_all_players(client, go_public, target, monkeypatch):
     assert len(c.get("/api/v1/players/1001/games?league_id=123&limit=3").json()["items"]) == 3
     assert c.get("/api/v1/players/1039/games").json()["items"] == []
     assert c.get("/api/v1/players/1000/games?league_id=999").status_code == 404  # yayında olmayan lig
+    # Tüm sezon: ayrı, sıkıştırılmış kayıttan (oyuncu penceresi)
+    assert "season_games" in res["sent"][PUBLISH_SHARED_ID]
+    season = c.get("/api/v1/players/1000/games?limit=100").json()["items"]
+    assert len(season) == 12 and season[-1]["date"] == "2026-11-01" and season[0]["PTS"] == 31
+    assert c.get("/api/v1/players/1000/games?limit=101").status_code == 422
+
+
+def test_season_games_compact_roundtrip():
+    from app.services.game_logs import expand_season, game_rows, season_games, team_games
+
+    box = _box()
+    data = season_games(box, [1000])
+    assert list(data["players"]) == ["1000"] and isinstance(data["players"]["1000"][0], list)
+    assert expand_season(data, 1000) == game_rows(box[box["PLAYER_ID"] == 1000], 100, team_games(box))
+    assert expand_season(data, 1001) == []
 
 
 def test_public_before_game_logs_published(go_public):
