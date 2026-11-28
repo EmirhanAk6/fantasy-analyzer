@@ -3,6 +3,11 @@ import { useMemo } from 'react'
 import type { MatchupList, MatchupTeam } from '../api/types'
 import { categoryRank, flip, headToHead, powerRanking, weekData, type HeadToHead, type Result } from '../lib/matchups'
 import { useStoredState } from '../lib/storage'
+import { stripValue } from '../lib/strip'
+import { HeatStrip, StripHeader } from '../components/HeatStrip'
+
+/** Şeritte sonuç rengi: kazanır teal, kaybeder gül, berabere nötr. */
+const resultHeat = (r: Result) => (r === 'W' ? 'fp-heat-p1' : r === 'L' ? 'fp-heat-n1' : '')
 
 const resultCls = (r: Result) =>
   r === 'W' ? 'text-success fw-bold' : r === 'L' ? 'text-danger' : r === 'T' ? 'text-warning' : 'text-secondary'
@@ -76,7 +81,26 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           Herkese karşı: <span className="fs-6"><ScoreBadge h={{ w: mw, l: ml, t: mt }} /></span>
           <small className="text-secondary ms-2">(kategori bazında {W}-{L}-{T})</small>
         </div>
-        <div className="table-responsive">
+        {/* Telefon: rakip başına ısı şeridi (yatay kaydırma yok) */}
+        <div className="d-lg-none mb-2">
+          <StripHeader labels={cats} />
+          <div className="small fw-semibold mb-1">{me.name} <span className="text-secondary fw-normal">(senin değerlerin)</span></div>
+          <HeatStrip cells={cats.map((c) => ({ key: c, value: <>{stripValue(me.stats[c] ?? null)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span></> }))} />
+          <div className="d-flex flex-column gap-2 mt-3">
+            {rows.map(({ o, h }) => (
+              <div key={o.team_key} className="fp-strip-card">
+                <div className="d-flex align-items-center gap-2 mb-2 small">
+                  <strong className="text-truncate">{o.name}</strong>
+                  {meTeam.opp === o.team_key && <span className="badge bg-info text-dark">gerçek</span>}
+                  <span className="ms-auto"><ScoreBadge h={h} /></span>
+                </div>
+                <HeatStrip cells={cats.map((c) => ({ key: c, value: stripValue(o.stats[c] ?? null), cls: resultHeat(h.res[c]),
+                  title: `${me.name}: ${me.stats[c] ?? '-'} / ${o.name}: ${o.stats[c] ?? '-'}` }))} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="table-responsive d-none d-lg-block">
           <table className="table table-sm table-hover text-center align-middle mb-0 small">
             <thead>
               <tr><th className="text-start">Rakip</th><th>Skor</th>{cats.map((c) => <th key={c}>{c}</th>)}</tr>
@@ -107,7 +131,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           </table>
         </div>
         <small className="text-secondary">
-          Renk {me.name} açısından: yeşil = kazanır, kırmızı = kaybeder, sarı = berabere. Hücrenin üzerine gelince iki değer görünür.
+          Renk {me.name} açısından: yeşil (teal) = kazanır, kırmızı = kaybeder, sarı/renksiz = berabere. Rakibin değerleri gösterilir.
         </small>
       </>
     )

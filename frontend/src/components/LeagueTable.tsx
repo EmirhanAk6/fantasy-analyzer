@@ -4,8 +4,10 @@ import { useTeams } from '../api/hooks'
 import type { Cat, Player, TeamSummary } from '../api/types'
 import { bridgeText, CAT_LABEL, CAT_TITLE, fmtCat, leagueRows, rankColor, type TeamTotals } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
+import { rankHeat, stripValue } from '../lib/strip'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
+import { HeatStrip, StripHeader } from './HeatStrip'
 import { InclusionSwitch, RosterLimitSwitch } from './Inclusion'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
@@ -98,7 +100,37 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
             <Alert small>NBA verisiyle eşleşmeyen {teams.data.unmatched.length} oyuncu: {teams.data.unmatched.join(', ')}</Alert>
           )}
           {leagueId && (
-            <div className="table-responsive">
+            <div className="d-lg-none">
+              <StripHeader labels={cats.map((c) => CAT_LABEL[c])} />
+              <div className="d-flex flex-column gap-2">
+                {rows.map((r, i) => {
+                  const t = r.team
+                  return (
+                    <div key={t.TEAM} className="fp-strip-card">
+                      <div className="d-flex align-items-center gap-2 mb-2">
+                        <span className="fp-display fs-5 text-secondary" style={{ width: 22 }}>{i + 1}</span>
+                        <div className="flex-grow-1" style={{ minWidth: 0 }}>
+                          <div className="fw-semibold text-truncate">{t.TEAM}<TeamInjuryBadge injured={t.INJURED} /></div>
+                          <div className="small text-secondary">
+                            {t.RECORD ? `${t.RECORD} · ` : ''}{mode === 'ros' ? `~${Math.round(r.gpRos)} maç` : `${r.players} oyuncu`}
+                            {r.dropped.length > 0 && ` · ✂ ${r.dropped.length}`}
+                          </div>
+                        </div>
+                        <span className="fp-display fs-4 tabular" style={{ color: r.z >= 0 ? 'var(--fp-accent-text)' : 'var(--fp-bad)' }}>{r.z.toFixed(1)}</span>
+                      </div>
+                      <HeatStrip cells={cats.map((c) => {
+                        const rank = num(r.ranks[c])
+                        return { key: c, value: <>{stripValue(r.values[c] ?? null, c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>#{rank}</span></>,
+                          cls: rankHeat(rank, n), dim: punts.includes(c), title: `${CAT_LABEL[c]}: ${cellValue(r.values[c], c, mode)} (#${rank})` }
+                      })} />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {leagueId && (
+            <div className="table-responsive d-none d-lg-block">
               <table className="table table-sm table-hover text-center align-middle mb-0">
                 <thead>
                   <tr>

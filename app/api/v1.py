@@ -173,13 +173,11 @@ def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
 @router.get("/players/{player_id}/games", response_model=schemas.PlayerGames, tags=["oyuncular"])
 def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
                  limit: int = Query(GAME_LOG_LIMIT, ge=1, le=GAME_LOG_LIMIT)):
-    """Oyuncunun bu sezonki son maçları (kutu skor). Yayındaki sitede sadece takas oylaması açık liglerde (league_id gerekli)."""
+    """Oyuncunun bu sezonki son maçları (kutu skor), yeniden eskiye."""
     if public.enabled():
-        if league_id not in vote_league_ids():
-            raise HTTPException(404, "Maç kayıtları bu ligde yayında değil.")
         _check_league(league_id)
         try:
-            items = public.player_games(player_id, league_id, limit)
+            items = public.player_games(player_id, limit, league_id)
         except public.NotPublished as e:
             raise HTTPException(503, str(e))
         except Exception as e:
