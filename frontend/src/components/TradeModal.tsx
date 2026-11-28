@@ -122,7 +122,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
         {side('B', 'Takım B (Senin Verdiklerin)', 'text-danger', selB, teamB, zB)}
       </div>
       <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3">
-        <ModeToggle variant="light" />
+        <ModeToggle />
         <InclusionSwitch id="incTrade" />
         <RosterLimitSwitch id="limitTrade" />
       </div>

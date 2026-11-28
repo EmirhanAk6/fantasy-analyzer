@@ -20,6 +20,9 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
 - Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
+  Tema `frontend/src/theme.css`: açık/koyu (`html[data-bs-theme]`, `lib/theme.ts`, `fp.theme`; yoksa sistem tercihi), teal vurgu (`--fp-accent`,
+  `.btn-accent`), Z ısı tonları (`.fp-heat-*`, `stats.heatClass`), yazı tipleri Inter + Barlow Condensed (`@fontsource`, npm; CSP yüzünden CDN yok).
+  Sabit koyu sınıflar (`bg-dark`, `table-dark`, `text-white`, `btn-outline-light`) kullanılmaz: renkler tema değişkenlerinden.
   Derleme çıktısı `frontend/dist` FastAPI tarafından sunulur; CDN kullanılmaz.
 
 ## Mimari
@@ -52,6 +55,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
+  - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
+    (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`; oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
     (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
@@ -59,7 +64,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
+    tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır

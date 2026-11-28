@@ -18,7 +18,7 @@ async function copy(text: string) {
 function CopyButton({ text, label = 'Kopyala' }: { text: string; label?: string }) {
   const [done, setDone] = useState(false)
   return (
-    <button className="btn btn-sm btn-outline-light text-nowrap" onClick={async () => { if (await copy(text)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
+    <button className="btn btn-sm btn-outline-secondary text-nowrap" onClick={async () => { if (await copy(text)) { setDone(true); setTimeout(() => setDone(false), 1500) } }}>
       {done ? '✓ Kopyalandı' : label}
     </button>
   )
@@ -87,7 +87,7 @@ export function AdminView({ leagueId }: { leagueId: string }) {
         <p className="text-secondary small">Render'daki <code>ADMIN_KEY</code> değerini gir. Bu tarayıcıda saklanır.</p>
         <form className="d-flex gap-2" onSubmit={(e) => { e.preventDefault(); setAdminKey(draft.trim()) }}>
           <input type="password" className="form-control" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Yönetici anahtarı" />
-          <button className="btn btn-warning" type="submit">Giriş</button>
+          <button className="btn btn-accent" type="submit">Giriş</button>
         </form>
       </div>
     )

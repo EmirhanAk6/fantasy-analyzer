@@ -1,14 +1,14 @@
 import type { InjuredPlayer, Player } from '../api/types'
-import { expectedTitle, formTrend, isExpected, isOut, zColor } from '../lib/stats'
+import { expectedTitle, formTrend, heatClass, isExpected, isOut } from '../lib/stats'
 import type { Cat } from '../api/types'
 
 export function ZBadge({ z }: { z: number }) {
-  return <span className={`badge ${z >= 0 ? 'bg-success' : 'bg-danger'}`}>{z.toFixed(2)}</span>
+  return <span className="fp-display fs-5 tabular" style={{ color: z >= 0 ? 'var(--fp-accent-text)' : 'var(--fp-bad)' }}>{z.toFixed(2)}</span>
 }
 
-/** Değeri Z-skora göre renklendirir. */
+/** Değeri Z-skora göre ısı tonuyla gösterir. */
 export function ZText({ z, children }: { z: number; children: React.ReactNode }) {
-  return <span style={zColor(z)}>{children}</span>
+  return <span className={heatClass(z)}>{children}</span>
 }
 
 export function TrendBadge({ player, punts, cats }: { player: Player; punts: Cat[]; cats?: Cat[] }) {
@@ -35,7 +35,7 @@ export function InjuryBadge({ player }: { player: Player }) {
   let cls = 'bg-warning text-dark'
   if (st === 'Out For Season') {
     label = 'SEZON'
-    cls = 'bg-dark border border-danger text-danger'
+    cls = 'bg-body border border-danger text-danger'
   } else if (isOut(st)) {
     label = 'O'
     cls = 'bg-danger'

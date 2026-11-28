@@ -35,7 +35,7 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
       <div className="row g-2 mb-3 align-items-center">
         <div className="col-lg-6"><PuntFilters /></div>
         <div className="col-lg-6 text-lg-end">
-          <input className="form-control form-control-sm bg-dark text-white d-inline-block w-auto" placeholder="🔎 Oyuncu ara"
+          <input className="form-control form-control-sm d-inline-block w-auto" placeholder="🔎 Oyuncu ara"
             value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Oyuncu ara" />
         </div>
       </div>
@@ -46,13 +46,13 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
         </div>
         <div className="col-lg-6 text-lg-end">
           <label htmlFor="teamFilter" className="me-2"><strong>Fantazi Takım:</strong></label>
-          <select id="teamFilter" className="form-select form-select-sm d-inline-block w-auto bg-dark text-white" value={team}
+          <select id="teamFilter" className="form-select form-select-sm d-inline-block w-auto" value={team}
             onChange={(e) => setTeamFilter(e.target.value)}>
             <option value="">Tüm Oyuncular</option>
             <option value="__FA__">Sadece Free Agent</option>
             {teams.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          <select className="form-select form-select-sm d-inline-block w-auto bg-dark text-white ms-2" value={injuryFilter}
+          <select className="form-select form-select-sm d-inline-block w-auto ms-2" value={injuryFilter}
             onChange={(e) => setInjuryFilter(e.target.value as InjuryFilter)} aria-label="Sakatlık filtresi">
             <option value="">Sakatlık: Hepsi</option>
             <option value="healthy">Sadece sağlam</option>

@@ -3,9 +3,9 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError } from './api/client'
 import type { League } from './api/types'
-import { useConfig, useLeague, useLeagues, useMatchups, usePlayers } from './api/hooks'
+import { useConfig, useLeague, useLeagues, useMatchups, usePlayers, useVoterMe } from './api/hooks'
 import { Alert } from './components/Badges'
-import { BASE_VIEWS, NavBar, VIEW_HASH, type View } from './components/NavBar'
+import { BASE_VIEWS, NavBar, VIEW_HASH, VIEW_TEXT, type View } from './components/NavBar'
 import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
 import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
@@ -67,6 +67,9 @@ export default function App() {
   const views: View[] = voteEnabled
     ? [...BASE_VIEWS, 'vote', ...(readStorage('fp.adminKey', '') || view === 'admin' ? ['admin' as View] : [])]
     : BASE_VIEWS
+  // Oyunu bekleyen oylama sayısı (menüde rozet)
+  const voter = useVoterMe(voteEnabled ? voteToken : null)
+  const waitingVotes = voter.data?.league_id === leagueId ? voter.data.polls.filter((p) => p.can_vote).length : 0
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
   const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
@@ -154,9 +157,10 @@ export default function App() {
 
   return (
     <>
+      <div className="fp-shell">
       <NavBar view={view} views={views} leagues={navLeagues} isPublic={isPublic} leagueName={leagueName}
-        onSelectLeague={isPublic ? openLeague : undefined} showViews={!gate} />
-      <div className="container-fluid px-4 pb-4">
+        onSelectLeague={isPublic ? openLeague : undefined} showViews={!gate} badges={{ vote: waitingVotes }} />
+      <main className="fp-main">
         {gate}
         {!gate && <>
         {leagues.error && !isPublic && (
@@ -167,6 +171,7 @@ export default function App() {
           </Alert>
         )}
 
+        {(view === 'players' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
         {(view === 'vote' || view === 'admin') && (
@@ -186,6 +191,7 @@ export default function App() {
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}
         </>}
+      </main>
       </div>
 
       {tradeOpen && !gate && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}

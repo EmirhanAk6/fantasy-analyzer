@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
-  tradeImpact, zColor, isExpected, rawVal, expectedTitle,
+  tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
   availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
 } from './stats'
 
@@ -45,10 +45,15 @@ describe('stats', () => {
     expect(fmtVal(12.6, 'tot')).toBe('13')
   })
 
-  it('zColor eşikleri', () => {
-    expect(zColor(2).color).toBe('#28a745')
-    expect(zColor(0).color).toBe('#ffffff')
-    expect(zColor(-2).fontWeight).toBe(700)
+  it('Z ısı tonu ve sıra rengi eşikleri', () => {
+    expect(heatClass(2)).toBe('fp-heat fp-heat-p2')
+    expect(heatClass(0.6)).toBe('fp-heat fp-heat-p1')
+    expect(heatClass(0)).toBe('fp-heat')
+    expect(heatClass(-0.6)).toBe('fp-heat fp-heat-n1')
+    expect(heatClass(-2)).toBe('fp-heat fp-heat-n2')
+    expect(rankColor(1, 12)).toBe('var(--fp-good)')
+    expect(rankColor(6, 12)).toBe('inherit')
+    expect(rankColor(12, 12)).toBe('var(--fp-bad)')
   })
 
   it('takas: TOV azalması iyi, yüzdeler isabet/denemeden', () => {

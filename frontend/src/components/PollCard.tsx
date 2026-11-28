@@ -225,8 +225,8 @@ function PackageCompare({ poll, snap, mode }: { poll: Poll; snap: Snapshot; mode
   const winsA = rows.filter((r) => r.winner === 'a').length
   const winsB = rows.filter((r) => r.winner === 'b').length
   const cell = (v: number | null, sub: string | null, win: boolean, c: Cat) => (
-    <td className={win ? 'text-success fw-bold' : ''}>
-      {fmtSnap(v, c, mode)}{win && ' ▲'}
+    <td className={win ? '' : 'text-secondary'}>
+      <span className={win ? 'fp-win' : ''}>{fmtSnap(v, c, mode)}</span>
       {sub && <div className="text-secondary fw-normal" style={{ fontSize: 11 }}>{sub}</div>}
     </td>
   )
@@ -240,7 +240,7 @@ function PackageCompare({ poll, snap, mode }: { poll: Poll; snap: Snapshot; mode
         Her sütun o takımın verdiği oyuncuların toplamı ({SNAP_MODES.find((m) => m.id === mode)?.label.toLocaleLowerCase('tr-TR')}).
         Yüzdeler toplam isabet / toplam denemeden.
       </div>
-      <table className="table table-sm text-center align-middle mb-0" style={{ maxWidth: 560 }}>
+      <table className="table table-sm table-borderless text-center align-middle mb-3" style={{ maxWidth: 560 }}>
         <thead>
           <tr>
             <th className="small" style={{ width: "40%", wordBreak: "break-word" }}>{poll.team_a.team_name}</th>
@@ -377,8 +377,8 @@ function VoteBox({ poll, onVote }: { poll: Poll; onVote?: (v: VoteChoice, reason
   return (
     <div>
       <div className="d-flex gap-2 mb-2">
-        <button className={`btn flex-fill ${choice === 'approve' ? 'btn-success' : 'btn-outline-success'}`} onClick={() => { setChoice('approve'); setError('') }}>✅ Onayla</button>
-        <button className={`btn flex-fill ${choice === 'veto' ? 'btn-danger' : 'btn-outline-danger'}`} onClick={() => { setChoice('veto'); setError('') }}>❌ Veto</button>
+        <button className={`btn btn-lg flex-fill ${choice === 'approve' ? 'btn-accent' : 'btn-outline-secondary'}`} onClick={() => { setChoice('approve'); setError('') }}>✅ Onayla</button>
+        <button className={`btn btn-lg flex-fill ${choice === 'veto' ? 'btn-danger' : 'btn-outline-danger'}`} onClick={() => { setChoice('veto'); setError('') }}>❌ Veto</button>
       </div>
       <textarea className="form-control form-control-sm mb-2" rows={2} maxLength={280} placeholder="Gerekçe (isteğe bağlı, sonuçla birlikte herkes görür)"
         value={reason} onChange={(e) => setReason(e.target.value)} />
@@ -418,62 +418,94 @@ function Results({ poll }: { poll: Poll }) {
 }
 
 /** Oylama ayrıntısı: takas, oyuncu istatistikleri (tek tek + toplam), maç kayıtları, sakatlık, lig sırası, oy / sonuç. */
+type Section = 'package' | 'players' | 'injuries'
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: 'package', label: 'Paket' }, { id: 'players', label: 'Oyuncular' }, { id: 'injuries', label: 'Sakatlık' },
+]
+
+/** Üstteki tabela: kim ne veriyor (VS), oy ilerlemesi ve kalan süre. */
+function Scoreboard({ poll }: { poll: Poll }) {
+  const progress = poll.voter_count ? Math.round((poll.votes_cast / poll.voter_count) * 100) : 0
+  const names = (side: Poll['team_a']) => side.gives.map((p) => <div key={p.name} className="fw-semibold">{p.name}</div>)
+  return (
+    <div className="fp-board p-3 mb-3">
+      <div className="d-flex justify-content-between align-items-center small mb-2">
+        <span className="text-secondary">Takas oylaması #{poll.id}</span>
+        <PollStatusBadge poll={poll} />
+      </div>
+      <div className="d-grid align-items-center gap-2" style={{ gridTemplateColumns: '1fr auto 1fr' }}>
+        <div className="min-w-0">
+          <div className="small text-secondary text-truncate">{poll.team_a.team_name} verir</div>
+          {names(poll.team_a)}
+        </div>
+        <div className="fp-display fs-3 opacity-75">VS</div>
+        <div className="text-end min-w-0">
+          <div className="small text-secondary text-truncate">{poll.team_b.team_name} verir</div>
+          {names(poll.team_b)}
+        </div>
+      </div>
+      {poll.status === 'open' && (
+        <>
+          <div className="mt-3 rounded-pill overflow-hidden" style={{ height: 8, background: 'rgba(255,255,255,.15)' }}>
+            <div style={{ width: `${progress}%`, height: '100%', background: 'var(--fp-accent)' }} />
+          </div>
+          <div className="d-flex justify-content-between small mt-1 opacity-75">
+            <span>{poll.votes_cast} / {poll.voter_count} oy · sonuç bitince açılır</span>
+            <span>⏱ {timeLeft(poll.closes_at)}</span>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Oylama: tabela, görünüm seçici, paket karşılaştırması, oyuncular (maç kayıtları), sakatlık, lig sırası, oy / sonuç.
+ *  Telefonda bölümler sekmeli (Paket / Oyuncular / Sakatlık), masaüstünde hepsi alt alta. */
 export function PollCard({ poll, players, onVote }: {
   poll: Poll; players: Player[]; onVote?: (v: VoteChoice, reason: string) => Promise<void>
 }) {
   const [mode, setMode] = useState<SnapMode>('avg')
+  const [section, setSection] = useState<Section>('package')
   const snap = poll.snapshot as Snapshot | undefined
   const current = new Map(players.map((p) => [p.PLAYER_ID, p]))
-  const progress = poll.voter_count ? Math.round((poll.votes_cast / poll.voter_count) * 100) : 0
+  const show = (s: Section) => `${section === s ? '' : 'd-none'} d-md-block`
   return (
-    <div className="card mb-4">
-      <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-          <div className="small text-secondary">Takas oylaması #{poll.id}</div>
-          <div className="fw-bold">{poll.team_a.team_name} ⇄ {poll.team_b.team_name}</div>
-        </div>
-        <div className="d-flex align-items-center gap-2">
-          {poll.status === 'open' && <span className="badge text-bg-light">⏱ {timeLeft(poll.closes_at)}</span>}
-          <PollStatusBadge poll={poll} />
-        </div>
-      </div>
-      <div className="card-body">
-        {snap?.sides ? (
-          <>
-            <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Görünüm">
-              {SNAP_MODES.map((m) => (
-                <button key={m.id} className={`btn btn-outline-info ${mode === m.id ? 'active' : ''}`} onClick={() => setMode(m.id)}>{m.label}</button>
-              ))}
-            </div>
+    <div className="fp-card p-3 p-md-4 mb-4">
+      <Scoreboard poll={poll} />
+      {snap?.sides ? (
+        <>
+          <div className="d-flex flex-wrap gap-2 align-items-center mb-3">
+            {SNAP_MODES.map((m) => (
+              <button key={m.id} className={`fp-chip ${mode === m.id ? 'active' : ''}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>{m.label}</button>
+            ))}
+          </div>
+          <div className="fp-segment d-md-none mb-3" role="tablist">
+            {SECTIONS.map((x) => (
+              <button key={x.id} role="tab" aria-selected={section === x.id} className={section === x.id ? 'active' : ''} onClick={() => setSection(x.id)}>{x.label}</button>
+            ))}
+          </div>
+          <div className={show('package')}>
+            <PackageCompare poll={poll} snap={snap} mode={mode} />
+            <Impact snap={snap} />
+          </div>
+          <div className={show('players')}>
             <SideTable title={`${poll.team_a.team_name} verir`} side={snap.sides.a} cats={snap.cats} mode={mode} current={current} />
             <SideTable title={`${poll.team_b.team_name} verir`} side={snap.sides.b} cats={snap.cats} mode={mode} current={current} />
             <div className="small text-secondary mb-3">Oyuncuya dokununca son maçları açılır. İstatistikler oylama açıldığı ana aittir.</div>
-            <PackageCompare poll={poll} snap={snap} mode={mode} />
+          </div>
+          <div className={show('injuries')}>
             <Injuries snap={snap} current={current} players={players} />
-            <Impact snap={snap} />
-          </>
-        ) : (
-          <div className="mb-3">
-            <div>{poll.team_a.team_name} verir: {poll.team_a.gives.map((p) => p.name).join(', ')}</div>
-            <div>{poll.team_b.team_name} verir: {poll.team_b.gives.map((p) => p.name).join(', ')}</div>
           </div>
-        )}
+        </>
+      ) : null}
 
-        {poll.status === 'open' && (
-          <div className="mb-3">
-            <div className="d-flex justify-content-between small mb-1">
-              <span className="text-secondary">Oy durumu</span>
-              <strong>{poll.votes_cast}/{poll.voter_count} oy kullanıldı</strong>
-            </div>
-            <div className="progress" style={{ height: 6 }}><div className="progress-bar" style={{ width: `${progress}%` }} /></div>
-            <div className="small text-secondary mt-1">
-              🔒 Sonuçlar ve kimin ne oy verdiği oylama bitince görünür. Takasın geçmesi için {poll.required_approvals} onay gerekir.
-            </div>
-          </div>
-        )}
-        <VoteBox poll={poll} onVote={onVote} />
-        <Results poll={poll} />
-      </div>
+      {poll.status === 'open' && (
+        <div className="small text-secondary mb-2">
+          🔒 Sonuçlar ve kimin ne oy verdiği oylama bitince görünür. Takasın geçmesi için {poll.required_approvals} onay gerekir.
+        </div>
+      )}
+      <VoteBox poll={poll} onVote={onVote} />
+      <Results poll={poll} />
     </div>
   )
 }
