@@ -362,8 +362,8 @@ def _vote_call(fn, *args, **kwargs):
         raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
 
 
-def _voter(token):
-    return _vote_call(votes.identify, token)
+def _voter(token, device):
+    return _vote_call(votes.identify, token, device)
 
 
 _admin_fails = {}  # adres -> [hatalı deneme zamanları]
@@ -392,27 +392,30 @@ def _admin(request: Request, key: str | None):
 
 
 @router.get("/vote/me", response_model=schemas.VoterMe, tags=["oylama"])
-def vote_me(x_vote_token: str | None = Header(None)):
-    """Kişisel linkin sahibi ve ligin oylamaları (açıkken sonuçlar gizli)."""
-    me = _voter(x_vote_token)
+def vote_me(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Kişisel linkin sahibi ve ligin oylamaları (açıkken sonuçlar gizli). İlk açılışta link bu cihaza bağlanır."""
+    me = _voter(x_vote_token, x_device_id)
     return {**me, "polls": _vote_call(votes.list_polls, me["league_id"], me)}
 
 
 @router.get("/polls/{poll_id}", response_model=schemas.Poll, tags=["oylama"])
 def get_poll(poll_id: int, request: Request, x_vote_token: str | None = Header(None),
-             x_admin_key: str | None = Header(None)):
-    """Oylamanın ayrıntısı (anlık görüntü dahil). Kişisel link ya da yönetici anahtarı gerekir."""
+             x_device_id: str | None = Header(None), x_admin_key: str | None = Header(None)):
+    """Oylamanın ayrıntısı (anlık görüntü dahil). Kişisel link (+ cihaz) ya da yönetici anahtarı gerekir."""
     if x_vote_token:
-        return _vote_call(votes.get_poll, poll_id, _voter(x_vote_token))
+        return _vote_call(votes.get_poll, poll_id, _voter(x_vote_token, x_device_id))
     _admin(request, x_admin_key)
     return _vote_call(votes.get_poll, poll_id)
 
 
 @router.post("/polls/{poll_id}/vote", response_model=schemas.Poll, status_code=201, tags=["oylama"])
-def post_vote(poll_id: int, body: schemas.VoteIn, x_vote_token: str | None = Header(None)):
+def post_vote(poll_id: int, body: schemas.VoteIn, request: Request, x_vote_token: str | None = Header(None),
+              x_device_id: str | None = Header(None)):
     """Tek seferlik oy: verildikten sonra değiştirilemez (ikinci deneme 409)."""
-    me = _voter(x_vote_token)
-    return _vote_call(votes.cast_vote, poll_id, me, body.vote, body.reason)
+    from app.security import client_key
+
+    me = _voter(x_vote_token, x_device_id)
+    return _vote_call(votes.cast_vote, poll_id, me, body.vote, body.reason, client_key(request))
 
 
 @router.get("/admin/polls", response_model=schemas.PollList, tags=["oylama"])
@@ -453,7 +456,8 @@ def admin_managers(request: Request, league_id: str = Query(pattern=r"^\d+$"), x
 
 @router.post("/admin/managers", response_model=schemas.ManagerSaved, tags=["oylama"])
 def admin_save_manager(body: schemas.ManagerIn, request: Request, x_admin_key: str | None = Header(None)):
-    """Görünen adı kaydeder; ilk kez ya da rotate=true ise yeni link anahtarı üretir (yanıtta bir kez görünür)."""
+    """Görünen adı kaydeder; ilk kez ya da rotate=true ise yeni link anahtarı üretir (yanıtta bir kez görünür).
+    reset_device=true: link yeni cihazda açılabilsin (telefon değişti, tarayıcı verisi silindi)."""
     _admin(request, x_admin_key)
     _check_league(body.league_id)
-    return _vote_call(votes.save_manager, body.league_id, body.team_key, body.display_name, body.rotate)
+    return _vote_call(votes.save_manager, body.league_id, body.team_key, body.display_name, body.rotate, body.reset_device)

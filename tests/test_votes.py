@@ -45,8 +45,9 @@ def _open(c, a="1", b="2"):
     return r.json()
 
 
-def _tok(t):
-    return {"X-Vote-Token": t}
+def _tok(t, device=None):
+    """Kişisel link başlıkları; cihaz verilmezse her link kendi cihazından açılır."""
+    return {"X-Vote-Token": t, "X-Device-Id": device or f"cihaz-{t[:24]}-0123456789"}
 
 
 def test_admin_key_required(site, monkeypatch):
@@ -163,3 +164,56 @@ def test_only_vote_leagues(site, monkeypatch):
     assert site.get("/api/v1/config").json()["vote_league_ids"] == []
     # Diğer yazma uçları yayın modunda hâlâ kapalı
     assert site.post("/api/v1/players", json={}).status_code == 405
+
+
+def test_link_bound_to_first_device(site):
+    tok = _link(site, "3", "Ahmet")
+    phone, laptop = "telefon-0123456789abcdef", "bilgisayar-0123456789ab"
+    assert site.get("/api/v1/vote/me", headers={"X-Vote-Token": tok}).status_code == 400  # cihaz kimliği yok
+    assert site.get("/api/v1/vote/me", headers=_tok(tok, phone)).status_code == 200
+    r = site.get("/api/v1/vote/me", headers=_tok(tok, laptop))
+    assert r.status_code == 403 and "başka bir cihaza bağlı" in r.json()["detail"]
+    teams = {t["team_key"]: t for t in site.get("/api/v1/admin/managers?league_id=123", headers=ADMIN).json()["items"]}
+    assert teams["3"]["has_device"] and teams["3"]["device_bound_at"] and not teams["4"]["has_device"]
+
+    # Yönetici cihazı sıfırlar: link yeni cihaza bağlanır, eski cihaz artık giremez
+    r = site.post("/api/v1/admin/managers", headers=ADMIN, json={"league_id": "123", "team_key": "3", "reset_device": True})
+    assert r.status_code == 200 and r.json()["token"] is None
+    assert site.get("/api/v1/vote/me", headers=_tok(tok, laptop)).status_code == 200
+    assert site.get("/api/v1/vote/me", headers=_tok(tok, phone)).status_code == 403
+    # Yeni link de cihaz bağını kaldırır
+    new = _link(site, "3", rotate=True)
+    assert site.get("/api/v1/vote/me", headers=_tok(new, phone)).status_code == 200
+
+
+def test_one_device_one_team(site):
+    t3, t4 = _link(site, "3"), _link(site, "4")
+    device = "ortak-cihaz-0123456789"
+    assert site.get("/api/v1/vote/me", headers=_tok(t3, device)).status_code == 200
+    pid = _open(site)["id"]
+    # Aynı tarayıcıdan ikinci takımın linki: ne giriş ne oy
+    r = site.get("/api/v1/vote/me", headers=_tok(t4, device))
+    assert r.status_code == 403 and "Team 2" in r.json()["detail"]
+    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4, device), json={"vote": "approve"}).status_code == 403
+    # İkinci link başka cihazda çalışır
+    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "approve"}).status_code == 201
+
+
+def test_same_network_flagged_after_close(site):
+    t3, t4 = _link(site, "3"), _link(site, "4")
+    pid = _open(site)["id"]
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
+    open_view = site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()
+    assert open_view["votes"] is None  # açıkken hiçbir şey sızmaz
+    done = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto"}).json()
+    # Test istemcisinde iki oy da aynı adresten gelir
+    assert [v["same_network"] for v in done["votes"]] == [True, True]
+
+
+def test_ip_hash_is_keyed():
+    from app.services.votes import hash_ip
+
+    assert hash_ip("1.2.3.4") == hash_ip("1.2.3.4") != hash_ip("1.2.3.5")
+    import hashlib
+    assert hash_ip("1.2.3.4") != hashlib.sha256(b"1.2.3.4").hexdigest()
+    assert hash_ip(None) is None

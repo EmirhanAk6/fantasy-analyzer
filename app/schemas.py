@@ -253,6 +253,7 @@ class PollVoteOut(BaseModel):
     team_key: str
     team_name: str
     display_name: str | None = Field(None, description="Yöneticinin görünen adı")
+    same_network: bool = Field(False, description="Aynı ağdan (adresten) başka bir takım da oy verdi")
     vote: Literal["approve", "veto"] | None = Field(None, description="None: oy vermedi")
     reason: str | None = None
 
@@ -315,6 +316,8 @@ class Manager(BaseModel):
     display_name: str | None = None
     has_link: bool
     link_created_at: datetime | None = None
+    has_device: bool = Field(False, description="Link bir cihaza bağlandı (ilk açılış)")
+    device_bound_at: datetime | None = None
 
 
 class ManagerList(BaseModel):
@@ -325,7 +328,8 @@ class ManagerIn(BaseModel):
     league_id: str = Field(pattern=r"^\d+$")
     team_key: str = Field(max_length=64)
     display_name: str | None = Field(None, max_length=100)
-    rotate: bool = Field(False, description="Yeni link üret (eskisi geçersiz olur)")
+    rotate: bool = Field(False, description="Yeni link üret (eskisi geçersiz olur, cihaz bağı da kalkar)")
+    reset_device: bool = Field(False, description="Cihaz bağını kaldır: link açıldığı ilk cihaza yeniden bağlanır")
 
 
 class ManagerSaved(BaseModel):

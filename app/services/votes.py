@@ -2,6 +2,10 @@
 
 - Kimlik: her takım yöneticisine kalıcı kişisel link verilir (anahtar). Veritabanında sadece SHA-256 özeti tutulur;
   link sızarsa yönetici yeniler, eski anahtar geçersiz olur.
+- Cihaz kilidi: tarayıcı rastgele bir cihaz kimliği gönderir (X-Device-Id). Link ilk açıldığı cihaza bağlanır, başka cihazda
+  çalışmaz; bir cihaz ligde tek takıma bağlı olabilir (aynı tarayıcıdan iki link kullanılamaz). Yönetici cihazı sıfırlayabilir.
+- Aynı ağ: her oyun geldiği adresin HMAC özeti saklanır (adresin kendisi değil). Aynı ağdan birden fazla takım oy verdiyse
+  sonuçta işaretlenir; engellenmez (mobil operatörlerde ve aynı evde farklı kişiler aynı adresi paylaşabilir).
 - Oylamayı sadece yönetici (ADMIN_KEY) açar. Seçmenler açılışta sabitlenir: ligdeki takımlar, takasın iki tarafı hariç.
 - Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
   onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu.
@@ -9,6 +13,7 @@
   Sonuç: onay ≥ VOTE_REQUIRED_APPROVALS → passed, değilse rejected.
 """
 import hashlib
+import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -23,6 +28,7 @@ from app.config import (
     VOTE_REASON_MAX,
     VOTE_REQUIRED_APPROVALS,
     VOTE_TOKEN_BYTES,
+    admin_key,
     vote_league_ids,
 )
 from app.db import session as db
@@ -69,6 +75,23 @@ def hash_token(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+DEVICE_RE = re.compile(r"^[A-Za-z0-9_-]{16,100}$")
+
+
+def hash_device(device_id):
+    if not device_id or not DEVICE_RE.match(device_id):
+        raise VoteError(400, "Cihaz kimliği eksik. Sayfayı yenile; sorun sürerse tarayıcının site verilerine izin ver.")
+    return hashlib.sha256(f"cihaz:{device_id}".encode("utf-8")).hexdigest()
+
+
+def hash_ip(ip):
+    """Adresin anahtarlı özeti: aynı ağ karşılaştırılır ama adres geri çıkarılamaz (IPv4 düz SHA-256 ile denenerek bulunurdu)."""
+    if not ip:
+        return None
+    key = (admin_key() or "fantazi-oylama").encode("utf-8")
+    return hmac.new(key, ip.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 # ---------- Ligin takımları ----------
 def team_key(info, name):
     """Yahoo takım numarası: sayfa okumasında team_id (3), API'de team_key (466.l.37808.t.3). İkisi de "3" olur."""
@@ -98,12 +121,14 @@ def managers(league_id):
         m = rows.get(t["team_key"])
         out.append({"team_key": t["team_key"], "team_name": t["team_name"],
                     "display_name": (m.display_name if m else None) or t["manager"] or None,
-                    "has_link": m is not None, "link_created_at": _aware(m.updated_at) if m else None})
+                    "has_link": m is not None, "link_created_at": _aware(m.updated_at) if m else None,
+                    "has_device": bool(m and m.device_hash), "device_bound_at": _aware(m.device_bound_at) if m else None})
     return out
 
 
-def save_manager(league_id, key, display_name=None, rotate=False):
-    """Yöneticinin görünen adını kaydeder; rotate ya da ilk kez ise yeni anahtar üretir ve (bir kez) döndürür."""
+def save_manager(league_id, key, display_name=None, rotate=False, reset_device=False):
+    """Yöneticinin görünen adını kaydeder; rotate ya da ilk kez ise yeni anahtar üretir ve (bir kez) döndürür.
+    Yeni anahtar ve reset_device cihaz bağını kaldırır: link açıldığı ilk cihaza yeniden bağlanır."""
     _require_league(league_id)
     team = next((t for t in league_teams(league_id) if t["team_key"] == key), None)
     if team is None:
@@ -125,20 +150,39 @@ def save_manager(league_id, key, display_name=None, rotate=False):
             if token:
                 m.token_hash = hash_token(token)
                 m.updated_at = _now()
+            if token or reset_device:
+                m.device_hash, m.device_bound_at = None, None
         s.commit()
         return {"team_key": key, "team_name": m.team_name, "display_name": m.display_name, "token": token}
 
 
-def identify(token):
-    """Anahtarın sahibi {league_id, team_key, team_name, display_name} ya da VoteError(401)."""
+def identify(token, device_id):
+    """Anahtarın sahibi {league_id, team_key, team_name, display_name, device_hash}.
+    401: link geçersiz; 403: link başka cihaza bağlı ya da bu cihaz başka takıma bağlı. İlk kullanımda cihaza bağlar."""
     if not token or len(token) > 100:
         raise VoteError(401, "Kişisel link gerekli.")
+    device = hash_device(device_id)
     with Session(_engine()) as s:
         m = s.scalar(select(LeagueManager).where(LeagueManager.token_hash == hash_token(token)))
         if m is None or not enabled_for(m.league_id):
             raise VoteError(401, "Link geçersiz ya da yenilenmiş. Yeni linki lig yöneticisinden iste.")
+        if m.device_hash and m.device_hash != device:
+            raise VoteError(403, "Bu link başka bir cihaza bağlı. Linki ilk açtığın cihazdan gir; "
+                                 "cihaz değiştirdiysen lig yöneticisinden cihazını sıfırlamasını iste.")
+        if not m.device_hash:
+            other = s.scalar(select(LeagueManager).where(
+                LeagueManager.league_id == m.league_id, LeagueManager.device_hash == device, LeagueManager.id != m.id))
+            if other is not None:
+                raise VoteError(403, f"Bu cihaz ligde başka bir takıma ({other.team_name}) bağlı. "
+                                     "Bir cihazdan sadece bir takım oy verebilir.")
+            m.device_hash, m.device_bound_at = device, _now()
+            try:
+                s.commit()
+            except IntegrityError:  # aynı anda iki linkle bağlanma denemesi
+                s.rollback()
+                raise VoteError(403, "Bu cihaz ligde başka bir takıma bağlı. Bir cihazdan sadece bir takım oy verebilir.")
         return {"league_id": m.league_id, "team_key": m.team_key, "team_name": m.team_name,
-                "display_name": m.display_name or m.team_name}
+                "display_name": m.display_name or m.team_name, "device_hash": m.device_hash}
 
 
 # ---------- Oylamalar ----------
@@ -228,7 +272,12 @@ def _poll_out(poll, votes, me=None, detail=False, names=None):
         out["vetoes"] = sum(1 for v in by_team.values() if v.vote == "veto")
         if detail:
             names = names or {}
+            nets = {}
+            for v in by_team.values():
+                if v.ip_hash:
+                    nets[v.ip_hash] = nets.get(v.ip_hash, 0) + 1
             out["votes"] = [{"team_key": v["team_key"], "team_name": v["team_name"], "display_name": names.get(v["team_key"]),
+                             "same_network": bool(v["team_key"] in by_team and nets.get(by_team[v["team_key"]].ip_hash, 0) > 1),
                              "vote": by_team[v["team_key"]].vote if v["team_key"] in by_team else None,
                              "reason": by_team[v["team_key"]].reason if v["team_key"] in by_team else None}
                             for v in poll.voters]
@@ -271,7 +320,7 @@ def get_poll(poll_id, me=None, league_id=None):
         return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id))
 
 
-def cast_vote(poll_id, me, vote, reason=None):
+def cast_vote(poll_id, me, vote, reason=None, ip=None):
     """Tek seferlik oy. 409: zaten oy verdi ya da oylama bitti; 403: seçmen değil."""
     if vote not in VOTES:
         raise VoteError(400, "Oy 'approve' ya da 'veto' olmalı.")
@@ -288,7 +337,8 @@ def cast_vote(poll_id, me, vote, reason=None):
             raise VoteError(403, "Bu oylamada oy hakkın yok.")
         if any(v.team_key == me["team_key"] for v in votes):
             raise VoteError(409, "Bu oylamada zaten oy verdin.")
-        s.add(PollVote(poll_id=poll.id, team_key=me["team_key"], vote=vote, reason=reason, created_at=_now()))
+        s.add(PollVote(poll_id=poll.id, team_key=me["team_key"], vote=vote, reason=reason, created_at=_now(),
+                       device_hash=me.get("device_hash"), ip_hash=hash_ip(ip)))
         try:
             s.flush()
         except IntegrityError:  # aynı anda iki istek

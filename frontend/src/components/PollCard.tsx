@@ -257,6 +257,12 @@ function Results({ poll }: { poll: Poll }) {
             <strong>{v.team_name}</strong>{v.display_name && <span className="text-secondary"> ({v.display_name})</span>}:{' '}
             {v.vote === 'approve' ? <span className="text-success">✅ Onay</span> : v.vote === 'veto' ? <span className="text-danger">❌ Veto</span> : <span className="text-secondary">oy vermedi</span>}
             {v.reason && <span className="text-secondary"> · “{v.reason}”</span>}
+            {v.same_network && (
+              <span className="badge text-bg-warning ms-1" style={{ cursor: 'help' }}
+                title="Bu oy, başka bir takımın oyuyla aynı ağdan (internet adresinden) geldi. Aynı evde ya da aynı mobil operatörde olmak da buna yol açabilir.">
+                ⚠ aynı ağ
+              </span>
+            )}
           </li>
         ))}
       </ul>

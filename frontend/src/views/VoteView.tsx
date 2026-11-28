@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 
+import { ApiError } from '../api/client'
 import { castVote, usePoll, useVoterMe } from '../api/hooks'
 import type { Player, Poll, VoteChoice } from '../api/types'
 import { Alert } from '../components/Badges'
 import { PollCard, PollStatusBadge } from '../components/PollCard'
+import { readStorage, writeStorage } from '../lib/storage'
 import { timeLeft } from '../lib/vote'
 
 /** Tek oylama: ayrıntı (anlık görüntü) ayrıca yüklenir; oy verilince liste ve ayrıntı yenilenir. */
@@ -35,8 +37,11 @@ function PollItem({ summary, token, players, defaultOpen }: { summary: Poll; tok
 }
 
 /** Kişisel linkle açılan oylama sayfası: "Merhaba Ahmet · Takım", açık oylamalar ve geçmiş sonuçlar. */
-export function VoteView({ token, leagueId, players }: { token: string | null; leagueId: string; players: Player[] }) {
+export function VoteView({ token, setToken, leagueId, players }: {
+  token: string | null; setToken: (t: string | null) => void; leagueId: string; players: Player[]
+}) {
   const me = useVoterMe(token)
+  const previous = readStorage<string | null>('fp.voteTokenPrev', null)
   if (!token) {
     return (
       <Alert kind="info">
@@ -46,7 +51,22 @@ export function VoteView({ token, leagueId, players }: { token: string | null; l
     )
   }
   if (me.isLoading) return <div className="text-secondary">Yükleniyor…</div>
-  if (me.error) return <Alert>{me.error.message}</Alert>
+  if (me.error) {
+    // Bu cihaz başka takıma bağlıysa ve önceden kendi linki açılmışsa ona dönülebilir
+    const canRestore = me.error instanceof ApiError && me.error.status === 403 && previous && previous !== token
+    return (
+      <Alert>
+        {me.error.message}
+        {canRestore && (
+          <div className="mt-2">
+            <button className="btn btn-sm btn-dark" onClick={() => { writeStorage('fp.voteTokenPrev', null); setToken(previous) }}>
+              Kendi linkime dön
+            </button>
+          </div>
+        )}
+      </Alert>
+    )
+  }
   const data = me.data!
   if (data.league_id !== leagueId) {
     return <Alert kind="info">Bu link başka bir ligin oylamaları için (lig {data.league_id}).</Alert>

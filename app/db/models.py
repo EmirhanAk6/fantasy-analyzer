@@ -140,7 +140,7 @@ class LeagueRequest(Base):
 class LeagueManager(Base):
     """Takas oylaması için takım yöneticisinin kişisel linki. Anahtarın kendisi saklanmaz, SHA-256 özeti saklanır."""
     __tablename__ = "league_managers"
-    __table_args__ = (UniqueConstraint("league_id", "team_key"),)
+    __table_args__ = (UniqueConstraint("league_id", "team_key"), UniqueConstraint("league_id", "device_hash"))
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     league_id: Mapped[str] = mapped_column(String(32), index=True)
@@ -148,6 +148,9 @@ class LeagueManager(Base):
     team_name: Mapped[str] = mapped_column(String(200))
     display_name: Mapped[str | None] = mapped_column(String(100))  # linki açan kişiye gösterilen ad
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    # Link ilk açıldığı cihaza bağlanır; bir cihaz ligde tek takıma bağlı olabilir (yönetici sıfırlayabilir)
+    device_hash: Mapped[str | None] = mapped_column(String(64))
+    device_bound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
@@ -181,4 +184,6 @@ class PollVote(Base):
     team_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     vote: Mapped[str] = mapped_column(String(8))        # approve | veto
     reason: Mapped[str | None] = mapped_column(String(300))
+    device_hash: Mapped[str | None] = mapped_column(String(64))
+    ip_hash: Mapped[str | None] = mapped_column(String(64))  # HMAC; adres saklanmaz, sadece aynı ağ karşılaştırılır
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 
+import { readStorage, writeStorage } from '../lib/storage'
+import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
@@ -104,7 +106,16 @@ export const usePlayerGames = (playerId: number | null, leagueId: string, enable
   })
 
 // ---------- Takas oylaması ----------
-const voteHeaders = (token: string) => ({ 'X-Vote-Token': token })
+/** Cihaz kimliği: ilk istekte üretilip tarayıcıda saklanır (silinirse link bu cihazda çalışmaz; yönetici sıfırlar). */
+export function deviceId(): string {
+  let id = readStorage<string>('fp.deviceId', '')
+  if (!/^[A-Za-z0-9_-]{16,100}$/.test(id)) {
+    id = newDeviceId()
+    writeStorage('fp.deviceId', id)
+  }
+  return id
+}
+const voteHeaders = (token: string) => ({ 'X-Vote-Token': token, 'X-Device-Id': deviceId() })
 export const adminHeaders = (key: string) => ({ 'X-Admin-Key': key })
 const POLL_REFRESH_MS = 60_000
 
@@ -146,7 +157,9 @@ export const useAdminPolls = (leagueId: string, adminKey: string) =>
     retry: false,
   })
 
-export const saveManager = (adminKey: string, body: { league_id: string; team_key: string; display_name: string | null; rotate: boolean }) =>
+export const saveManager = (adminKey: string, body: {
+  league_id: string; team_key: string; display_name: string | null; rotate?: boolean; reset_device?: boolean
+}) =>
   apiPost<ManagerSaved>('/admin/managers', body, adminHeaders(adminKey))
 
 export const createPoll = (adminKey: string, body: {

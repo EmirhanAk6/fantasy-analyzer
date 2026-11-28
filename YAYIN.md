@@ -96,6 +96,10 @@ Kullanım:
   o kişiye **özel mesajla** gönder. Lig sohbetine atma: linki alan, sahibinin adına oy verir. Linkler kalıcıdır.
   Sunucu linkin kendisini saklamaz (sadece özetini); linkler sadece onları ürettiğin tarayıcıda kopyalanabilir.
   Kaybolan ya da sızan linki **Yenile** ile değiştir, eskisi çalışmaz olur.
+- **Cihaz kilidi:** Link ilk açıldığı cihaza (tarayıcıya) bağlanır, başka cihazda çalışmaz. Bir cihazdan da sadece bir takımın
+  linki kullanılabilir. Bu yüzden başkalarının linkini kendin açma (senin tarayıcına bağlanır). Telefonunu değiştiren ya da tarayıcı
+  verisini silen için Yönetim sayfasında **Cihazı sıfırla**. Gizli sekme ya da başka tarayıcı yeni cihaz sayılır; bunu yakalamak için
+  aynı ağdan gelen oylar oylama bitince sonuçta "⚠ aynı ağ" diye işaretlenir (aynı evde ya da aynı mobil operatörde olmak da buna yol açabilir).
 - **Oylama açmak:** **⚖️ Takas Analizi** → iki takımı ve verdikleri oyuncuları seç → **🗳️ Oylamaya aç**.
   O anki istatistikler, son maçlar, sakatlıklar ve lig sırası etkisi oylamaya kaydedilir. Çıkan duyuruyu lig sohbetine at.
 - Takas Yahoo'da geri çekilirse Yönetim sayfasından **İptal**.
