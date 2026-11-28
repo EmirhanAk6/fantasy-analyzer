@@ -34,10 +34,20 @@ def test_missed_team_games_are_zero_rows():
 
     box = _box()
     box = box[~((box["PLAYER_ID"] == 1000) & box["GAME_ID"].isin(["g10", "g11"]))]
-    rows = game_rows(box[box["PLAYER_ID"] == 1000], limit=4, teams=team_games(box))
+    rows = game_rows(box[box["PLAYER_ID"] == 1000], limit=2, teams=team_games(box))
     assert [(r["date"], r["dnp"]) for r in rows] == [
         ("2026-11-12", True), ("2026-11-11", True), ("2026-11-10", False), ("2026-11-09", False)]
     assert rows[0]["PTS"] == 0 and rows[0]["MIN"] == 0 and rows[0]["opp"] == "BOS" and rows[0]["wl"] == "W"
+
+
+def test_long_absence_keeps_played_games():
+    """Uzun sakatlık: limit oynadığı maçlara uygulanır, kaçırdığı maçlar onların üstünde ayrıca gelir."""
+    from app.services.game_logs import game_rows, team_games
+
+    box = _box()
+    box = box[~((box["PLAYER_ID"] == 1000) & box["GAME_ID"].isin([f"g{i}" for i in range(4, 12)]))]
+    rows = game_rows(box[box["PLAYER_ID"] == 1000], limit=3, teams=team_games(box))
+    assert [r["dnp"] for r in rows] == [True] * 8 + [False] * 3
 
 
 def test_missed_games_follow_trades():

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { Cat, GameLog } from '../api/types'
-import { gameHeat, gameLabel, gameValue } from '../lib/games'
+import { dnpRange, gameHeat, gameItems, gameLabel, gameValue } from '../lib/games'
 import { CAT_LABEL, fmtCat, isPct, RATIO } from '../lib/stats'
 import { stripValue } from '../lib/strip'
 import { better, gamesAverage } from '../lib/vote'
@@ -51,7 +51,8 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
 }) {
   const [all, setAll] = useState(false)
   const list = games ?? []
-  const shown = list.slice(0, all ? 10 : 5)
+  const playedCount = list.filter((g) => !g.dnp).length
+  const items = gameItems(list, all ? 10 : 5)
   const last5 = gamesAverage(list, cats, 5)
   const played5 = Math.min(5, list.filter((g) => !g.dnp).length)
   const dnpNote = list.some((g) => g.dnp) ? <span className="fw-normal text-secondary small"> (oynadığı)</span> : null
@@ -68,9 +69,9 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
         <span className="small text-secondary d-flex align-items-center gap-1">
           Ortalamasına göre: <span className="fp-heat fp-heat-p2 small">üstünde</span><span className="fp-heat fp-heat-n2 small">altında</span>
         </span>
-        {list.length > 5 && (
+        {playedCount > 5 && (
           <button className="btn btn-sm btn-outline-secondary ms-auto" onClick={() => setAll(!all)}>
-            {all ? 'Son 5 maç' : `Son ${Math.min(10, list.length)} maç`}
+            {all ? 'Son 5 maç' : `Son ${Math.min(10, playedCount)} maç`}
           </button>
         )}
       </div>
@@ -78,7 +79,7 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
       {error && <div className="text-secondary small">{error}</div>}
       {!loading && !error && !list.length && <div className="text-secondary small">Bu sezon maç kaydı yok.</div>}
 
-      {shown.length > 0 && (
+      {items.length > 0 && (
         <>
           {/* Masaüstü: tablo */}
           <div className="table-responsive d-none d-md-block">
@@ -90,11 +91,21 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
                 </tr>
               </thead>
               <tbody>
-                {shown.map((g) => {
+                {items.map((it) => {
+                  if (it.kind === 'dnp') {
+                    return (
+                      <tr key={'dnp' + it.to} style={{ opacity: 0.55 }}>
+                        <td className="text-start text-nowrap"><span className="tabular">{dnpRange(it.from, it.to)}</span> <span className="badge text-bg-secondary ms-1">{it.games.length} maç oynamadı</span></td>
+                        <td className="text-secondary tabular">0</td>
+                        {cats.map((c) => <td key={c} className="text-secondary">{RATIO[c] ? '-' : 0}</td>)}
+                      </tr>
+                    )
+                  }
+                  const g = it.game
                   const { day, opp } = gameLabel(g)
                   return (
-                    <tr key={g.date + g.opp} style={g.dnp ? { opacity: 0.5 } : undefined}>
-                      <td className="text-start text-nowrap"><span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />{g.dnp && <span className="badge text-bg-secondary ms-1">Oynamadı</span>}</td>
+                    <tr key={g.date + g.opp}>
+                      <td className="text-start text-nowrap"><span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} /></td>
                       <td className="text-secondary tabular">{g.MIN ?? 0}</td>
                       {cats.map((c) => <td key={c}><span className={gameHeat(c, g, avg[c])}>{cell(g, c)}</span></td>)}
                     </tr>
@@ -115,13 +126,25 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
           {/* Telefon: her maç tek satırlık ısı şeridi (yatay kaydırma yok) */}
           <div className="d-md-none">
             <div className="d-flex flex-column gap-2">
-              {shown.map((g) => {
+              {items.map((it) => {
+                if (it.kind === 'dnp') {
+                  return (
+                    <div key={'dnp' + it.to} className="fp-strip-dnp">
+                      <div className="d-flex align-items-center gap-2 small mb-1">
+                        <span className="tabular">{dnpRange(it.from, it.to)}</span>
+                        <span className="badge text-bg-secondary ms-auto">{it.games.length > 1 ? `${it.games.length} maç oynamadı` : 'Oynamadı'}</span>
+                      </div>
+                      <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: RATIO[c] ? '-' : '0' }))} />
+                    </div>
+                  )
+                }
+                const g = it.game
                 const { day, opp } = gameLabel(g)
                 return (
-                  <div key={g.date + g.opp} className={g.dnp ? 'fp-strip-dnp' : undefined}>
+                  <div key={g.date + g.opp}>
                     <div className="d-flex align-items-center gap-2 small mb-1">
                       <span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />
-                      {g.dnp ? <span className="badge text-bg-secondary ms-auto">Oynamadı</span> : <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>}
+                      <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>
                     </div>
                     <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripCell(g, c), cls: gameHeat(c, g, avg[c]).replace('fp-heat', '').trim() }))} />
                   </div>

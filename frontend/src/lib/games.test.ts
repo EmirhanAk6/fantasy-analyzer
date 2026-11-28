@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { GameLog } from '../api/types'
-import { gameHeat, gameLabel, gameValue } from './games'
+import { dnpRange, gameHeat, gameItems, gameLabel, gameValue } from './games'
 
 const g = (over: Partial<GameLog> = {}): GameLog => ({
   date: '2026-11-25', opp: 'BOS', home: false, wl: 'W', MIN: 34,
@@ -9,6 +9,16 @@ const g = (over: Partial<GameLog> = {}): GameLog => ({
 })
 
 describe('maç kayıtları', () => {
+  it('oynamadığı maçlar seri olarak tek satır, limit oynadığı maçlara', () => {
+    const d = (date: string) => g({ date, dnp: true, PTS: 0 })
+    const list = [d('2026-11-27'), d('2026-11-25'), d('2026-11-23'), g({ date: '2026-10-26' }), d('2026-10-24'), g({ date: '2026-10-22' }), g({ date: '2026-10-20' })]
+    const items = gameItems(list, 2)
+    expect(items.map((i) => i.kind)).toEqual(['dnp', 'game', 'dnp', 'game'])
+    expect(items[0]).toMatchObject({ from: '2026-11-23', to: '2026-11-27' })
+    expect(items[0].kind === 'dnp' && items[0].games.length).toBe(3)
+    expect(dnpRange('2026-11-23', '2026-11-27')).toBe('23.11 – 27.11')
+    expect(dnpRange('2026-10-24', '2026-10-24')).toBe('24.10')
+  })
   it('oynamadığı maç renklenmez', () => {
     expect(gameHeat('PTS', g({ dnp: true, PTS: 0 }), 25)).toBe('fp-heat')
   })

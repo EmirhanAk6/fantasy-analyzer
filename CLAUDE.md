@@ -38,7 +38,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
 - `app/services/game_logs.py` – bu sezonun kutu skorları (`nba_stats.player_box_scores`, tek çağrı; oynama oranı da kullanır), oyuncu başına son maçlar
   (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
-  her takım kendi döneminde; arayüzde "Oynamadı", renksiz, son 5 maç ortalamasına girmez)
+  her takım kendi döneminde; `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir (`limit_rows`); arayüzde art arda
+  oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz, son 5 maç ortalamasına girmez)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı

@@ -77,9 +77,21 @@ def _missed(logs, teams):
     return out.assign(DNP=True)
 
 
+def limit_rows(rows, limit):
+    """Oynadığı son `limit` maç + aradaki oynamadığı maçlar (uzun sakatlıkta gerçek maçlar kaybolmasın)."""
+    out, played = [], 0
+    for r in rows:
+        if played >= limit:
+            break
+        out.append(r)
+        played += 0 if r.get("dnp") else 1
+    return out
+
+
 def game_rows(logs, limit=GAME_LOG_LIMIT, teams=None):
     """Bir oyuncunun maçları, yeniden eskiye: [{date, opp, home, wl, dnp, MIN, PTS, ... TOV}].
-    `teams` (team_games) verilirse takımının oynayıp oyuncunun çıkmadığı maçlar da 0 istatistikle (dnp) eklenir."""
+    `teams` (team_games) verilirse takımının oynayıp oyuncunun çıkmadığı maçlar da 0 istatistikle (dnp) eklenir;
+    `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir."""
     if logs is None or logs.empty:
         return []
     logs = logs.assign(_D=pd.to_datetime(logs["GAME_DATE"], errors="coerce"), DNP=False)
@@ -87,7 +99,7 @@ def game_rows(logs, limit=GAME_LOG_LIMIT, teams=None):
         missed = _missed(logs, teams)
         if not missed.empty:
             logs = pd.concat([logs, missed], ignore_index=True)
-    df = logs.sort_values("_D", ascending=False).head(limit)
+    df = logs.sort_values("_D", ascending=False)
     out = []
     for _, r in df.iterrows():
         dnp = bool(r.get("DNP"))
@@ -100,7 +112,7 @@ def game_rows(logs, limit=GAME_LOG_LIMIT, teams=None):
         for c in STAT_COLS:
             row[c] = 0 if dnp else _num(r.get(c))
         out.append(row)
-    return out
+    return limit_rows(out, limit)
 
 
 def recent_games(box, player_ids, limit=GAME_LOG_LIMIT):
