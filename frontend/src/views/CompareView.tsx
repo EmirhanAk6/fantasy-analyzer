@@ -4,7 +4,7 @@ import type { MatchupList, MatchupTeam } from '../api/types'
 import { categoryRank, flip, headToHead, powerRanking, weekData, type HeadToHead, type Result } from '../lib/matchups'
 import { useStoredState } from '../lib/storage'
 import { stripValue } from '../lib/strip'
-import { HeatStrip, StripHeader } from '../components/HeatStrip'
+import { HeatStrip } from '../components/HeatStrip'
 
 /** Şeritte sonuç rengi: kazanır teal, kaybeder gül, berabere nötr. */
 const resultHeat = (r: Result) => (r === 'W' ? 'fp-heat-p1' : r === 'L' ? 'fp-heat-n1' : '')
@@ -83,9 +83,8 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
         </div>
         {/* Telefon: rakip başına ısı şeridi (yatay kaydırma yok) */}
         <div className="d-lg-none mb-2">
-          <StripHeader labels={cats} />
           <div className="small fw-semibold mb-1">{me.name} <span className="text-secondary fw-normal">(senin değerlerin)</span></div>
-          <HeatStrip cells={cats.map((c) => ({ key: c, value: <>{stripValue(me.stats[c] ?? null)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span></> }))} />
+          <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: <>{stripValue(me.stats[c] ?? null)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span></> }))} />
           <div className="d-flex flex-column gap-2 mt-3">
             {rows.map(({ o, h }) => (
               <div key={o.team_key} className="fp-strip-card">
@@ -94,7 +93,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
                   {meTeam.opp === o.team_key && <span className="badge bg-info text-dark">gerçek</span>}
                   <span className="ms-auto"><ScoreBadge h={h} /></span>
                 </div>
-                <HeatStrip cells={cats.map((c) => ({ key: c, value: stripValue(o.stats[c] ?? null), cls: resultHeat(h.res[c]),
+                <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: stripValue(o.stats[c] ?? null), cls: resultHeat(h.res[c]),
                   title: `${me.name}: ${me.stats[c] ?? '-'} / ${o.name}: ${o.stats[c] ?? '-'}` }))} />
               </div>
             ))}

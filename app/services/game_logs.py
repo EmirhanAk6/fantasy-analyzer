@@ -51,38 +51,72 @@ def _num(v):
     return None if pd.isna(f) else (int(f) if f.is_integer() else round(f, 1))
 
 
-def game_rows(logs, limit=GAME_LOG_LIMIT):
-    """Bir oyuncunun maçları, yeniden eskiye: [{date, opp, home, wl, MIN, PTS, ... TOV}]."""
+def team_games(box):
+    """Takımların oynadığı maçlar (kutu skorlardaki takım arkadaşlarının satırlarından): TEAM_ID, GAME_ID, _D, MATCHUP, WL."""
+    if box is None or box.empty:
+        return pd.DataFrame(columns=["TEAM_ID", "GAME_ID", "_D", "MATCHUP", "WL", "TEAM_ABBREVIATION"])
+    df = box.assign(_D=pd.to_datetime(box["GAME_DATE"], errors="coerce"))
+    return df.drop_duplicates(["TEAM_ID", "GAME_ID"])[["TEAM_ID", "GAME_ID", "_D", "MATCHUP", "WL", "TEAM_ABBREVIATION"]]
+
+
+def _missed(logs, teams):
+    """Oyuncunun takımı oynayıp kendisinin oynamadığı maçlar (DNP). Takas olduysa her takım kendi döneminde:
+    ilk takım sezon başından, sonrakiler o takımdaki ilk maçtan; bir sonraki takımın ilk maçına kadar."""
+    if logs.empty or teams is None or teams.empty:
+        return logs.iloc[0:0]
+    first = logs.sort_values("_D").groupby("TEAM_ID", sort=False)["_D"].min().sort_values()
+    played = set(logs["GAME_ID"].astype(str))
+    parts = []
+    order = list(first.items())
+    for i, (team, start) in enumerate(order):
+        lo = pd.Timestamp.min if i == 0 else start
+        hi = order[i + 1][1] if i + 1 < len(order) else pd.Timestamp.max
+        g = teams[(teams["TEAM_ID"] == team) & (teams["_D"] >= lo) & (teams["_D"] < hi)]
+        parts.append(g[~g["GAME_ID"].astype(str).isin(played)])
+    out = pd.concat(parts, ignore_index=True) if parts else logs.iloc[0:0]
+    return out.assign(DNP=True)
+
+
+def game_rows(logs, limit=GAME_LOG_LIMIT, teams=None):
+    """Bir oyuncunun maçları, yeniden eskiye: [{date, opp, home, wl, dnp, MIN, PTS, ... TOV}].
+    `teams` (team_games) verilirse takımının oynayıp oyuncunun çıkmadığı maçlar da 0 istatistikle (dnp) eklenir."""
     if logs is None or logs.empty:
         return []
-    df = logs.assign(_D=pd.to_datetime(logs["GAME_DATE"], errors="coerce")).sort_values("_D", ascending=False).head(limit)
+    logs = logs.assign(_D=pd.to_datetime(logs["GAME_DATE"], errors="coerce"), DNP=False)
+    if teams is not None:
+        missed = _missed(logs, teams)
+        if not missed.empty:
+            logs = pd.concat([logs, missed], ignore_index=True)
+    df = logs.sort_values("_D", ascending=False).head(limit)
     out = []
     for _, r in df.iterrows():
+        dnp = bool(r.get("DNP"))
         opp, home = _opponent(r.get("MATCHUP"), r.get("TEAM_ABBREVIATION"))
         row = {
             "date": r["_D"].strftime("%Y-%m-%d") if pd.notna(r["_D"]) else str(r.get("GAME_DATE"))[:10],
-            "opp": opp, "home": home, "wl": (r.get("WL") or None),
-            "MIN": _num(r.get("MIN")),
+            "opp": opp, "home": home, "wl": (r.get("WL") or None), "dnp": dnp,
+            "MIN": 0 if dnp else _num(r.get("MIN")),
         }
         for c in STAT_COLS:
-            row[c] = _num(r.get(c))
+            row[c] = 0 if dnp else _num(r.get(c))
         out.append(row)
     return out
 
 
 def recent_games(box, player_ids, limit=GAME_LOG_LIMIT):
-    """{PLAYER_ID (str): maçlar} — sadece istenen oyuncular."""
+    """{PLAYER_ID (str): maçlar} — sadece istenen oyuncular, oynamadığı takım maçlarıyla."""
     if box is None or box.empty:
         return {}
     wanted = {int(p) for p in player_ids}
+    teams = team_games(box)
     sub = box[box["PLAYER_ID"].astype(int).isin(wanted)]
-    return {str(int(pid)): game_rows(g, limit) for pid, g in sub.groupby("PLAYER_ID")}
+    return {str(int(pid)): game_rows(g, limit, teams) for pid, g in sub.groupby("PLAYER_ID")}
 
 
 def player_games(player_id, limit=GAME_LOG_LIMIT):
-    """Canlı panel: tek oyuncunun son maçları."""
+    """Canlı panel: tek oyuncunun son maçları (oynamadıkları dahil)."""
     box = season_box_scores()
-    return game_rows(box[box["PLAYER_ID"].astype(int) == int(player_id)], limit)
+    return game_rows(box[box["PLAYER_ID"].astype(int) == int(player_id)], limit, team_games(box))
 
 
 def roster_player_ids(player_table, rosters):

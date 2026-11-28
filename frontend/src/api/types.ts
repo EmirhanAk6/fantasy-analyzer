@@ -176,6 +176,8 @@ export interface GameLog {
   opp: string
   home: boolean
   wl: 'W' | 'L' | null
+  /** Takımı oynadı, oyuncu çıkmadı (istatistikler 0) */
+  dnp?: boolean
   MIN: number | null
   PTS: number | null
   REB: number | null

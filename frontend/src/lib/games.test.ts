@@ -9,6 +9,9 @@ const g = (over: Partial<GameLog> = {}): GameLog => ({
 })
 
 describe('maç kayıtları', () => {
+  it('oynamadığı maç renklenmez', () => {
+    expect(gameHeat('PTS', g({ dnp: true, PTS: 0 }), 25)).toBe('fp-heat')
+  })
   it('değer: sayaç ve maçın yüzdesi', () => {
     expect(gameValue(g(), 'PTS')).toBe(28)
     expect(gameValue(g(), 'FG_PCT')).toBeCloseTo(9 / 21)

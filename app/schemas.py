@@ -218,6 +218,7 @@ class GameLog(BaseModel):
     opp: str = Field(description="Rakip takım kısaltması")
     home: bool = Field(description="Ev sahibi mi")
     wl: str | None = Field(None, description="W / L")
+    dnp: bool = Field(False, description="Takımı oynadı, oyuncu çıkmadı (istatistikler 0)")
     MIN: float | None = None
     PTS: float | None = None
     REB: float | None = None

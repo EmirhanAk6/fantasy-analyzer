@@ -121,8 +121,10 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 
 /* ---------- Telefon: ısı şeridi ---------- */
 .fp-strip { display: grid; grid-template-columns: repeat(var(--n, 9), minmax(0, 1fr)); gap: 3px; }
-.fp-strip-head { font-size: 10px; color: var(--bs-secondary-color); text-align: center; margin-bottom: 3px; letter-spacing: 0.2px; }
-.fp-strip-head > div { white-space: nowrap; overflow: hidden; }
+.fp-strip-lbl { display: block; font-size: 8.5px; line-height: 1.1; margin-bottom: 1px; font-weight: 500; letter-spacing: 0.2px;
+  color: var(--bs-secondary-color); text-transform: uppercase; overflow: hidden; }
+.fp-strip-cell[class*='fp-heat-'] .fp-strip-lbl { color: inherit; opacity: 0.7; }
+.fp-strip-dnp .fp-strip-cell { opacity: 0.45; }
 .fp-strip-cell { border-radius: 6px; padding: 5px 0; text-align: center; font-size: 11.5px; line-height: 1.2; background: var(--bs-tertiary-bg);
   font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .fp-strip-cell.fp-heat-p2 { background: var(--fp-heat-p2-bg); color: var(--fp-heat-p2); font-weight: 600; }
@@ -132,8 +134,6 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .fp-strip-card { display: block; width: 100%; text-align: left; color: inherit; font: inherit; background: var(--fp-surface);
   border: 1px solid var(--bs-border-color); border-radius: 14px; padding: 10px; }
 .fp-strip-card.open { border-color: var(--fp-accent); }
-.fp-strip-sticky { position: sticky; top: 61px; z-index: 5; background: var(--bs-body-bg); padding: 6px 0 4px; }
-@media (min-width: 992px) { .fp-strip-sticky { top: 0; } }
 
 /* ---------- Yerleşim: kenar menüsü + içerik ---------- */
 .fp-shell { display: flex; min-height: 100vh; }

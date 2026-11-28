@@ -23,9 +23,35 @@ def test_game_rows_newest_first_with_opponent():
 
     rows = game_rows(_box()[lambda d: d["PLAYER_ID"] == 1000], limit=3)
     assert [r["date"] for r in rows] == ["2026-11-12", "2026-11-11", "2026-11-10"]
-    assert rows[0] == {"date": "2026-11-12", "opp": "BOS", "home": False, "wl": "W", "MIN": 30.5, "PTS": 31,
+    assert rows[0] == {"date": "2026-11-12", "opp": "BOS", "home": False, "wl": "W", "dnp": False, "MIN": 30.5, "PTS": 31,
                        "REB": 5, "AST": 7, "STL": 1, "BLK": 0, "FG3M": 2, "FGM": 8, "FGA": 17, "FTM": 2, "FTA": 3, "TOV": 3}
     assert rows[1]["opp"] == "NYK" and rows[1]["home"] is True
+
+
+def test_missed_team_games_are_zero_rows():
+    """Takımı oynayıp oyuncunun çıkmadığı maçlar 0 istatistikle ve dnp işaretiyle gelir."""
+    from app.services.game_logs import game_rows, team_games
+
+    box = _box()
+    box = box[~((box["PLAYER_ID"] == 1000) & box["GAME_ID"].isin(["g10", "g11"]))]
+    rows = game_rows(box[box["PLAYER_ID"] == 1000], limit=4, teams=team_games(box))
+    assert [(r["date"], r["dnp"]) for r in rows] == [
+        ("2026-11-12", True), ("2026-11-11", True), ("2026-11-10", False), ("2026-11-09", False)]
+    assert rows[0]["PTS"] == 0 and rows[0]["MIN"] == 0 and rows[0]["opp"] == "BOS" and rows[0]["wl"] == "W"
+
+
+def test_missed_games_follow_trades():
+    """Takas edilen oyuncu: eski takımın sonraki maçları ve yeni takımın önceki maçları DNP sayılmaz."""
+    from app.services.game_logs import game_rows, team_games
+
+    box = _box()
+    other = box[box["PLAYER_ID"] == 1001].assign(TEAM_ID=2, TEAM_ABBREVIATION="BOS", PLAYER_ID=1002)
+    box = pd.concat([box, other], ignore_index=True)
+    # 1000: g0-g5 takım 1, g6 kaçırdı, g7-g11 takım 2
+    p = box[(box["PLAYER_ID"] == 1000) & box["GAME_ID"].isin([f"g{i}" for i in range(6)])]
+    p2 = box[(box["PLAYER_ID"] == 1002) & box["GAME_ID"].isin([f"g{i}" for i in range(7, 12)])].assign(PLAYER_ID=1000)
+    rows = game_rows(pd.concat([p, p2]), limit=12, teams=team_games(box))
+    assert len(rows) == 12 and [r["date"] for r in rows if r["dnp"]] == ["2026-11-07"]
 
 
 def test_live_endpoint(client, monkeypatch):

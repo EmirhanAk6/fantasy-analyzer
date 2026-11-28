@@ -23,6 +23,7 @@ export function seasonAverages(p: Player, cats: Cat[]): Partial<Record<Cat, numb
 /** Maçın ortalamaya göre ısı tonu: iki kademe iyi/kötü (TOV'da az olan iyi).
  *  Sayaçlarda ölçek ortalamanın %25'i (en az 0.75), yüzdelerde 6 puan; az denemeli yüzdeler (≤2) renklenmez. */
 export function gameHeat(cat: Cat, g: GameLog, avg: number | null | undefined): string {
+  if (g.dnp) return 'fp-heat'
   const v = gameValue(g, cat)
   if (v === null || avg === null || avg === undefined) return 'fp-heat'
   let level: number

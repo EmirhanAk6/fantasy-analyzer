@@ -5,7 +5,7 @@ import { gameHeat, gameLabel, gameValue } from '../lib/games'
 import { CAT_LABEL, fmtCat, isPct, RATIO } from '../lib/stats'
 import { stripValue } from '../lib/strip'
 import { better, gamesAverage } from '../lib/vote'
-import { HeatStrip, StripHeader } from './HeatStrip'
+import { HeatStrip } from './HeatStrip'
 
 /** Maç hücresi: yüzdeler "43%" + altında isabet/deneme (9/21); sayaçlar sayı. */
 function cell(g: GameLog, c: Cat) {
@@ -53,6 +53,8 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
   const list = games ?? []
   const shown = list.slice(0, all ? 10 : 5)
   const last5 = gamesAverage(list, cats, 5)
+  const played5 = Math.min(5, list.filter((g) => !g.dnp).length)
+  const dnpNote = list.some((g) => g.dnp) ? <span className="fw-normal text-secondary small"> (oynadığı)</span> : null
   const fmtAvg = (v: number | null | undefined, c: Cat) => fmtCat(v ?? null, c, 'avg')
   const trend = (c: Cat) => {
     const b = better(c, last5[c] ?? null, avg[c] ?? null)
@@ -91,15 +93,15 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
                 {shown.map((g) => {
                   const { day, opp } = gameLabel(g)
                   return (
-                    <tr key={g.date + g.opp}>
-                      <td className="text-start text-nowrap"><span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} /></td>
+                    <tr key={g.date + g.opp} style={g.dnp ? { opacity: 0.5 } : undefined}>
+                      <td className="text-start text-nowrap"><span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />{g.dnp && <span className="badge text-bg-secondary ms-1">Oynamadı</span>}</td>
                       <td className="text-secondary tabular">{g.MIN ?? 0}</td>
                       {cats.map((c) => <td key={c}><span className={gameHeat(c, g, avg[c])}>{cell(g, c)}</span></td>)}
                     </tr>
                   )
                 })}
                 <tr className="fw-semibold" style={{ borderTop: '2px solid var(--bs-border-color)' }}>
-                  <td className="text-start">Son {Math.min(5, list.length)} maç ort.</td><td />
+                  <td className="text-start">Son {played5} maç ort.{dnpNote}</td><td />
                   {cats.map((c) => <td key={c} className={trend(c)}>{fmtAvg(last5[c], c)}</td>)}
                 </tr>
                 <tr className="text-secondary">
@@ -112,28 +114,27 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
 
           {/* Telefon: her maç tek satırlık ısı şeridi (yatay kaydırma yok) */}
           <div className="d-md-none">
-            <StripHeader labels={cats.map((c) => CAT_LABEL[c])} />
             <div className="d-flex flex-column gap-2">
               {shown.map((g) => {
                 const { day, opp } = gameLabel(g)
                 return (
-                  <div key={g.date + g.opp}>
+                  <div key={g.date + g.opp} className={g.dnp ? 'fp-strip-dnp' : undefined}>
                     <div className="d-flex align-items-center gap-2 small mb-1">
                       <span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />
-                      <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>
+                      {g.dnp ? <span className="badge text-bg-secondary ms-auto">Oynamadı</span> : <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>}
                     </div>
-                    <HeatStrip cells={cats.map((c) => ({ key: c, value: stripCell(g, c), cls: gameHeat(c, g, avg[c]).replace('fp-heat', '').trim() }))} />
+                    <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripCell(g, c), cls: gameHeat(c, g, avg[c]).replace('fp-heat', '').trim() }))} />
                   </div>
                 )
               })}
               <div>
-                <div className="small fw-semibold mb-1">Son {Math.min(5, list.length)} maç ort.</div>
-                <HeatStrip cells={cats.map((c) => {
+                <div className="small fw-semibold mb-1">Son {played5} maç ort.{dnpNote}</div>
+                <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => {
                   const t = trend(c)
                   return { key: c, value: stripValue(last5[c], c), cls: t === 'text-success' ? 'fp-heat-p1' : t === 'text-danger' ? 'fp-heat-n1' : '' }
                 })} />
                 <div className="small text-secondary mt-2 mb-1">Sezon ort.</div>
-                <HeatStrip cells={cats.map((c) => ({ key: c, value: stripValue(avg[c], c) }))} />
+                <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripValue(avg[c], c) }))} />
               </div>
             </div>
           </div>
