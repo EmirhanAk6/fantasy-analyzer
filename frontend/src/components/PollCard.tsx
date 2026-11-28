@@ -1,10 +1,10 @@
 import { useState } from 'react'
 
 import type { Cat, Player, Poll, VoteChoice } from '../api/types'
-import { CAT_LABEL, isOut } from '../lib/stats'
+import { CAT_LABEL, isOut, isPct } from '../lib/stats'
 import {
-  better, fmtSnap, gameCell, gamesAverage, injuryChanged, SNAP_MODES, snapRatioSub, snapTotal, snapVal, timeLeft,
-  type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
+  better, fmtSnap, gameCell, gamesAverage, gamesLeft, injuryChanged, packageCompare, returnText, SNAP_MODES, snapRatioSub, snapTotal,
+  snapVal, timeLeft, type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
 } from '../lib/vote'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -31,8 +31,64 @@ function InjuryPill({ inj }: { inj: SnapInjury | { status: string; return: strin
   )
 }
 
-const returnText = (r: string | null, status: string) =>
-  status === 'Out For Season' ? '' : r ? `Tahmini dönüş ${r}` : 'Dönüş tarihi belirsiz'
+/** Mobilde istatistik ızgarası: yatay kaydırma yerine 3 sütun (kategori adı + değer + isabet/deneme). */
+function StatGrid({ cats, value, sub, highlight }: {
+  cats: Cat[]; value: (c: Cat) => string; sub?: (c: Cat) => string | null; highlight?: (c: Cat) => string
+}) {
+  return (
+    <div className="row row-cols-3 g-1 text-center mt-1">
+      {cats.map((c) => (
+        <div key={c} className="col">
+          <div className="rounded py-1 bg-body-tertiary h-100">
+            <div className="text-secondary" style={{ fontSize: 11 }}>{CAT_LABEL[c]}</div>
+            <div className={`fw-semibold ${highlight?.(c) ?? ''}`}>{value(c)}</div>
+            {sub?.(c) && <div className="text-secondary" style={{ fontSize: 10 }}>{sub(c)}</div>}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Mobilde maç kayıtları: her maç bir satır başlığı + kategoriler tek sırada (dar sütunlar, kaydırma yok). */
+function MobileGames({ p, cats }: { p: SnapPlayer; cats: Cat[] }) {
+  const [all, setAll] = useState(false)
+  if (!p.games.length) return <div className="small text-secondary mt-2">Maç kaydı yok.</div>
+  const shown = p.games.slice(0, all ? 10 : 5)
+  const avg5 = gamesAverage(p.games, cats, 5)
+  const grid = { display: 'grid', gridTemplateColumns: `repeat(${cats.length}, minmax(0, 1fr))`, fontSize: 11, textAlign: 'center' as const }
+  return (
+    <div className="mt-2 border-top pt-2" onClick={(e) => e.stopPropagation()}>
+      <div style={grid} className="text-secondary">{cats.map((c) => <div key={c}>{CAT_LABEL[c]}</div>)}</div>
+      {shown.map((g) => (
+        <div key={g.date + g.opp} className="py-1 border-bottom">
+          <div style={{ fontSize: 11 }} className="text-secondary">
+            {g.date.slice(5).split('-').reverse().join('.')} {g.home ? '' : '@'}{g.opp}
+            {g.wl && <span className={`ms-1 ${g.wl === 'W' ? 'text-success' : 'text-danger'}`}>{g.wl === 'W' ? 'G' : 'M'}</span>} · {g.MIN ?? 0} dk
+          </div>
+          <div style={grid}>{cats.map((c) => <div key={c}>{gameCell(g, c)}</div>)}</div>
+        </div>
+      ))}
+      <div className="py-1">
+        <div style={{ fontSize: 11 }} className="text-secondary">Son {Math.min(5, p.games.length)} maç ortalaması (maç başına göre ▲▼)</div>
+        <div style={grid}>
+          {cats.map((c) => {
+            const v = avg5[c] ?? null
+            const b = better(c, v, snapVal(p, c, 'avg'))
+            // Dar sütunda yüzdeler tam sayı (44%), iki satıra taşmasın
+            const text = v !== null && isPct(c) ? `${Math.round(v * 100)}%` : fmtSnap(v, c, 'avg')
+            return <div key={c} className={b === null ? '' : b ? 'text-success' : 'text-danger'}>{text}</div>
+          })}
+        </div>
+      </div>
+      {p.games.length > 5 && (
+        <button className="btn btn-link btn-sm p-0" onClick={() => setAll(!all)}>
+          {all ? 'Son 5 maçı göster' : `Son ${Math.min(10, p.games.length)} maçı göster`}
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** Maç kayıtları (son 5, isteğe bağlı 10) + son 5 maç ortalaması / maç başı ortalama karşılaştırması. */
 function GameLogs({ p, cats }: { p: SnapPlayer; cats: Cat[] }) {
@@ -79,10 +135,34 @@ function SideTable({ title, side, cats, mode, current }: {
   title: string; side: SnapPlayer[]; cats: Cat[]; mode: SnapMode; current: Map<number, Player>
 }) {
   const [open, setOpen] = useState<Record<number, boolean>>({})
+  const toggle = (id: number) => setOpen((o) => ({ ...o, [id]: !o[id] }))
   return (
     <div className="mb-3">
       <h6 className="mb-2">{title}</h6>
-      <div className="table-responsive">
+      {/* Mobil: oyuncu kartları, istatistikler 3 sütunlu ızgarada */}
+      <div className="d-md-none">
+        {side.map((p) => (
+          <div key={p.id} className="border rounded p-2 mb-2" role="button" onClick={() => toggle(p.id)}>
+            <div className="d-flex align-items-center flex-wrap gap-1">
+              <span className="text-secondary">{open[p.id] ? '▾' : '▸'}</span>
+              <PlayerPhoto id={p.id} name={p.name} size={24} />
+              <strong>{p.name}</strong> <small className="text-secondary">{p.nba_team} · {p.position}</small>
+              {p.injury && <InjuryPill inj={p.injury} />}
+              {injuryChanged(p.injury, current.get(p.id)) && <span className="badge text-bg-info">güncellendi</span>}
+              <small className="text-secondary ms-auto">{Math.round(p.stats[mode]?.GP ?? 0)} maç</small>
+            </div>
+            <StatGrid cats={cats} value={(c) => fmtSnap(snapVal(p, c, mode), c, mode)} sub={(c) => snapRatioSub([p], c, mode)} />
+            {open[p.id] && <MobileGames p={p} cats={cats} />}
+          </div>
+        ))}
+        {side.length > 1 && (
+          <div className="border border-info rounded p-2 mb-2">
+            <strong>📦 Toplam</strong> <small className="text-secondary">({side.length} oyuncu)</small>
+            <StatGrid cats={cats} value={(c) => fmtSnap(snapTotal(side, c, mode), c, mode)} sub={(c) => snapRatioSub(side, c, mode)} />
+          </div>
+        )}
+      </div>
+      <div className="table-responsive d-none d-md-block">
         <table className="table table-sm table-bordered text-center align-middle mb-0">
           <thead>
             <tr><th className="text-start">Oyuncu</th>{cats.map((c) => <th key={c}>{CAT_LABEL[c]}</th>)}</tr>
@@ -92,12 +172,12 @@ function SideTable({ title, side, cats, mode, current }: {
               const cur = current.get(p.id)
               return (
                 <PlayerRows key={p.id} p={p} cats={cats} mode={mode} open={!!open[p.id]} changed={injuryChanged(p.injury, cur)}
-                  onToggle={() => setOpen((o) => ({ ...o, [p.id]: !o[p.id] }))} />
+                  onToggle={() => toggle(p.id)} />
               )
             })}
             {side.length > 1 && (
-              <tr className="fw-semibold table-secondary">
-                <td className="text-start">Toplam</td>
+              <tr className="fw-semibold table-info">
+                <td className="text-start">📦 Toplam <small className="fw-normal">({side.length} oyuncu)</small></td>
                 {cats.map((c) => (
                   <td key={c}>
                     {fmtSnap(snapTotal(side, c, mode), c, mode)}
@@ -139,10 +219,54 @@ function PlayerRows({ p, cats, mode, open, onToggle, changed }: {
   )
 }
 
+/** Paket karşılaştırması: iki tarafın verdiklerinin toplamı kategori kategori, kazanan taraf vurgulu. Mobilde de kaydırmasız. */
+function PackageCompare({ poll, snap, mode }: { poll: Poll; snap: Snapshot; mode: SnapMode }) {
+  const rows = packageCompare(snap.sides.a, snap.sides.b, snap.cats, mode)
+  const winsA = rows.filter((r) => r.winner === 'a').length
+  const winsB = rows.filter((r) => r.winner === 'b').length
+  const cell = (v: number | null, sub: string | null, win: boolean, c: Cat) => (
+    <td className={win ? 'text-success fw-bold' : ''}>
+      {fmtSnap(v, c, mode)}{win && ' ▲'}
+      {sub && <div className="text-secondary fw-normal" style={{ fontSize: 11 }}>{sub}</div>}
+    </td>
+  )
+  return (
+    <div className="mb-3">
+      <h6 className="mb-1">📦 Paket karşılaştırması</h6>
+      <div className="small mb-1">
+        Önde olduğu kategori: <strong>{poll.team_a.team_name} {winsA}</strong> · <strong>{poll.team_b.team_name} {winsB}</strong>
+      </div>
+      <div className="small text-secondary mb-2">
+        Her sütun o takımın verdiği oyuncuların toplamı ({SNAP_MODES.find((m) => m.id === mode)?.label.toLocaleLowerCase('tr-TR')}).
+        Yüzdeler toplam isabet / toplam denemeden.
+      </div>
+      <table className="table table-sm text-center align-middle mb-0" style={{ maxWidth: 560 }}>
+        <thead>
+          <tr>
+            <th className="small" style={{ width: "40%", wordBreak: "break-word" }}>{poll.team_a.team_name}</th>
+            <th className="text-secondary fw-normal">Kategori</th>
+            <th className="small" style={{ width: "40%", wordBreak: "break-word" }}>{poll.team_b.team_name}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.cat}>
+              {cell(r.a, r.subA, r.winner === 'a', r.cat)}
+              <td className="text-secondary small">{CAT_LABEL[r.cat]}</td>
+              {cell(r.b, r.subB, r.winner === 'b', r.cat)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 /** Sakatlık durumu: oyuncuların kendisi (açılıştaki ve güncel) + NBA takımlarındaki diğer sakatlar. */
-function Injuries({ snap, current }: { snap: Snapshot; current: Map<number, Player> }) {
+function Injuries({ snap, current, players }: { snap: Snapshot; current: Map<number, Player>; players: Player[] }) {
   const traded = [...snap.sides.a, ...snap.sides.b]
   const teams = Object.entries(snap.team_injuries ?? {})
+  const byName = new Map(players.map((p) => [p.PLAYER_NAME, p]))
   return (
     <div className="mb-3">
       <h6 className="mb-2">🚑 Sakatlık durumu</h6>
@@ -150,13 +274,14 @@ function Injuries({ snap, current }: { snap: Snapshot; current: Map<number, Play
         {traded.map((p) => {
           const cur = current.get(p.id)
           const changed = injuryChanged(p.injury, cur)
-          const now = cur ? (cur.INJ_STATUS ? { status: cur.INJ_STATUS, type: cur.INJ_TYPE, return: cur.INJ_RETURN } : null) : undefined
-          const show = changed && now !== undefined ? now : p.injury
+          // Güncel veri varsa dönüşe kalan maç bugüne göre (oylama sürerken azalır)
+          const now = cur ? (cur.INJ_STATUS ? { status: cur.INJ_STATUS, type: cur.INJ_TYPE, return: cur.INJ_RETURN, games_left: gamesLeft(cur) } : null) : undefined
+          const show = now !== undefined ? now : p.injury
           return (
             <li key={p.id} className="mb-1">
               <strong>{p.name}</strong>
               <InjuryPill inj={show} />
-              {show && <span className="text-secondary ms-1">{returnText(show.return, show.status)}</span>}
+              {show && <span className="ms-1">{returnText(show)}</span>}
               {changed && <span className="text-info ms-1">(oylama açıldığında: {p.injury ? p.injury.status : 'sağlıklı'})</span>}
             </li>
           )
@@ -165,13 +290,23 @@ function Injuries({ snap, current }: { snap: Snapshot; current: Map<number, Play
       {teams.map(([team, list]) => (
         <div key={team} className="small mb-1">
           <span className="fw-semibold">{team}</span>:{' '}
-          {list.length ? list.map((t, i) => (
-            <span key={t.name}>{i ? ', ' : ''}{t.name} <span className={isOut(t.status) ? 'text-danger' : 'text-warning'}>{t.status}</span>
-              {t.type ? ` (${t.type})` : ''}{t.return ? `, dönüş ${t.return}` : ''}</span>
-          )) : <span className="text-secondary">takımda başka sakat yok</span>}
+          {list.length ? (
+            <ul className="mb-0 ps-3">
+              {list.map((t) => {
+                const cur = byName.get(t.name)
+                const live = cur ? { status: cur.INJ_STATUS || t.status, return: cur.INJ_RETURN, games_left: gamesLeft(cur) } : t
+                return (
+                  <li key={t.name}>
+                    {t.name} <span className={isOut(live.status) ? 'text-danger' : 'text-warning'}>{live.status}</span>
+                    {t.type ? ` (${t.type})` : ''} · {returnText(live)}
+                  </li>
+                )
+              })}
+            </ul>
+          ) : <span className="text-secondary">takımda başka sakat yok</span>}
         </div>
       ))}
-      <div className="small text-secondary mt-1">Dönüş tarihleri ESPN'in tahminidir.</div>
+      <div className="small text-secondary mt-1">Kalan maç, ESPN'in tahmini dönüş tarihine kadar takımın oynayacağı maç sayısıdır; güncel durum gösterilir.</div>
     </div>
   )
 }
@@ -181,7 +316,19 @@ function Impact({ snap }: { snap: Snapshot }) {
   return (
     <div className="mb-3">
       <h6 className="mb-2">Lig sırası etkisi <small className="text-secondary">(maç başı, önce → sonra)</small></h6>
-      <div className="table-responsive">
+      <div className="d-md-none">
+        {snap.impact.map((t) => {
+          const byCat = new Map(t.rows.map((r) => [r.cat, r]))
+          return (
+            <div key={t.team} className="mb-2">
+              <div className="small fw-semibold">{t.team}</div>
+              <StatGrid cats={t.rows.map((r) => r.cat)} value={(c) => `${byCat.get(c)!.rankBefore}→${byCat.get(c)!.rankAfter}`}
+                highlight={(c) => { const r = byCat.get(c)!; return r.rankAfter < r.rankBefore ? 'text-success' : r.rankAfter > r.rankBefore ? 'text-danger' : '' }} />
+            </div>
+          )
+        })}
+      </div>
+      <div className="table-responsive d-none d-md-block">
         <table className="table table-sm table-bordered text-center align-middle mb-0 small">
           <thead><tr><th className="text-start">Takım</th>{snap.impact[0].rows.map((r) => <th key={r.cat}>{r.label}</th>)}</tr></thead>
           <tbody>
@@ -300,8 +447,9 @@ export function PollCard({ poll, players, onVote }: {
             </div>
             <SideTable title={`${poll.team_a.team_name} verir`} side={snap.sides.a} cats={snap.cats} mode={mode} current={current} />
             <SideTable title={`${poll.team_b.team_name} verir`} side={snap.sides.b} cats={snap.cats} mode={mode} current={current} />
-            <div className="small text-secondary mb-3">Oyuncu satırına tıklayınca son maçları açılır. Veriler oylama açıldığı ana aittir.</div>
-            <Injuries snap={snap} current={current} />
+            <div className="small text-secondary mb-3">Oyuncuya dokununca son maçları açılır. İstatistikler oylama açıldığı ana aittir.</div>
+            <PackageCompare poll={poll} snap={snap} mode={mode} />
+            <Injuries snap={snap} current={current} players={players} />
             <Impact snap={snap} />
           </>
         ) : (

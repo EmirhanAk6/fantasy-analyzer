@@ -53,7 +53,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`; oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
-  - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı, maç kaydı hesapları), `components/PollCard`, `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
+  - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
+    (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
@@ -129,6 +130,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   sezonun son 15 maçı (sadece geçmiş sezonlar; pencerede başlayan kapatma serileri sayılır), diğer maçlar. Geçmiş iki sezon gözlenen maça göre
   havuzlanır, lig ortalamasına 20 maçlık ağırlıkla çekilir; bu sezon geçmişi öncül alır (payı ≈ gözlenen / (gözlenen + 20)).
   Kalan takvim (`nba_stats.season_schedule`) maç maç dolaşılır: türün oranı uygulanır. Döküm sütunları `AV_*`.
+  Sakatın dönüşüne kalan maç `INJ_GAMES_LEFT`: takvimden, bugünden ESPN dönüş tarihine kadar takımın maçları (tarih yoksa / sezonu
+  kapattıysa / takvim yoksa null; arayüz o zaman yuvarlanmış `GP_MISSED_INJ`'e düşer, `lib/vote.ts gamesLeft`).
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).

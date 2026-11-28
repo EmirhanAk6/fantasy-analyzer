@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { GameLog, Player } from '../api/types'
 import {
-  better, buildSnapshot, newDeviceId, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
+  better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, returnText, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
   snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft,
 } from './vote'
 
@@ -85,8 +85,8 @@ describe('anlık görüntü', () => {
     ]
     expect(teamInjuries(all, [all[0]])).toEqual({
       ATL: [
-        { name: 'Abe', status: 'Out', type: 'Shoulder', return: '2026-12-12' },
-        { name: 'Zed', status: 'Day-To-Day', type: null, return: null },
+        { name: 'Abe', status: 'Out', type: 'Shoulder', return: '2026-12-12', games_left: 0 },
+        { name: 'Zed', status: 'Day-To-Day', type: null, return: null, games_left: null },
       ],
     })
   })
@@ -126,5 +126,44 @@ describe('gösterim', () => {
     expect(injuryChanged(null, player({ INJ_STATUS: 'Out' }))).toBe(true)
     expect(injuryChanged(null, player())).toBe(false)
     expect(injuryChanged(inj, undefined)).toBe(false)        // oyuncu listede yok: bilinmiyor
+  })
+})
+
+describe('sakatlık dönüşü', () => {
+  it('kalan maç: takvimden, yoksa tahmini kaçırılacak maç', () => {
+    expect(gamesLeft(player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-12', INJ_GAMES_LEFT: 6, GP_MISSED_INJ: 6.4 }))).toBe(6)
+    expect(gamesLeft(player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-12', GP_MISSED_INJ: 2.6 }))).toBe(3)
+    expect(gamesLeft(player({ INJ_STATUS: 'Out', GP_MISSED_INJ: 5 }))).toBeNull()       // tarih yok: tahmin gösterilmez
+    expect(gamesLeft(player({ INJ_STATUS: 'Out For Season', INJ_GAMES_LEFT: 40 }))).toBeNull()
+    expect(gamesLeft(player())).toBeNull()
+  })
+
+  it('metin', () => {
+    expect(returnText({ status: 'Out', return: '2026-12-12', games_left: 6 })).toBe('6 maç sonra dönüyor (tahmini 12.12)')
+    expect(returnText({ status: 'Out', return: '2026-12-01', games_left: 0 })).toBe('Sonraki maçta dönebilir (tahmini 1.12)')
+    expect(returnText({ status: 'Out', return: null, games_left: null })).toBe('Dönüş tarihi belirsiz')
+    expect(returnText({ status: 'Day-To-Day', return: null })).toBe('Maç günü karar verilecek')
+    expect(returnText({ status: 'Out For Season', return: null, games_left: 3 })).toBe('Sezonu kapattı')
+  })
+
+  it('anlık görüntüde kalan maç saklanır', () => {
+    const p = player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-12', INJ_GAMES_LEFT: 4 })
+    const snap = buildSnapshot([p], [], [p, player({ PLAYER_ID: 9, PLAYER_NAME: 'Arkadaş', INJ_STATUS: 'Out', INJ_RETURN: '2026-12-20', INJ_GAMES_LEFT: 8 })], {})
+    expect(snap.sides.a[0].injury?.games_left).toBe(4)
+    expect(snap.team_injuries.ATL[0].games_left).toBe(8)
+  })
+})
+
+describe('paket karşılaştırması', () => {
+  it('kazanan taraf; TOV ve yüzdeler', () => {
+    const snap = buildSnapshot(
+      [player(), player({ PLAYER_ID: 2, PTS: 6, TOV: 1, FGM: 3, FGA: 4 })],
+      [player({ PLAYER_ID: 3, PTS: 30, TOV: 2, FGM: 8, FGA: 20 })], [], {}, ['PTS', 'FG_PCT', 'TOV'])
+    const rows = Object.fromEntries(packageCompare(snap.sides.a, snap.sides.b, snap.cats, 'avg').map((r) => [r.cat, r]))
+    expect(rows.PTS.a).toBe(26)
+    expect(rows.PTS.winner).toBe('b')              // 26 < 30
+    expect(rows.TOV.winner).toBe('b')              // 4 > 2: az olan iyi
+    expect(rows.FG_PCT.winner).toBe('a')           // 11/20 > 8/20
+    expect(rows.FG_PCT.subA).toBe('11.0/20.0')
   })
 })

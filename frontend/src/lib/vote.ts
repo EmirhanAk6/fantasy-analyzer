@@ -15,7 +15,11 @@ export const SNAP_MODES: { id: SnapMode; label: string }[] = [
   { id: 'ros', label: 'Kalan sezon' },
 ]
 
-export interface SnapInjury { status: string; type: string | null; return: string | null; note: string | null; missed: number | null }
+export interface SnapInjury {
+  status: string; type: string | null; return: string | null; note: string | null; missed: number | null
+  /** Dönüşe kalan maç (eski anlık görüntülerde yok) */
+  games_left?: number | null
+}
 
 export interface SnapPlayer {
   id: number
@@ -29,7 +33,7 @@ export interface SnapPlayer {
   games: GameLog[]
 }
 
-export interface SnapTeammate { name: string; status: string; type: string | null; return: string | null }
+export interface SnapTeammate { name: string; status: string; type: string | null; return: string | null; games_left?: number | null }
 
 export interface SnapImpactRow { cat: Cat; label: string; before: string; after: string; rankBefore: number; rankAfter: number; good: boolean | null }
 
@@ -108,8 +112,35 @@ function snapPlayer(p: Player, cats: Cat[], games: GameLog[]): SnapPlayer {
   return {
     id: p.PLAYER_ID, name: p.PLAYER_NAME, nba_team: p.TEAM_ABBREVIATION, position: p.POSITION,
     stats, games,
-    injury: p.INJ_STATUS ? { status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN, note: p.INJ_NOTE, missed: p.GP_MISSED_INJ } : null,
+    injury: p.INJ_STATUS
+      ? { status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN, note: p.INJ_NOTE, missed: p.GP_MISSED_INJ, games_left: gamesLeft(p) }
+      : null,
   }
+}
+
+/** Dönüşe kalan maç: takvimden kesin sayı (INJ_GAMES_LEFT), yoksa kaçıracağı tahmini maç (GP_MISSED_INJ, yuvarlanmış). */
+export function gamesLeft(p: Player): number | null {
+  if (!p.INJ_STATUS || p.INJ_STATUS === 'Out For Season') return null
+  if (typeof p.INJ_GAMES_LEFT === 'number') return p.INJ_GAMES_LEFT
+  return p.INJ_RETURN && typeof p.GP_MISSED_INJ === 'number' ? Math.round(p.GP_MISSED_INJ) : null
+}
+
+const fmtDay = (d: string) => {
+  const [, m, day] = d.slice(0, 10).split('-')
+  return m && day ? `${Number(day)}.${m}` : d
+}
+
+/** Dönüş metni: "3 maç sonra dönüyor (tahmini 12.12)", "Sonraki maçta dönebilir", "Maç günü karar" ... */
+export function returnText(inj: { status: string; return: string | null; games_left?: number | null }): string {
+  if (inj.status === 'Out For Season') return 'Sezonu kapattı'
+  const date = inj.return ? ` (tahmini ${fmtDay(inj.return)})` : ''
+  const left = inj.games_left
+  if (typeof left === 'number') {
+    if (left <= 0) return `Sonraki maçta dönebilir${date}`
+    return `${left} maç sonra dönüyor${date}`
+  }
+  if (!isOut(inj.status)) return 'Maç günü karar verilecek'
+  return 'Dönüş tarihi belirsiz'
 }
 
 /** Takastaki oyuncuların NBA takımlarındaki diğer sakatlar. */
@@ -120,7 +151,7 @@ export function teamInjuries(all: Player[], traded: Player[]): Record<string, Sn
     out[team] = all
       .filter((p) => p.TEAM_ABBREVIATION === team && p.INJ_STATUS && !ids.has(p.PLAYER_ID))
       .sort((x, y) => Number(isOut(y.INJ_STATUS)) - Number(isOut(x.INJ_STATUS)) || x.PLAYER_NAME.localeCompare(y.PLAYER_NAME))
-      .map((p) => ({ name: p.PLAYER_NAME, status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN }))
+      .map((p) => ({ name: p.PLAYER_NAME, status: p.INJ_STATUS, type: p.INJ_TYPE, return: p.INJ_RETURN, games_left: gamesLeft(p) }))
   }
   return out
 }
@@ -173,6 +204,17 @@ export function snapRatioSub(players: SnapPlayer[], cat: Cat, mode: SnapMode): s
 }
 
 export const fmtSnap = (v: number | null, cat: Cat, mode: SnapMode) => fmtCat(v, cat, MODE_SRC[mode])
+
+export interface PackageRow { cat: Cat; a: number | null; b: number | null; subA: string | null; subB: string | null; winner: 'a' | 'b' | null }
+
+/** İki paketin (A'nın ve B'nin verdikleri) kategori kategori karşılaştırması; kazanan taraf (TOV'da az olan). */
+export function packageCompare(a: SnapPlayer[], b: SnapPlayer[], cats: Cat[], mode: SnapMode): PackageRow[] {
+  return cats.map((cat) => {
+    const va = snapTotal(a, cat, mode), vb = snapTotal(b, cat, mode)
+    const w = better(cat, va, vb)
+    return { cat, a: va, b: vb, subA: snapRatioSub(a, cat, mode), subB: snapRatioSub(b, cat, mode), winner: w === null ? null : w ? 'a' : 'b' }
+  })
+}
 
 /** Maç kaydından kategori değeri (yüzdeler o maçın isabet/denemesinden). */
 export function gameVal(g: GameLog, cat: Cat): number | null {

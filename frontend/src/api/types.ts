@@ -22,6 +22,8 @@ export interface Player {
   INJ_TYPE: string | null
   INJ_RETURN: string | null
   INJ_NOTE: string | null
+  /** Dönüşe kalan takım maçı (takvimden; dönüş tarihi yoksa null) */
+  INJ_GAMES_LEFT?: number | null
   /** Bu sezonun ortalamadaki payı (1 = sadece bu sezon; <1 ise az maç, geçen sezonla harmanlandı) */
   EXP_W?: number
   /** Geçen sezon oynadığı maç */
