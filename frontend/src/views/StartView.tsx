@@ -30,15 +30,15 @@ export function StartView({ featured, recent, onOpen }: {
         haftalık eşleşmeler ve takas analizi.
       </p>
 
-      <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+      <div className="card fp-card mb-4">
         <div className="card-body">
           <form onSubmit={submit}>
             <label className="form-label fw-bold" htmlFor="league-id">Lig ID'si</label>
             <div className="input-group">
-              <input id="league-id" className="form-control bg-dark text-white" autoFocus
+              <input id="league-id" className="form-control" autoFocus
                 placeholder="ör. 12345 ya da Yahoo lig adresi" value={input}
                 onChange={(e) => setInput(e.target.value)} />
-              <button className="btn btn-warning fw-bold" type="submit">Ligi aç</button>
+              <button className="btn btn-accent" type="submit">Ligi aç</button>
             </div>
             {error && <div className="text-warning small mt-2">{error}</div>}
           </form>
@@ -64,7 +64,7 @@ function LeagueButtons({ title, leagues, onOpen }: {
       <div className="text-secondary small fw-bold mb-2">{title}</div>
       <div className="d-flex flex-wrap gap-2">
         {leagues.map((l) => (
-          <button key={l.id} className="btn btn-outline-light btn-sm" onClick={() => onOpen(l.id)}>
+          <button key={l.id} className="btn btn-outline-secondary btn-sm" onClick={() => onOpen(l.id)}>
             🏟️ {l.name}
           </button>
         ))}

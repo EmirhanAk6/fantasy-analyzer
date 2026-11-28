@@ -61,8 +61,8 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
   const n = rows.length
 
   return (
-    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
-      <button className="btn btn-link text-white text-decoration-none w-100 d-flex justify-content-between align-items-center px-3 py-3"
+    <div className="card fp-card mb-4">
+      <button className="btn btn-link text-body text-decoration-none w-100 d-flex justify-content-between align-items-center px-3 py-3"
         aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
         <h4 className="mb-0">
           🏆 Lig Karşılaştırması{' '}
@@ -99,7 +99,7 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
           )}
           {leagueId && (
             <div className="table-responsive">
-              <table className="table table-dark table-sm table-hover text-center align-middle mb-0">
+              <table className="table table-sm table-hover text-center align-middle mb-0">
                 <thead>
                   <tr>
                     <th>#</th><th className="text-start">Takım</th><th>Yahoo Sıra</th><th>W-L-T</th><th>Z</th>

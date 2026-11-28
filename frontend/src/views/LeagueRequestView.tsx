@@ -22,7 +22,7 @@ export function LeagueRequestView({ leagueId, onReady, onBack }: {
     return () => window.clearTimeout(t)
   }, [leagueId])
 
-  const back = <button className="btn btn-outline-light btn-sm mt-3" onClick={onBack}>← Başka lig aç</button>
+  const back = <button className="btn btn-outline-secondary btn-sm mt-3" onClick={onBack}>← Başka lig aç</button>
 
   if (req.error) {
     return <div className="mx-auto py-4" style={{ maxWidth: 640 }}><Alert>{req.error.message}</Alert>{back}</div>

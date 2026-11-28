@@ -76,7 +76,7 @@ export function VoteView({ token, setToken, leagueId, players }: {
   const waiting = open.filter((p) => p.can_vote).length
   return (
     <div style={{ maxWidth: 1100 }}>
-      <h4 className="mb-1">Merhaba {data.display_name} 👋</h4>
+      <h1 className="mb-0 fs-2">Merhaba {data.display_name} 👋</h1>
       <p className="text-secondary">
         {data.team_name} · {waiting ? `${waiting} oylama oyunu bekliyor.` : open.length ? 'Açık oylamalarda oyunu verdin.' : 'Şu an açık oylama yok.'}
       </p>
