@@ -82,7 +82,7 @@ def test_personal_link_and_name(site):
 
 
 def test_secret_until_everyone_votes(site):
-    t1, t3, t4 = _link(site, "1"), _link(site, "3"), _link(site, "4")
+    t1, t3, t4 = _link(site, "1"), _link(site, "3", "Ahmet"), _link(site, "4")
     poll = _open(site)
     assert poll["voter_count"] == 2 and poll["status"] == "open" and poll["required_approvals"] == 4
     pid = poll["id"]
@@ -109,6 +109,7 @@ def test_secret_until_everyone_votes(site):
     assert done["status"] == "rejected" and (done["approvals"], done["vetoes"]) == (1, 1)
     assert {v["team_name"]: (v["vote"], v["reason"]) for v in done["votes"]} == {
         "Team 2": ("veto", "dengesiz"), "Team 3": ("approve", None)}
+    assert [v["display_name"] for v in done["votes"]] == ["Ahmet", None]
     assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto"}).status_code == 409
 
 

@@ -252,6 +252,7 @@ class PollSide(BaseModel):
 class PollVoteOut(BaseModel):
     team_key: str
     team_name: str
+    display_name: str | None = Field(None, description="Yöneticinin görünen adı")
     vote: Literal["approve", "veto"] | None = Field(None, description="None: oy vermedi")
     reason: str | None = None
 

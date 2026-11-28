@@ -7,6 +7,7 @@ import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
 import { InclusionSwitch, InclusionToggle, RosterLimitSwitch } from './Inclusion'
 import { Modal } from './Modal'
+import { OpenPollButton } from './OpenPollButton'
 import { PlayerPhoto } from './PlayerPhoto'
 import { TradeImpact } from './TradeImpact'
 
@@ -177,6 +178,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
           </div>
           <TradeImpact players={players} receive={tradeA} give={tradeB} myTeam={selB} otherTeam={selA} giveTo={giveTo}
             myTeamName={myTeamName} punts={punts} mode={mode} />
+          <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />
         </>
       )}
     </Modal>

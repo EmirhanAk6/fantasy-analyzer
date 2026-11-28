@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+
+import type { GameLog, Player } from '../api/types'
+import {
+  better, buildSnapshot, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
+  snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft,
+} from './vote'
+
+const player = (over: Partial<Player> = {}): Player => ({
+  PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'ATL', FANTASY_TEAM: 'A', POSITION: 'G', TOTAL_Z: 0,
+  GP: 10, GP_L15: 5, GP_ROS: 60, GP_REMAINING: 70, GP_MISSED_INJ: 0,
+  INJ_STATUS: '', INJ_TYPE: null, INJ_RETURN: null, INJ_NOTE: null,
+  PTS: 20, PTS_L15: 25, PTS_ROS: 1200, REB: 5, AST: 7, STL: 1, BLK: 0.5, FG3M: 2, TOV: 3,
+  FGM: 8, FGA: 16, FTM: 4, FTA: 5, FGM_L15: 9, FGA_L15: 18, FTM_L15: 4, FTA_L15: 4,
+  FGM_ROS: 480, FGA_ROS: 960, FTM_ROS: 240, FTA_ROS: 300,
+  ...over,
+})
+
+const game = (over: Partial<GameLog> = {}): GameLog => ({
+  date: '2026-11-25', opp: 'BOS', home: false, wl: 'W', MIN: 34,
+  PTS: 28, REB: 2, AST: 12, STL: 1, BLK: 0, FG3M: 4, FGM: 9, FGA: 21, FTM: 6, FTA: 6, TOV: 5, ...over,
+})
+
+describe('kişisel link', () => {
+  it('adresin # kısmından anahtarı okur', () => {
+    expect(parseVoteHash('#oylama/abcdefghijklmnopqrstu-_')).toBe('abcdefghijklmnopqrstu-_')
+    expect(parseVoteHash('#oylama')).toBeNull()
+    expect(parseVoteHash('#oylama/kisa')).toBeNull()
+    expect(parseVoteHash('#oylama/<script>alert(1)</script>xxxxxxxx')).toBeNull()
+    expect(parseVoteHash('#oyuncular')).toBeUndefined()
+  })
+
+  it('link ve davet mesajı', () => {
+    const link = personalLink('https://site.com', '/', '37808', 'TOKEN123')
+    expect(link).toBe('https://site.com/?lig=37808#oylama/TOKEN123')
+    expect(inviteMessage('Ahmet', 'Kara Şimşekler', link)).toContain('Merhaba Ahmet, DÜZGÜN LİG takas oylamaları için Kara Şimşekler')
+    expect(inviteMessage(null, 'X', link).startsWith('Merhaba,')).toBe(true)
+  })
+})
+
+describe('anlık görüntü', () => {
+  const cats = ['PTS', 'FG_PCT', 'FT_PCT', 'TOV'] as const
+
+  it('oranların pay/paydası ve GP saklanır', () => {
+    expect(snapKeys([...cats]).sort()).toEqual(['FGA', 'FGM', 'FTA', 'FTM', 'GP', 'MIN', 'PTS', 'TOV'])
+    const snap = buildSnapshot([player()], [player({ PLAYER_ID: 2, PLAYER_NAME: 'B' })], [], { 1: [game()] }, [...cats])
+    const p = snap.sides.a[0]
+    expect(p.stats.avg.PTS).toBe(20)
+    expect(p.stats.l15.PTS).toBe(25)
+    expect(p.stats.ros.PTS).toBe(1200)
+    expect(p.stats.avg.GP).toBe(10)
+    expect(p.stats.ros.GP).toBe(60)
+    expect(p.games).toHaveLength(1)
+    expect(snap.sides.b[0].games).toEqual([])
+    expect(p.injury).toBeNull()
+  })
+
+  it('paket toplamı: sayaçlar toplanır, yüzdeler toplam isabet / toplam deneme', () => {
+    const snap = buildSnapshot([player(), player({ PLAYER_ID: 2, PTS: 6, FGM: 3, FGA: 4 })], [], [], {}, [...cats])
+    const side = snap.sides.a
+    expect(snapTotal(side, 'PTS', 'avg')).toBe(26)
+    expect(snapTotal(side, 'FG_PCT', 'avg')).toBeCloseTo(11 / 20)  // yüzdelerin ortalaması olsaydı (0.5+0.75)/2
+    expect(snapRatioSub(side, 'FG_PCT', 'avg')).toBe('11.0/20.0')
+    expect(snapRatioSub(side, 'FG_PCT', 'ros')).toBe('960/1920')
+    expect(snapRatioSub(side, 'PTS', 'avg')).toBeNull()
+    expect(snapVal(side[1], 'FG_PCT', 'avg')).toBeCloseTo(0.75)
+    expect(snapTotal([], 'FG_PCT', 'avg')).toBeNull()
+  })
+
+  it('NBA takımındaki diğer sakatlar (takastakiler hariç, Out önce)', () => {
+    const all = [
+      player({ PLAYER_ID: 1, INJ_STATUS: 'Out' }),
+      player({ PLAYER_ID: 3, PLAYER_NAME: 'Zed', INJ_STATUS: 'Day-To-Day' }),
+      player({ PLAYER_ID: 4, PLAYER_NAME: 'Abe', INJ_STATUS: 'Out', INJ_RETURN: '2026-12-12', INJ_TYPE: 'Shoulder' }),
+      player({ PLAYER_ID: 5, PLAYER_NAME: 'Sağlam' }),
+      player({ PLAYER_ID: 6, TEAM_ABBREVIATION: 'BOS', INJ_STATUS: 'Out' }),
+    ]
+    expect(teamInjuries(all, [all[0]])).toEqual({
+      ATL: [
+        { name: 'Abe', status: 'Out', type: 'Shoulder', return: '2026-12-12' },
+        { name: 'Zed', status: 'Day-To-Day', type: null, return: null },
+      ],
+    })
+  })
+})
+
+describe('maç kayıtları', () => {
+  it('hücreler ve son maç ortalaması', () => {
+    expect(gameCell(game(), 'FG_PCT')).toBe('9/21')
+    expect(gameCell(game(), 'PTS')).toBe('28')
+    const avg = gamesAverage([game(), game({ PTS: 12, FGM: 3, FGA: 9 })], ['PTS', 'FG_PCT'])
+    expect(avg.PTS).toBe(20)
+    expect(avg.FG_PCT).toBeCloseTo(12 / 30)
+    expect(gamesAverage([], ['PTS']).PTS).toBeNull()
+  })
+
+  it('ortalamaya göre iyi/kötü (TOV ters)', () => {
+    expect(better('PTS', 25, 20)).toBe(true)
+    expect(better('TOV', 4, 3)).toBe(false)
+    expect(better('PTS', 20.01, 20)).toBeNull()
+    expect(better('PTS', null, 20)).toBeNull()
+  })
+})
+
+describe('gösterim', () => {
+  it('kalan süre', () => {
+    const now = new Date('2026-11-28T12:00:00Z')
+    expect(timeLeft('2026-11-29T05:42:00Z', now)).toBe('17 sa 42 dk')
+    expect(timeLeft('2026-11-28T12:30:00Z', now)).toBe('30 dk')
+    expect(timeLeft('2026-11-28T11:00:00Z', now)).toBe('süre doldu')
+  })
+
+  it('sakatlık açılıştan sonra değişti mi', () => {
+    const inj = { status: 'Out', type: null, return: '2026-12-01', note: null, missed: 2 }
+    expect(injuryChanged(inj, player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-01' }))).toBe(false)
+    expect(injuryChanged(inj, player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-10' }))).toBe(true)
+    expect(injuryChanged(inj, player())).toBe(true)          // iyileşti
+    expect(injuryChanged(null, player({ INJ_STATUS: 'Out' }))).toBe(true)
+    expect(injuryChanged(null, player())).toBe(false)
+    expect(injuryChanged(inj, undefined)).toBe(false)        // oyuncu listede yok: bilinmiyor
+  })
+})

@@ -76,6 +76,31 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 - Sınırlar (kötüye kullanıma karşı, `app/config.py`): bir adresten saatte 10 yeni lig, sırada en fazla 30, toplam 300 lig.
 - İlk kurulumda (bu sürüme geçerken) bir kez `python -m app.publish --migrate` çalıştır: istek tablosunu Supabase'de kurar.
 
+## Takas oylaması (sadece DÜZGÜN LİG)
+
+Lig üyeleri, senin açtığın takasları kişisel linkleriyle oylar. Oylama 24 saat sürer ya da herkes oy verince biter;
+takas 4 onayla geçer. Oylama açıkken kimse (sen de) kimin ne oy verdiğini ve onay/veto sayılarını göremez.
+
+Kurulum (bir kez):
+1. Bilgisayarda `.env` dosyasına ekle (maç kayıtları yayına gitsin): `VOTE_LEAGUE_ID=37808`
+2. Proje klasöründe çalıştır (oylama tablolarını Supabase'de kurar): `python -m app.publish --migrate`
+3. Render → servis → **Environment** → iki değişken ekle:
+   | Key | Value |
+   |---|---|
+   | `VOTE_LEAGUE_ID` | `37808` |
+   | `ADMIN_KEY` | uzun, tahmin edilemez bir anahtar (ör. `python -c "import secrets; print(secrets.token_urlsafe(24))"`) |
+4. Sitede `?lig=37808#yonetim` adresini aç, `ADMIN_KEY`'i gir. Anahtar bu tarayıcıda saklanır; **🔑 Yönetim** sekmesi menüde görünür.
+
+Kullanım:
+- **Linkler:** Yönetim sayfasında her takım için görünen adı yaz, **Link oluştur** → **Mesajı kopyala** → Yahoo Messenger'dan
+  o kişiye **özel mesajla** gönder. Lig sohbetine atma: linki alan, sahibinin adına oy verir. Linkler kalıcıdır.
+  Sunucu linkin kendisini saklamaz (sadece özetini); linkler sadece onları ürettiğin tarayıcıda kopyalanabilir.
+  Kaybolan ya da sızan linki **Yenile** ile değiştir, eskisi çalışmaz olur.
+- **Oylama açmak:** **⚖️ Takas Analizi** → iki takımı ve verdikleri oyuncuları seç → **🗳️ Oylamaya aç**.
+  O anki istatistikler, son maçlar, sakatlıklar ve lig sırası etkisi oylamaya kaydedilir. Çıkan duyuruyu lig sohbetine at.
+- Takas Yahoo'da geri çekilirse Yönetim sayfasından **İptal**.
+- Oylama sonucu Yahoo'daki takası etkilemez, bilgi amaçlıdır.
+
 ## Lig ekleme / kaldırma
 
 - **Öne çıkan lig (isteğe bağlı):** Başlangıç sayfasında herkese göstermek istediğin ligleri `.env`'de
@@ -97,7 +122,9 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
   Sürekli açık olması için Render'da ücretli plana geçmek gerekir.
 - **Kendi alan adın (isteğe bağlı):** Render → servis → **Settings → Custom Domains** → alan adını ekle,
   Render'ın verdiği DNS kaydını (CNAME) alan adını aldığın firmanın panelinde gir.
-- **Yayındaki sitede:** şifre yok; tek yazma işi ziyaretçinin lig isteği (`POST /api/v1/league-requests`), gerisi sadece okuma; aynı adresten dakikada 240'tan fazla istek engellenir.
+- **Yayındaki sitede:** şifre yok; yazma işleri ziyaretçinin lig isteği (`POST /api/v1/league-requests`) ve takas oylaması
+  (kişisel link ya da `ADMIN_KEY` ile), gerisi sadece okuma; aynı adresten dakikada 240'tan fazla istek engellenir,
+  saatte 10 hatalı yönetici anahtarı denemesinden sonra o adres bir saat kilitlenir.
   Oyuncu geçmişi grafiği, bilgisayardaki panelde veritabanı (`DATABASE_URL`) açıksa gösterilir.
 - **Sorun giderme:**
   - Site "Veri henüz yayınlanmadı" diyorsa → bilgisayarda 2. adımı yap, `baslat.bat` açık mı bak.

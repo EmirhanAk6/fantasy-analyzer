@@ -4,7 +4,7 @@
 - Şifre yoksa veya zayıfsa ilk çalıştırmada güçlü bir şifre üretilip .env'e yazılır
   ve konsola bir kez basılır.
 - Aynı adresten 15 dakikada 10 hatalı denemede o adres 15 dakika kilitlenir.
-- Yayın modunda (PUBLIC_LEAGUE_ID) şifre sorulmaz: site herkese açık ve salt okunur;
+- Yayın modunda (PUBLIC_LEAGUE_ID) şifre sorulmaz: site herkese açık ve salt okunur (istisnalar: lig isteği ve takas oylaması);
   bunun yerine adres başına istek sınırı uygulanır ve /api/docs kapalıdır.
 """
 import base64

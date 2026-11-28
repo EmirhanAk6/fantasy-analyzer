@@ -3,7 +3,8 @@ import { useRef } from 'react'
 
 import { apiGet, apiPost } from './client'
 import type {
-  AppConfig, League, LeagueRequestStatus, MatchupList, PlayerHistory, PlayerInjuryHistory, PlayerList, TeamList,
+  AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
+  PlayerList, Poll, TeamList, VoteChoice, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -91,3 +92,67 @@ export const usePlayerInjuries = (playerId: number | null) =>
     enabled: playerId !== null,
     retry: false,
   })
+
+// ---------- Maç kayıtları ----------
+export const usePlayerGames = (playerId: number | null, leagueId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['playerGames', playerId, leagueId],
+    queryFn: () => apiGet<PlayerGames>(`/players/${playerId}/games`, { league_id: leagueId || null }),
+    enabled: enabled && playerId !== null,
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+// ---------- Takas oylaması ----------
+const voteHeaders = (token: string) => ({ 'X-Vote-Token': token })
+export const adminHeaders = (key: string) => ({ 'X-Admin-Key': key })
+const POLL_REFRESH_MS = 60_000
+
+export const useVoterMe = (token: string | null) =>
+  useQuery({
+    queryKey: ['voterMe', token],
+    queryFn: () => apiGet<VoterMe>('/vote/me', {}, voteHeaders(token!)),
+    enabled: !!token,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const usePoll = (pollId: number | null, token: string | null) =>
+  useQuery({
+    queryKey: ['poll', pollId, token],
+    queryFn: () => apiGet<Poll>(`/polls/${pollId}`, {}, voteHeaders(token!)),
+    enabled: pollId !== null && !!token,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const castVote = (pollId: number, token: string, vote: VoteChoice, reason: string) =>
+  apiPost<Poll>(`/polls/${pollId}/vote`, { vote, reason: reason.trim() || null }, voteHeaders(token))
+
+export const useManagers = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['managers', leagueId, adminKey],
+    queryFn: () => apiGet<{ items: Manager[] }>('/admin/managers', { league_id: leagueId }, adminHeaders(adminKey)).then((r) => r.items),
+    enabled: !!leagueId && !!adminKey,
+    retry: false,
+  })
+
+export const useAdminPolls = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['adminPolls', leagueId, adminKey],
+    queryFn: () => apiGet<{ items: Poll[] }>('/admin/polls', { league_id: leagueId }, adminHeaders(adminKey)).then((r) => r.items),
+    enabled: !!leagueId && !!adminKey,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const saveManager = (adminKey: string, body: { league_id: string; team_key: string; display_name: string | null; rotate: boolean }) =>
+  apiPost<ManagerSaved>('/admin/managers', body, adminHeaders(adminKey))
+
+export const createPoll = (adminKey: string, body: {
+  league_id: string; team_a: string; team_b: string
+  players_a: { id: number; name: string }[]; players_b: { id: number; name: string }[]; snapshot: unknown
+}) => apiPost<Poll>('/admin/polls', body, adminHeaders(adminKey))
+
+export const cancelPoll = (adminKey: string, leagueId: string, pollId: number) =>
+  apiPost<Poll>(`/admin/polls/${pollId}/cancel?league_id=${encodeURIComponent(leagueId)}`, {}, adminHeaders(adminKey))

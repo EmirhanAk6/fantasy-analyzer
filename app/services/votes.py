@@ -200,7 +200,12 @@ def _settle(s, poll, votes, now=None):
     return True
 
 
-def _poll_out(poll, votes, me=None, detail=False):
+def _names(s, league_id):
+    """Takım → yöneticinin görünen adı (sonuçta kimin ne oy verdiği gösterilirken)."""
+    return {m.team_key: m.display_name for m in s.scalars(select(LeagueManager).where(LeagueManager.league_id == league_id))}
+
+
+def _poll_out(poll, votes, me=None, detail=False, names=None):
     """Oylama yanıtı. Açıkken oylar ve sayılar gizli; sadece kullanılan oy sayısı ve kişinin kendi oyu."""
     voter_keys = [v["team_key"] for v in poll.voters]
     by_team = {v.team_key: v for v in votes if v.team_key in voter_keys}
@@ -222,7 +227,8 @@ def _poll_out(poll, votes, me=None, detail=False):
         out["approvals"] = sum(1 for v in by_team.values() if v.vote == "approve")
         out["vetoes"] = sum(1 for v in by_team.values() if v.vote == "veto")
         if detail:
-            out["votes"] = [{"team_key": v["team_key"], "team_name": v["team_name"],
+            names = names or {}
+            out["votes"] = [{"team_key": v["team_key"], "team_name": v["team_name"], "display_name": names.get(v["team_key"]),
                              "vote": by_team[v["team_key"]].vote if v["team_key"] in by_team else None,
                              "reason": by_team[v["team_key"]].reason if v["team_key"] in by_team else None}
                             for v in poll.voters]
@@ -262,7 +268,7 @@ def get_poll(poll_id, me=None, league_id=None):
         poll, votes = _load(s, poll_id, league_id)
         if me and me["league_id"] != poll.league_id:
             raise VoteError(404, "Oylama bulunamadı.")
-        return _poll_out(poll, votes, me, detail=True)
+        return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id))
 
 
 def cast_vote(poll_id, me, vote, reason=None):
@@ -291,7 +297,7 @@ def cast_vote(poll_id, me, vote, reason=None):
         votes = _votes(s, poll.id)
         _settle(s, poll, votes)
         s.commit()
-        return _poll_out(poll, votes, me, detail=True)
+        return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id))
 
 
 def cancel_poll(poll_id, league_id):
