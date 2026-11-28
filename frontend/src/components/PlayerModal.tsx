@@ -3,11 +3,13 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import { ApiError } from '../api/client'
 import { usePlayerGames, usePlayerHistory, usePlayerInjuries } from '../api/hooks'
 import type { Player } from '../api/types'
-import { availabilitySummary, CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
+import { availabilitySummary, heatClass, CAT_LABEL, CAT_TITLE, expectedTitle, fmtCat, isExpected, rawVal } from '../lib/stats'
 import { seasonAverages } from '../lib/games'
+import { stripValue } from '../lib/strip'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, ZBadge } from './Badges'
 import { GameLogTable } from './GameLog'
+import { HeatStrip } from './HeatStrip'
 import { InclusionToggle } from './Inclusion'
 import { Modal } from './Modal'
 import { PlayerPhoto } from './PlayerPhoto'
@@ -35,7 +37,15 @@ export function PlayerModal({ player }: { player: Player }) {
           <span className="small">Takım ortalamasına: <InclusionToggle player={player} /></span>
         )}
       </div>
-      <div className="table-responsive mb-3">
+      <div className="d-md-none mb-3">
+        <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => {
+          const z = player[`${c}_Z`] as number | undefined
+          return { key: c, value: stripValue(typeof player[c] === 'number' ? (player[c] as number) : null, c),
+            cls: typeof z === 'number' ? heatClass(z).replace('fp-heat', '').trim() : '' }
+        })} />
+        <div className="small text-secondary mt-1">{isExpected(player) ? 'Beklenen' : 'Maç başı'} ortalama · renk kategori Z-skoru</div>
+      </div>
+      <div className="table-responsive mb-3 d-none d-md-block">
         <table className="table table-sm table-bordered text-center mb-0 small">
           <thead><tr><th></th>{cats.map((c) => <th key={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</th>)}</tr></thead>
           <tbody>

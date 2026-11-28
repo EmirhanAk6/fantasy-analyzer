@@ -58,7 +58,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`; oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
-  - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda maç kartları; her hücre oyuncunun maç başı
+  - Telefon (ısı şeridi): `components/HeatStrip` (`HeatStrip`, `StripHeader`; kategori başına renkli kutucuk, yatay kaydırma yok) +
+    `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
+    dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı.
+  - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta son 5 maç ve sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
     altında açılır, oyuncu penceresinde ve oylama ekranında da aynı bileşen
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`

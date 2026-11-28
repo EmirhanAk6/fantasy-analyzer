@@ -4,14 +4,16 @@ import { ApiError } from '../api/client'
 import { usePlayerGames } from '../api/hooks'
 import type { Cat, Player } from '../api/types'
 import { seasonAverages } from '../lib/games'
+import { stripValue } from '../lib/strip'
 import { activeConditions, passesCatFilters, type CatCondition } from '../lib/catFilters'
 import { useStoredState } from '../lib/storage'
 import {
-  CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, isOut, isPct, isPerGame, RATIO, showInclusionToggle, statVal, zOf, type StatMode,
+  CAT_LABEL, CAT_TITLE, catVal, currentZ, fmtCat, fmtVal, FREE_AGENT, heatClass, isOut, isPct, isPerGame, RATIO, showInclusionToggle, statVal, zOf, type StatMode,
 } from '../lib/stats'
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
 import { GameLogTable } from './GameLog'
+import { HeatStrip, StripHeader } from './HeatStrip'
 import { InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -105,9 +107,72 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
   const [openGames, setOpenGames] = useState<Record<number, boolean>>({})
   const toggleGames = (id: number) => setOpenGames((o) => ({ ...o, [id]: !o[id] }))
 
+  const SORTS: { k: SortKey; label: string }[] = [
+    { k: 'Z', label: 'Değer (Z)' }, ...cats.map((c) => ({ k: c as SortKey, label: CAT_LABEL[c] })),
+    { k: 'NAME', label: 'İsim' }, { k: 'MIN', label: 'Dakika' }, { k: 'GP', label: 'Maç' },
+  ]
+
   return (
     <>
-      <div className="table-responsive">
+      {/* Telefon/tablet: ısı şeridi kartları (yatay kaydırma yok). Dokununca son maçlar ve takas düğmeleri. */}
+      <div className="d-lg-none">
+        <div className="d-flex gap-2 align-items-center mb-2">
+          <label className="small text-secondary text-nowrap" htmlFor="mobileSort">Sırala</label>
+          <select id="mobileSort" className="form-select form-select-sm" value={sort.key}
+            onChange={(e) => { const k = e.target.value as SortKey; setSort({ key: k, desc: k !== 'NAME' }); setPage(0) }}>
+            {SORTS.map((o) => <option key={o.k} value={o.k}>{o.label}</option>)}
+          </select>
+          <button className="btn btn-sm btn-outline-secondary" aria-label="Sıralama yönü" onClick={() => setSort((s) => ({ ...s, desc: !s.desc }))}>
+            {sort.desc ? '▾' : '▴'}
+          </button>
+        </div>
+        {/* Başlık, kartların iç boşluğuyla (10px + 1px çerçeve) hizalı */}
+        <div className="fp-strip-sticky" style={{ paddingLeft: 11, paddingRight: 11 }}>
+          <StripHeader labels={cats.map((c) => CAT_LABEL[c])} className="mb-0" />
+        </div>
+        <div className="d-flex flex-column gap-2 mb-3">
+          {visible.map(({ p, z }) => {
+            const open = !!openGames[p.PLAYER_ID]
+            return (
+              <div key={p.PLAYER_ID} className={`fp-strip-card ${open ? 'open' : ''}`}>
+                <button className="d-block w-100 border-0 bg-transparent p-0 text-start" style={{ color: 'inherit' }}
+                  aria-expanded={open} onClick={() => toggleGames(p.PLAYER_ID)}>
+                  <div className="d-flex align-items-center gap-2 mb-2">
+                    <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={26} />
+                    <div className="flex-grow-1 min-w-0" style={{ minWidth: 0 }}>
+                      <div className="fw-semibold text-truncate">
+                        {p.PLAYER_NAME}<TrendBadge player={p} punts={punts} cats={cats} /><InjuryBadge player={p} />
+                      </div>
+                      <div className="small text-secondary text-truncate">
+                        {p.TEAM_ABBREVIATION} · {p.POSITION} · {p.FANTASY_TEAM === FREE_AGENT ? 'Serbest' : p.FANTASY_TEAM}
+                      </div>
+                    </div>
+                    <div className="fp-display fs-4 tabular" style={{ color: z >= 0 ? 'var(--fp-accent-text)' : 'var(--fp-bad)' }}>{z.toFixed(1)}</div>
+                  </div>
+                  <HeatStrip cells={cats.map((c) => ({
+                      key: c, value: stripValue(catVal(p, c, mode), c), dim: punts.includes(c),
+                      cls: heatClass(zOf(p, c, mode)).replace('fp-heat', '').trim(),
+                      title: `${CAT_LABEL[c]}: ${fmtCat(catVal(p, c, mode), c, mode)}`,
+                  }))} />
+                </button>
+                {open && (
+                  <div className="mt-2 pt-2 border-top">
+                    <div className="d-flex gap-2 mb-2">
+                      <button className="btn btn-sm btn-outline-success flex-fill text-nowrap" title="Takım A'ya (aldıkların) ekle" onClick={() => addToTrade('A', p.PLAYER_ID)}>+ A (alınan)</button>
+                      <button className="btn btn-sm btn-outline-danger flex-fill text-nowrap" title="Takım B'ye (verdiklerin) ekle" onClick={() => addToTrade('B', p.PLAYER_ID)}>+ B (verilen)</button>
+                      <button className="btn btn-sm btn-outline-secondary" onClick={() => openPlayer(p.PLAYER_ID)}>Ayrıntı</button>
+                    </div>
+                    <PlayerGames player={p} cats={cats} />
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {!visible.length && <div className="text-center text-secondary">Oyuncu bulunamadı.</div>}
+        </div>
+      </div>
+
+      <div className="table-responsive d-none d-lg-block">
         <table className="table table-striped table-hover align-middle w-100">
           <thead>
             <tr>

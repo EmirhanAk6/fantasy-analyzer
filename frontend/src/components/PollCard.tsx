@@ -2,11 +2,13 @@ import { useState } from 'react'
 
 import type { Cat, Player, Poll, VoteChoice } from '../api/types'
 import { CAT_LABEL, isOut } from '../lib/stats'
+import { stripValue } from '../lib/strip'
 import {
   fmtSnap, gamesLeft, injuryChanged, packageCompare, returnText, SNAP_MODES, snapRatioSub, snapTotal,
   snapVal, timeLeft, type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
 } from '../lib/vote'
 import { GameLogTable } from './GameLog'
+import { HeatStrip } from './HeatStrip'
 import { PlayerPhoto } from './PlayerPhoto'
 
 const STATUS: Record<Poll['status'], [string, string]> = {
@@ -29,25 +31,6 @@ function InjuryPill({ inj }: { inj: SnapInjury | { status: string; return: strin
     <span className={`badge ms-1 ${isOut(inj.status) || season ? 'text-bg-danger' : 'text-bg-warning'}`}>
       🚑 {label}{inj.type ? ` · ${inj.type}` : ''}
     </span>
-  )
-}
-
-/** Mobilde istatistik ızgarası: yatay kaydırma yerine 3 sütun (kategori adı + değer + isabet/deneme). */
-function StatGrid({ cats, value, sub, highlight }: {
-  cats: Cat[]; value: (c: Cat) => string; sub?: (c: Cat) => string | null; highlight?: (c: Cat) => string
-}) {
-  return (
-    <div className="row row-cols-3 g-1 text-center mt-1">
-      {cats.map((c) => (
-        <div key={c} className="col">
-          <div className="rounded py-1 bg-body-tertiary h-100">
-            <div className="text-secondary" style={{ fontSize: 11 }}>{CAT_LABEL[c]}</div>
-            <div className={`fw-semibold ${highlight?.(c) ?? ''}`}>{value(c)}</div>
-            {sub?.(c) && <div className="text-secondary" style={{ fontSize: 10 }}>{sub(c)}</div>}
-          </div>
-        </div>
-      ))}
-    </div>
   )
 }
 
@@ -82,14 +65,14 @@ function SideTable({ title, side, cats, mode, current }: {
               {injuryChanged(p.injury, current.get(p.id)) && <span className="badge text-bg-info">güncellendi</span>}
               <small className="text-secondary ms-auto">{Math.round(p.stats[mode]?.GP ?? 0)} maç</small>
             </div>
-            <StatGrid cats={cats} value={(c) => fmtSnap(snapVal(p, c, mode), c, mode)} sub={(c) => snapRatioSub([p], c, mode)} />
+            <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripValue(snapVal(p, c, mode), c) }))} />
             {open[p.id] && <SnapGames p={p} cats={cats} />}
           </div>
         ))}
         {side.length > 1 && (
           <div className="border border-info rounded p-2 mb-2">
             <strong>📦 Toplam</strong> <small className="text-secondary">({side.length} oyuncu)</small>
-            <StatGrid cats={cats} value={(c) => fmtSnap(snapTotal(side, c, mode), c, mode)} sub={(c) => snapRatioSub(side, c, mode)} />
+            <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({ key: c, value: stripValue(snapTotal(side, c, mode), c) }))} />
           </div>
         )}
       </div>
@@ -249,12 +232,12 @@ function Impact({ snap }: { snap: Snapshot }) {
       <h6 className="mb-2">Lig sırası etkisi <small className="text-secondary">(maç başı, önce → sonra)</small></h6>
       <div className="d-md-none">
         {snap.impact.map((t) => {
-          const byCat = new Map(t.rows.map((r) => [r.cat, r]))
           return (
             <div key={t.team} className="mb-2">
               <div className="small fw-semibold">{t.team}</div>
-              <StatGrid cats={t.rows.map((r) => r.cat)} value={(c) => `${byCat.get(c)!.rankBefore}→${byCat.get(c)!.rankAfter}`}
-                highlight={(c) => { const r = byCat.get(c)!; return r.rankAfter < r.rankBefore ? 'text-success' : r.rankAfter > r.rankBefore ? 'text-danger' : '' }} />
+              <HeatStrip labels={t.rows.map((r) => r.label)} cells={t.rows.map((r) => ({
+                key: r.cat, value: <>{r.rankAfter}<span className="d-block opacity-75" style={{ fontSize: 9 }}>önce {r.rankBefore}</span></>,
+                cls: r.rankAfter < r.rankBefore ? 'fp-heat-p1' : r.rankAfter > r.rankBefore ? 'fp-heat-n1' : '' }))} />
             </div>
           )
         })}

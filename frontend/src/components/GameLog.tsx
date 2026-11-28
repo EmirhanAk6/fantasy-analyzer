@@ -3,7 +3,9 @@ import { useState } from 'react'
 import type { Cat, GameLog } from '../api/types'
 import { gameHeat, gameLabel, gameValue } from '../lib/games'
 import { CAT_LABEL, fmtCat, isPct, RATIO } from '../lib/stats'
+import { stripValue } from '../lib/strip'
 import { better, gamesAverage } from '../lib/vote'
+import { HeatStrip, StripHeader } from './HeatStrip'
 
 /** Maç hücresi: yüzdeler "43%" + altında isabet/deneme (9/21); sayaçlar sayı. */
 function cell(g: GameLog, c: Cat) {
@@ -19,6 +21,16 @@ function cell(g: GameLog, c: Cat) {
     )
   }
   return v === null ? '-' : ratio ? v.toFixed(2) : String(v)
+}
+
+/** Şerit hücresi: yüzdelerde yüzde + altında küçük isabet/deneme. */
+function stripCell(g: GameLog, c: Cat) {
+  const r = g as unknown as Record<string, number | null>
+  const ratio = RATIO[c]
+  if (ratio && isPct(c)) {
+    return <>{stripValue(gameValue(g, c), c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{r[ratio[0]] ?? 0}/{r[ratio[1]] ?? 0}</span></>
+  }
+  return stripValue(gameValue(g, c), c)
 }
 
 function WL({ wl }: { wl: GameLog['wl'] }) {
@@ -98,37 +110,30 @@ export function GameLogTable({ games, cats, avg, loading, error, title = 'Son ma
             </table>
           </div>
 
-          {/* Telefon: maç kartları */}
-          <div className="d-md-none d-flex flex-column gap-2">
-            {shown.map((g) => {
-              const { day, opp } = gameLabel(g)
-              return (
-                <div key={g.date + g.opp} className="border rounded-3 p-2">
-                  <div className="d-flex align-items-center gap-2 small mb-1">
-                    <span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />
-                    <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>
+          {/* Telefon: her maç tek satırlık ısı şeridi (yatay kaydırma yok) */}
+          <div className="d-md-none">
+            <StripHeader labels={cats.map((c) => CAT_LABEL[c])} />
+            <div className="d-flex flex-column gap-2">
+              {shown.map((g) => {
+                const { day, opp } = gameLabel(g)
+                return (
+                  <div key={g.date + g.opp}>
+                    <div className="d-flex align-items-center gap-2 small mb-1">
+                      <span className="tabular">{day}</span> <strong>{opp}</strong> <WL wl={g.wl} />
+                      <span className="text-secondary ms-auto">{g.MIN ?? 0} dk</span>
+                    </div>
+                    <HeatStrip cells={cats.map((c) => ({ key: c, value: stripCell(g, c), cls: gameHeat(c, g, avg[c]).replace('fp-heat', '').trim() }))} />
                   </div>
-                  <div className="d-grid gap-1 text-center" style={{ gridTemplateColumns: `repeat(${Math.min(cats.length, 5)}, minmax(0, 1fr))` }}>
-                    {cats.map((c) => (
-                      <div key={c}>
-                        <div className="text-secondary" style={{ fontSize: 10 }}>{CAT_LABEL[c]}</div>
-                        <span className={gameHeat(c, g, avg[c])} style={{ minWidth: 0, width: '100%', fontSize: 13 }}>{cell(g, c)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )
-            })}
-            <div className="border rounded-3 p-2 small">
-              <div className="fw-semibold mb-1">Son {Math.min(5, list.length)} maç ort. <span className="text-secondary fw-normal">/ sezon</span></div>
-              <div className="d-grid gap-1 text-center" style={{ gridTemplateColumns: `repeat(${Math.min(cats.length, 5)}, minmax(0, 1fr))` }}>
-                {cats.map((c) => (
-                  <div key={c}>
-                    <div className="text-secondary" style={{ fontSize: 10 }}>{CAT_LABEL[c]}</div>
-                    <div className={`fw-semibold ${trend(c)}`}>{fmtAvg(last5[c], c)}</div>
-                    <div className="text-secondary" style={{ fontSize: 11 }}>{fmtAvg(avg[c], c)}</div>
-                  </div>
-                ))}
+                )
+              })}
+              <div>
+                <div className="small fw-semibold mb-1">Son {Math.min(5, list.length)} maç ort.</div>
+                <HeatStrip cells={cats.map((c) => {
+                  const t = trend(c)
+                  return { key: c, value: stripValue(last5[c], c), cls: t === 'text-success' ? 'fp-heat-p1' : t === 'text-danger' ? 'fp-heat-n1' : '' }
+                })} />
+                <div className="small text-secondary mt-2 mb-1">Sezon ort.</div>
+                <HeatStrip cells={cats.map((c) => ({ key: c, value: stripValue(avg[c], c) }))} />
               </div>
             </div>
           </div>
