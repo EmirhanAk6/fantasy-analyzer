@@ -13,7 +13,7 @@ import {
 import { useAppState } from '../state'
 import { ExpectedBadge, InjuryBadge, TrendBadge, ZBadge, ZText } from './Badges'
 import { GameLogTable } from './GameLog'
-import { HeatStrip, StripHeader } from './HeatStrip'
+import { HeatStrip } from './HeatStrip'
 import { InclusionToggle } from './Inclusion'
 import { PlayerPhoto } from './PlayerPhoto'
 
@@ -126,10 +126,6 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
             {sort.desc ? '▾' : '▴'}
           </button>
         </div>
-        {/* Başlık, kartların iç boşluğuyla (10px + 1px çerçeve) hizalı */}
-        <div className="fp-strip-sticky" style={{ paddingLeft: 11, paddingRight: 11 }}>
-          <StripHeader labels={cats.map((c) => CAT_LABEL[c])} className="mb-0" />
-        </div>
         <div className="d-flex flex-column gap-2 mb-3">
           {visible.map(({ p, z }) => {
             const open = !!openGames[p.PLAYER_ID]
@@ -149,7 +145,7 @@ export function PlayersTable({ players, teamFilter, injuryFilter, search, catFil
                     </div>
                     <div className="fp-display fs-4 tabular" style={{ color: z >= 0 ? 'var(--fp-accent-text)' : 'var(--fp-bad)' }}>{z.toFixed(1)}</div>
                   </div>
-                  <HeatStrip cells={cats.map((c) => ({
+                  <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({
                       key: c, value: stripValue(catVal(p, c, mode), c), dim: punts.includes(c),
                       cls: heatClass(zOf(p, c, mode)).replace('fp-heat', '').trim(),
                       title: `${CAT_LABEL[c]}: ${fmtCat(catVal(p, c, mode), c, mode)}`,

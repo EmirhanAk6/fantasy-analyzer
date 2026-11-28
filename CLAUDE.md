@@ -37,6 +37,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
 - `app/services/game_logs.py` – bu sezonun kutu skorları (`nba_stats.player_box_scores`, tek çağrı; oynama oranı da kullanır), oyuncu başına son maçlar
+  (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
+  her takım kendi döneminde; arayüzde "Oynamadı", renksiz, son 5 maç ortalamasına girmez)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -58,7 +60,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`; oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
-  - Telefon (ısı şeridi): `components/HeatStrip` (`HeatStrip`, `StripHeader`; kategori başına renkli kutucuk, yatay kaydırma yok) +
+  - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı

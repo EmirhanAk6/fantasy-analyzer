@@ -100,6 +100,9 @@ describe('maç kayıtları', () => {
     expect(avg.PTS).toBe(20)
     expect(avg.FG_PCT).toBeCloseTo(12 / 30)
     expect(gamesAverage([], ['PTS']).PTS).toBeNull()
+    // Oynamadığı takım maçı (dnp, 0'lar) ortalamaya girmez
+    const zero = game({ dnp: true, MIN: 0, PTS: 0, FGM: 0, FGA: 0 })
+    expect(gamesAverage([zero, game(), zero], ['PTS']).PTS).toBe(28)
   })
 
   it('ortalamaya göre iyi/kötü (TOV ters)', () => {

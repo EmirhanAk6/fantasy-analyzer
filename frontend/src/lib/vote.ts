@@ -225,8 +225,9 @@ export function gameVal(g: GameLog, cat: Cat): number | null {
 }
 
 /** Son n maçın ortalaması: kategori → değer (oranlar toplam isabet / toplam deneme; maç yoksa null). */
+/** Son n oynadığı maçın ortalaması (oynamadığı takım maçları, dnp, sayılmaz). */
 export function gamesAverage(games: GameLog[], cats: Cat[], n = 5): Partial<Record<Cat, number | null>> {
-  const g = games.slice(0, n)
+  const g = games.filter((x) => !x.dnp).slice(0, n)
   const sum = (k: string) => g.reduce((s, x) => s + Number((x as unknown as Record<string, number | null>)[k] ?? 0), 0)
   const out: Partial<Record<Cat, number | null>> = {}
   for (const cat of cats) {
