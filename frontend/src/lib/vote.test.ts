@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameLog, Player } from '../api/types'
 import {
   better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, returnText, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
-  snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft,
+  snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft, requiredFor, ruleError, ruleRanges, ruleText,
 } from './vote'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -168,5 +168,24 @@ describe('paket karşılaştırması', () => {
     expect(rows.TOV.winner).toBe('b')              // 4 > 2: az olan iyi
     expect(rows.FG_PCT.winner).toBe('a')           // 11/20 > 8/20
     expect(rows.FG_PCT.subA).toBe('11.0/20.0')
+  })
+})
+
+describe('kademeli geçme kuralı', () => {
+  const rule = [{ min_votes: 0, approvals: 2 }, { min_votes: 9, approvals: 4 }, { min_votes: 6, approvals: 3 }]
+  it('kullanılan oy sayısına göre gereken onay', () => {
+    expect([0, 5, 6, 8, 9, 10].map((n) => requiredFor(rule, n))).toEqual([2, 2, 3, 3, 4, 4])
+  })
+  it('aralıkları ve metni üretir', () => {
+    expect(ruleText(rule, 10)).toBe('9-10 oy → 4 onay · 6-8 oy → 3 onay · 0-5 oy → 2 onay')
+    expect(ruleText(rule)).toBe('9+ oy → 4 onay · 6-8 oy → 3 onay · 0-5 oy → 2 onay')
+    // 4 seçmenli oylamada üst kademeler hiç gerçekleşmez
+    expect(ruleRanges(rule, 4)).toEqual([{ from: 0, to: 4, approvals: 2 }])
+  })
+  it('doğrular', () => {
+    expect(ruleError(rule)).toBeNull()
+    expect(ruleError([{ min_votes: 5, approvals: 2 }])).toMatch(/0 oydan/)
+    expect(ruleError([{ min_votes: 0, approvals: 1 }, { min_votes: 3, approvals: 4 }])).toMatch(/toplanamaz/)
+    expect(ruleError([{ min_votes: 0, approvals: 1 }, { min_votes: 0, approvals: 2 }])).toMatch(/Aynı/)
   })
 })

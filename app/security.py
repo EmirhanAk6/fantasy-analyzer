@@ -114,7 +114,7 @@ _hits = {}  # yayın modu: istemci -> (dakika, istek sayısı)
 DOCS_PATHS = ("/api/docs", "/api/openapi.json")
 PUBLIC_POST_PATH = "/api/v1/league-requests"  # ziyaretçinin lig isteği
 # Yayın modunda yazılabilen diğer uçlar: takas oylaması (kişisel link ya da yönetici anahtarıyla; kurallar services/votes.py)
-PUBLIC_POST_RE = re.compile(r"^/api/v1/(polls/\d+/vote|admin/polls|admin/polls/\d+/cancel|admin/managers)$")
+PUBLIC_POST_RE = re.compile(r"^/api/v1/(polls/\d+/vote|admin/polls|admin/polls/\d+/cancel|admin/managers|admin/vote-rule)$")
 
 
 def _finish(request, response):

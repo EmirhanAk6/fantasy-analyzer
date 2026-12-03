@@ -1,5 +1,5 @@
 // Takas oylaması: kişisel link, anlık görüntü (oylama açıldığı andaki istatistikler) ve gösterim hesapları.
-import type { Cat, GameLog, Player } from '../api/types'
+import type { Cat, GameLog, Player, RuleTier } from '../api/types'
 import {
   DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type StatMode, type TeamImpact,
 } from './stats'
@@ -269,4 +269,49 @@ export function injuryChanged(snap: SnapInjury | null, current: Player | undefin
   if (!current) return false
   const now = current.INJ_STATUS || ''
   return (snap?.status || '') !== now || (!!now && (snap?.return || null) !== (current.INJ_RETURN || null))
+}
+
+// ---------- Geçme kuralı (kademeli) ----------
+export const RULE_MAX_TIERS = 6
+export const RULE_MAX_VALUE = 30
+
+/** min_votes'a göre büyükten küçüğe */
+export const sortRule = (rule: RuleTier[]): RuleTier[] => [...rule].sort((a, b) => b.min_votes - a.min_votes)
+
+/** Kullanılan oy sayısına göre gereken onay (kural boşsa 0). */
+export function requiredFor(rule: RuleTier[], cast: number): number {
+  return sortRule(rule).find((t) => cast >= t.min_votes)?.approvals ?? 0
+}
+
+/** Kademeler oy aralığıyla: [{from, to (null = üst sınır yok), approvals}], büyükten küçüğe. */
+export function ruleRanges(rule: RuleTier[], maxVotes?: number): { from: number; to: number | null; approvals: number }[] {
+  const sorted = sortRule(rule)
+  return sorted
+    .map((t, i) => {
+      const upper = i === 0 ? null : sorted[i - 1].min_votes - 1
+      const to = maxVotes === undefined ? upper : Math.min(upper ?? maxVotes, maxVotes)
+      return { from: t.min_votes, to, approvals: t.approvals }
+    })
+    .filter((r) => r.to === null || r.to >= r.from)
+}
+
+/** "9-10 oy → 4 onay · 6-8 oy → 3 onay · 0-5 oy → 2 onay" (maxVotes: oylamadaki seçmen sayısı) */
+export function ruleText(rule: RuleTier[], maxVotes?: number): string {
+  return ruleRanges(rule, maxVotes)
+    .map((r) => `${r.to === null ? `${r.from}+` : r.from === r.to ? r.from : `${r.from}-${r.to}`} oy → ${r.approvals} onay`)
+    .join(' · ')
+}
+
+/** Sunucudaki doğrulamanın aynısı; hata metni ya da null. */
+export function ruleError(rule: RuleTier[]): string | null {
+  if (!rule.length || rule.length > RULE_MAX_TIERS) return `Kural 1-${RULE_MAX_TIERS} kademe olmalı.`
+  for (const t of rule) {
+    if (!Number.isInteger(t.min_votes) || !Number.isInteger(t.approvals)) return 'Değerler tam sayı olmalı.'
+    if (t.min_votes < 0 || t.min_votes > RULE_MAX_VALUE || t.approvals < 1 || t.approvals > RULE_MAX_VALUE)
+      return `Oy sayısı 0-${RULE_MAX_VALUE}, onay 1-${RULE_MAX_VALUE} olmalı.`
+    if (t.min_votes && t.approvals > t.min_votes) return `${t.min_votes} oyla ${t.approvals} onay hiç toplanamaz.`
+  }
+  if (new Set(rule.map((t) => t.min_votes)).size !== rule.length) return 'Aynı oy sayısı iki kademede olamaz.'
+  if (!rule.some((t) => t.min_votes === 0)) return 'En alttaki kademe 0 oydan başlamalı.'
+  return null
 }

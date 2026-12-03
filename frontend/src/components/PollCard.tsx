@@ -5,7 +5,7 @@ import { CAT_LABEL, isOut } from '../lib/stats'
 import { stripValue } from '../lib/strip'
 import {
   fmtSnap, gamesLeft, injuryChanged, packageCompare, returnText, SNAP_MODES, snapRatioSub, snapTotal,
-  snapVal, timeLeft, type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
+  ruleText, snapVal, timeLeft, type SnapInjury, type SnapMode, type SnapPlayer, type Snapshot,
 } from '../lib/vote'
 import { GameLogTable } from './GameLog'
 import { HeatStrip } from './HeatStrip'
@@ -311,7 +311,9 @@ function Results({ poll }: { poll: Poll }) {
   if (poll.status === 'open' || poll.status === 'cancelled' || !poll.votes) return null
   return (
     <div className="mt-3">
-      <h6>Sonuç: {poll.approvals} onay · {poll.vetoes} veto <small className="text-secondary">(geçmesi için {poll.required_approvals} onay)</small></h6>
+      <h6>Sonuç: {poll.approvals} onay · {poll.vetoes} veto{' '}
+        <small className="text-secondary">({poll.votes_cast} oy kullanıldı, geçmesi için {poll.required_approvals} onay gerekiyordu)</small>
+      </h6>
       <ul className="list-group list-group-flush small">
         {poll.votes.map((v) => (
           <li key={v.team_key} className="list-group-item px-0 py-1 bg-transparent">
@@ -415,7 +417,9 @@ export function PollCard({ poll, players, onVote }: {
 
       {poll.status === 'open' && (
         <div className="small text-secondary mb-2">
-          🔒 Sonuçlar ve kimin ne oy verdiği oylama bitince görünür. Takasın geçmesi için {poll.required_approvals} onay gerekir.
+          🔒 Sonuçlar ve kimin ne oy verdiği oylama bitince görünür.
+          {' '}Gereken onay, oylama bitince kullanılan oy sayısına göre: {ruleText(poll.approval_rule, poll.voter_count)}.
+          {' '}Şu an {poll.votes_cast} oyla {poll.required_approvals} onay gerekir.
         </div>
       )}
       <VoteBox poll={poll} onVote={onVote} />

@@ -169,7 +169,8 @@ class TradePoll(Base):
     players_b: Mapped[list] = mapped_column(JSONType)
     voters: Mapped[list] = mapped_column(JSONType)      # [{team_key, team_name}]
     snapshot: Mapped[dict] = mapped_column(JSONType)    # açılış anındaki istatistikler, maçlar, sakatlıklar
-    required_approvals: Mapped[int] = mapped_column(Integer)
+    required_approvals: Mapped[int] = mapped_column(Integer)  # bitince: kullanılan oy sayısına göre gereken onay
+    approval_rule: Mapped[list | None] = mapped_column(JSONType)  # açılışta sabitlenen kademeli kural; eski oylamalarda yok
     status: Mapped[str] = mapped_column(String(16), index=True)  # open | passed | rejected | cancelled
     opens_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     closes_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -187,3 +188,12 @@ class PollVote(Base):
     device_hash: Mapped[str | None] = mapped_column(String(64))
     ip_hash: Mapped[str | None] = mapped_column(String(64))  # HMAC; adres saklanmaz, sadece aynı ağ karşılaştırılır
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VoteSetting(Base):
+    """Ligin oylama ayarları (yönetim sayfasından). Kayıt yoksa config.VOTE_DEFAULT_RULE."""
+    __tablename__ = "vote_settings"
+
+    league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    approval_rule: Mapped[list] = mapped_column(JSONType)  # [{min_votes, approvals}], min_votes büyükten küçüğe
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
