@@ -9,7 +9,7 @@
 - Oylamayı sadece yönetici (ADMIN_KEY) açar. Seçmenler açılışta sabitlenir: ligdeki takımlar, takasın iki tarafı hariç.
 - Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
   onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu.
-- Bitiş: bütün seçmenler oy verince ya da süre (VOTE_DURATION_SECONDS) dolunca. Süre kontrolü istek geldiğinde yapılır.
+- Bitiş: bütün seçmenler oy verince ya da süre (yönetici açarken belirler, varsayılan VOTE_DURATION_SECONDS) dolunca. Süre kontrolü istek geldiğinde yapılır.
   Sonuç kademeli: kullanılan oy sayısına göre gereken onay (varsayılan 9+ oy → 4, 6-8 → 3, 0-5 → 2; VOTE_DEFAULT_RULE).
   Kural lig başına yönetim sayfasından değişir (vote_settings), açılışta oylamaya sabitlenir: açık oylama etkilenmez.
 """
@@ -264,8 +264,8 @@ def _clean_players(items):
     return out
 
 
-def create_poll(league_id, team_a, team_b, players_a, players_b, snapshot):
-    """Yönetici takası oylamaya açar. Seçmenler: ligdeki diğer takımlar."""
+def create_poll(league_id, team_a, team_b, players_a, players_b, snapshot, duration_hours=None):
+    """Yönetici takası oylamaya açar. Seçmenler: ligdeki diğer takımlar. Süre saat olarak (yoksa varsayılan)."""
     _require_league(league_id)
     teams = {t["team_key"]: t for t in league_teams(league_id)}
     if team_a not in teams or team_b not in teams:
@@ -288,7 +288,7 @@ def create_poll(league_id, team_a, team_b, players_a, players_b, snapshot):
                          team_b=team_b, team_b_name=teams[team_b]["team_name"], players_a=pa, players_b=pb,
                          voters=voters, snapshot=snapshot or {}, required_approvals=required_for(rule, len(voters)),
                          approval_rule=rule,
-                         status=OPEN, opens_at=now, closes_at=now + timedelta(seconds=VOTE_DURATION_SECONDS))
+                         status=OPEN, opens_at=now, closes_at=now + (timedelta(hours=duration_hours) if duration_hours else timedelta(seconds=VOTE_DURATION_SECONDS)))
         s.add(poll)
         s.commit()
         return poll.id
@@ -319,8 +319,9 @@ def _names(s, league_id):
     return {m.team_key: m.display_name for m in s.scalars(select(LeagueManager).where(LeagueManager.league_id == league_id))}
 
 
-def _poll_out(poll, votes, me=None, detail=False, names=None):
-    """Oylama yanıtı. Açıkken oylar ve sayılar gizli; sadece kullanılan oy sayısı ve kişinin kendi oyu."""
+def _poll_out(poll, votes, me=None, detail=False, names=None, admin=False):
+    """Oylama yanıtı. Açıkken oylar ve sayılar gizli; sadece kullanılan oy sayısı ve kişinin kendi oyu.
+    admin: yöneticiye kimin oy kullandığı (turnout) da gider, ne oy verdiği gitmez."""
     voter_keys = [v["team_key"] for v in poll.voters]
     by_team = {v.team_key: v for v in votes if v.team_key in voter_keys}
     mine = by_team.get(me["team_key"]) if me else None
@@ -353,6 +354,12 @@ def _poll_out(poll, votes, me=None, detail=False, names=None):
                              "vote": by_team[v["team_key"]].vote if v["team_key"] in by_team else None,
                              "reason": by_team[v["team_key"]].reason if v["team_key"] in by_team else None}
                             for v in poll.voters]
+    if admin:
+        names = names or {}
+        out["turnout"] = [{"team_key": v["team_key"], "team_name": v["team_name"], "display_name": names.get(v["team_key"]),
+                           "voted": v["team_key"] in by_team,
+                           "voted_at": _aware(by_team[v["team_key"]].created_at) if v["team_key"] in by_team else None}
+                          for v in poll.voters]
     if detail:
         out["snapshot"] = poll.snapshot
     return out
@@ -368,28 +375,29 @@ def _load(s, poll_id, league_id=None):
     return poll, votes
 
 
-def list_polls(league_id, me=None, limit=50):
-    """Ligin oylamaları, yeniden eskiye (özet; anlık görüntü yok)."""
+def list_polls(league_id, me=None, limit=50, admin=False):
+    """Ligin oylamaları, yeniden eskiye (özet; anlık görüntü yok). admin: kimin oy kullandığı dahil."""
     _require_league(league_id)
     with Session(_engine()) as s:
         polls = list(s.scalars(select(TradePoll).where(TradePoll.league_id == league_id)
                                .order_by(TradePoll.id.desc()).limit(limit)))
         out, changed = [], False
+        names = _names(s, league_id) if admin else None
         for p in polls:
             votes = _votes(s, p.id)
             changed |= _settle(s, p, votes)
-            out.append(_poll_out(p, votes, me))
+            out.append(_poll_out(p, votes, me, names=names, admin=admin))
         if changed:
             s.commit()
         return out
 
 
-def get_poll(poll_id, me=None, league_id=None):
+def get_poll(poll_id, me=None, league_id=None, admin=False):
     with Session(_engine()) as s:
         poll, votes = _load(s, poll_id, league_id)
         if me and me["league_id"] != poll.league_id:
             raise VoteError(404, "Oylama bulunamadı.")
-        return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id))
+        return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id), admin=admin)
 
 
 def cast_vote(poll_id, me, vote, reason=None, ip=None):

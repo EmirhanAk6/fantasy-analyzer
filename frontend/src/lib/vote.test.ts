@@ -4,6 +4,7 @@ import type { GameLog, Player } from '../api/types'
 import {
   better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, returnText, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
   snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft, requiredFor, ruleError, ruleRanges, ruleText,
+  durationError, durationText, turnoutSplit, turnoutName,
 } from './vote'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -187,5 +188,24 @@ describe('kademeli geçme kuralı', () => {
     expect(ruleError([{ min_votes: 5, approvals: 2 }])).toMatch(/0 oydan/)
     expect(ruleError([{ min_votes: 0, approvals: 1 }, { min_votes: 3, approvals: 4 }])).toMatch(/toplanamaz/)
     expect(ruleError([{ min_votes: 0, approvals: 1 }, { min_votes: 0, approvals: 2 }])).toMatch(/Aynı/)
+  })
+})
+
+
+describe('oylama süresi ve katılım', () => {
+  it('süreyi doğrular ve yazar', () => {
+    expect(durationError(24)).toBe('')
+    expect(durationError(0.5)).not.toBe('')
+    expect(durationError(200)).not.toBe('')
+    expect(durationError(NaN)).not.toBe('')
+    expect([6, 24, 36, 1.5, 168].map(durationText)).toEqual(['6 saat', '1 gün', '1 gün 12 saat', '1 saat 30 dk', '7 gün'])
+  })
+  it('katılımı oy kullanan / bekleyen diye ayırır', () => {
+    const t = (k: string, at: string | null, name: string | null = null) =>
+      ({ team_key: k, team_name: `T${k}`, display_name: name, voted: at !== null, voted_at: at })
+    const { voted, waiting } = turnoutSplit([t('1', '2026-12-03T10:00:00Z'), t('2', null), t('3', '2026-12-03T09:00:00Z', 'Ahmet')])
+    expect(voted.map((x) => x.team_key)).toEqual(['3', '1'])
+    expect(waiting.map(turnoutName)).toEqual(['T2'])
+    expect(turnoutName(voted[0])).toBe('Ahmet (T3)')
   })
 })

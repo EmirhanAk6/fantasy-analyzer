@@ -238,8 +238,14 @@ export interface Poll {
     /** Aynı ağdan (adresten) başka bir takım da oy verdi */
     same_network: boolean
   }[] | null
+  /** Sadece yöneticiye: kim oy kullandı (ne oy verdiği değil) */
+  turnout?: PollTurnout[] | null
   /** lib/vote.ts Snapshot (ayrıntıda) */
   snapshot?: unknown
+}
+
+export interface PollTurnout {
+  team_key: string; team_name: string; display_name: string | null; voted: boolean; voted_at: string | null
 }
 
 export interface VoterMe {

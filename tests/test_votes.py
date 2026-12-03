@@ -266,3 +266,57 @@ def test_rule_fixed_at_open_and_uses_cast_votes(site, monkeypatch):
     p = site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()
     assert p["status"] == "passed" and p["required_approvals"] == 1 and p["votes_cast"] == 1
     assert p["approval_rule"][0] == {"min_votes": 2, "approvals": 2}
+
+
+def test_admin_sets_duration(site):
+    from datetime import datetime
+
+    def opened(hours=None):
+        body = {"league_id": "123", "team_a": "1", "team_b": "2", "players_a": [{"name": NAMES[0]}],
+                "players_b": [{"name": NAMES[6]}]}
+        if hours is not None:
+            body["duration_hours"] = hours
+        return site.post("/api/v1/admin/polls", headers=ADMIN, json=body)
+
+    def hours(p):
+        return (datetime.fromisoformat(p["closes_at"]) - datetime.fromisoformat(p["opens_at"])).total_seconds() / 3600
+
+    assert round(hours(opened().json())) == 24  # varsayılan
+    assert round(hours(opened(6).json()), 2) == 6
+    assert round(hours(opened(1.5).json()), 2) == 1.5
+    assert opened(0.5).status_code == 422 and opened(169).status_code == 422
+
+
+def test_closes_after_custom_duration(site, monkeypatch):
+    from app.services import votes
+
+    t3 = _link(site, "3")
+    r = site.post("/api/v1/admin/polls", headers=ADMIN, json={
+        "league_id": "123", "team_a": "1", "team_b": "2", "players_a": [{"name": NAMES[0]}],
+        "players_b": [{"name": NAMES[6]}], "duration_hours": 2})
+    pid = r.json()["id"]
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
+    real = votes._now
+    monkeypatch.setattr(votes, "_now", lambda: real() + timedelta(hours=1))
+    assert site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()["status"] == "open"
+    monkeypatch.setattr(votes, "_now", lambda: real() + timedelta(hours=2, seconds=1))
+    assert site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()["status"] != "open"
+
+
+def test_admin_sees_who_voted_not_what(site):
+    t3, t4 = _link(site, "3", "Ahmet"), _link(site, "4")
+    pid = _open(site)["id"]
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "veto", "reason": "dengesiz"})
+
+    for p in (site.get("/api/v1/admin/polls?league_id=123", headers=ADMIN).json()["items"][0],
+              site.get(f"/api/v1/polls/{pid}", headers=ADMIN).json()):
+        assert p["status"] == "open" and p["votes"] is None and p["approvals"] is None and p["vetoes"] is None
+        turnout = {t["team_key"]: t for t in p["turnout"]}
+        assert set(turnout) == {"3", "4"}
+        assert turnout["3"]["voted"] is True and turnout["3"]["display_name"] == "Ahmet" and turnout["3"]["voted_at"]
+        assert turnout["4"]["voted"] is False and turnout["4"]["voted_at"] is None
+        assert all(set(t) == {"team_key", "team_name", "display_name", "voted", "voted_at"} for t in p["turnout"])
+
+    # Seçmenler kimin oy kullandığını görmez
+    assert site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()["turnout"] is None
+    assert site.get("/api/v1/vote/me", headers=_tok(t4)).json()["polls"][0]["turnout"] is None

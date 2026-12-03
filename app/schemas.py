@@ -8,6 +8,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.config import VOTE_DURATION_MAX_HOURS, VOTE_DURATION_MIN_HOURS
+
 
 class SourceStatus(BaseModel):
     available: bool
@@ -259,6 +261,14 @@ class PollVoteOut(BaseModel):
     reason: str | None = None
 
 
+class PollTurnout(BaseModel):
+    team_key: str
+    team_name: str
+    display_name: str | None = None
+    voted: bool
+    voted_at: datetime | None = None
+
+
 class MyVote(BaseModel):
     vote: Literal["approve", "veto"]
     reason: str | None = None
@@ -299,6 +309,7 @@ class Poll(BaseModel):
     approvals: int | None = Field(None, description="Sadece oylama bitince")
     vetoes: int | None = Field(None, description="Sadece oylama bitince")
     votes: list[PollVoteOut] | None = Field(None, description="Sadece oylama bitince: kimin ne oy verdiği")
+    turnout: list[PollTurnout] | None = Field(None, description="Sadece yöneticiye: kim oy kullandı (ne oy verdiği değil)")
     snapshot: dict | None = Field(None, description="Açılış anındaki istatistikler, maçlar ve sakatlıklar")
 
 
@@ -326,6 +337,8 @@ class PollIn(BaseModel):
     players_a: list[PollPlayer] = Field(min_length=1, max_length=4)
     players_b: list[PollPlayer] = Field(min_length=1, max_length=4)
     snapshot: dict = Field(default_factory=dict)
+    duration_hours: float = Field(24, ge=VOTE_DURATION_MIN_HOURS, le=VOTE_DURATION_MAX_HOURS,
+                                  description="Oylama süresi (saat)")
 
 
 class Manager(BaseModel):
