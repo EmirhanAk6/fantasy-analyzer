@@ -98,7 +98,7 @@ function RuleEditor({ leagueId, adminKey, voters }: { leagueId: string; adminKey
     <div className="mb-4" style={{ maxWidth: 560 }}>
       <h5>Geçme kuralı {q.data.is_default && <span className="badge text-bg-secondary align-middle ms-1">Varsayılan</span>}</h5>
       <p className="small text-secondary">
-        Oylama bitince (herkes oy verince ya da 24 saat dolunca) <strong>kullanılan oy sayısına</strong> göre gereken onay.
+        Oylama bitince (herkes oy verince ya da 24 saat dolunca) <strong>kullanılan oy sayısına</strong> göre gereken onay. Onaylar, kalan oylar ne olursa olsun geçmeye yetecek sayıya (en yüksek kademe) ulaşırsa oylama beklemeden biter.
         Kullanılan oy, satırdaki sayıya eşit ya da fazlaysa o satır geçerli (üstten alta). Açık oylamalar açıldıkları kuralla biter.
       </p>
       <table className="table table-sm align-middle mb-2">

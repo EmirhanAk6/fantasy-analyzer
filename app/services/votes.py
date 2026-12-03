@@ -217,6 +217,11 @@ def required_for(rule, cast):
     return next(t["approvals"] for t in rule if cast >= t["min_votes"])
 
 
+def sure_pass_need(rule, cast, voters):
+    """Kalan oylar ne olursa olsun geçmesi için gereken onay: bitişte olabilecek her oy sayısında (cast..voters) gerekenin en büyüğü."""
+    return max(required_for(rule, n) for n in range(cast, voters + 1))
+
+
 def _poll_rule(poll):
     return poll.approval_rule or [{"min_votes": 0, "approvals": poll.required_approvals}]  # eski oylamalar: sabit sayı
 
@@ -305,11 +310,17 @@ def _settle(s, poll, votes, now=None):
     now = now or _now()
     voter_keys = {v["team_key"] for v in poll.voters}
     cast = {v.team_key for v in votes} & voter_keys
-    if cast != voter_keys and now < _aware(poll.closes_at):
-        return False
     approvals = sum(1 for v in votes if v.vote == "approve" and v.team_key in voter_keys)
-    poll.required_approvals = required_for(_poll_rule(poll), len(cast))  # kullanılan oy sayısına göre
-    poll.status = PASSED if approvals >= poll.required_approvals else REJECTED
+    rule = _poll_rule(poll)
+    # Erken bitiş: onay sayısı, kalan oylar ne olursa olsun geçmeye yetiyorsa (varsayılan kuralda 4 onay) beklemeden geçer
+    early = sure_pass_need(rule, len(cast), len(voter_keys))
+    if cast != voter_keys and now < _aware(poll.closes_at) and approvals < early:
+        return False
+    need = required_for(rule, len(cast))  # kullanılan oy sayısına göre
+    if cast != voter_keys and now < _aware(poll.closes_at):
+        need = early  # erken bitti: gösterilen eşik, garanti eden onay sayısı
+    poll.required_approvals = need
+    poll.status = PASSED if approvals >= need else REJECTED
     poll.closed_at = now
     return True
 

@@ -266,3 +266,28 @@ def test_rule_fixed_at_open_and_uses_cast_votes(site, monkeypatch):
     p = site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()
     assert p["status"] == "passed" and p["required_approvals"] == 1 and p["votes_cast"] == 1
     assert p["approval_rule"][0] == {"min_votes": 2, "approvals": 2}
+
+
+def test_closes_early_when_pass_is_certain(site):
+    # 2 seçmen, kural: 2 oy → 2 onay, 0 oy → 1 onay. İlk onayda 1 yeter ama 2. oy gelirse 2 gerekir → beklenir.
+    site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [
+        {"min_votes": 2, "approvals": 2}, {"min_votes": 0, "approvals": 1}]})
+    t3, t4 = _link(site, "3"), _link(site, "4")
+    pid = _open(site)["id"]
+    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"}).json()["status"] == "open"
+    # Tek kademe (1 onay): ilk onayla geçmesi kesin → diğer seçmeni beklemeden biter
+    site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [{"min_votes": 0, "approvals": 1}]})
+    pid2 = _open(site)["id"]
+    r = site.post(f"/api/v1/polls/{pid2}/vote", headers=_tok(t4), json={"vote": "approve"}).json()
+    assert r["status"] == "passed" and r["votes_cast"] == 1 and r["required_approvals"] == 1 and r["approvals"] == 1
+    assert site.post(f"/api/v1/polls/{pid2}/vote", headers=_tok(t3), json={"vote": "veto"}).status_code == 409
+
+
+def test_sure_pass_need_default_rule():
+    from app.services.votes import normalize_rule, sure_pass_need
+    from app.config import VOTE_DEFAULT_RULE
+
+    rule = normalize_rule(VOTE_DEFAULT_RULE)  # 9→4, 6→3, 0→2
+    assert sure_pass_need(rule, 4, 10) == 4  # 10 seçmenli ligde 4 onay her durumda yeter
+    assert sure_pass_need(rule, 2, 5) == 2
+    assert sure_pass_need(rule, 3, 7) == 3

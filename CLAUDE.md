@@ -172,7 +172,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Oyun geldiği adresin HMAC özeti (`poll_votes.ip_hash`, anahtar `ADMIN_KEY`) saklanır; aynı ağdan birden fazla takım oy verdiyse sonuçta
   `same_network` işaretlenir, engellenmez (mobil operatör / aynı ev). Her takım bir kez oy verir (`poll_votes` birincil anahtar `(poll_id, team_key)`). Açıkken kimseye
   (yöneticiye de) onay/veto sayıları ve kimin ne oy verdiği gösterilmez, sadece kullanılan oy sayısı ve kişinin kendi oyu.
-  Bitiş: herkes oy verince ya da 24 saat dolunca (istek geldiğinde kontrol edilir, zamanlayıcı yok). Geçme kuralı kademeli: bitişte
+  Bitiş: herkes oy verince, onaylar kalan oylardan bağımsız olarak geçmeye yetince (`sure_pass_need`: olası her bitiş oy sayısında
+  gerekenin en büyüğü; varsayılan kuralda 4 onay → hemen geçer, `required_approvals` bu sayı) ya da 24 saat dolunca (istek geldiğinde kontrol edilir, zamanlayıcı yok). Geçme kuralı kademeli: bitişte
   kullanılan oy sayısı ≥ `min_votes` olan ilk kademenin onayı gerekir (varsayılan `config.VOTE_DEFAULT_RULE`: 9+ → 4, 6+ → 3, 0+ → 2);
   lig başına yönetimden değişir (`vote_settings`), açılışta `trade_polls.approval_rule`'a sabitlenir (kural yoksa eski sabit
   `required_approvals`). Bitince `required_approvals` kesin değerle yazılır; açıkken yanıtta şu anki oy sayısıyla gereken onay.

@@ -275,7 +275,7 @@ function VoteBox({ poll, onVote }: { poll: Poll; onVote?: (v: VoteChoice, reason
       <div className="alert alert-success mb-0">
         ✅ Oyun kaydedildi: <strong>{poll.my_vote.vote === 'approve' ? 'Onay' : 'Veto'}</strong>
         {poll.my_vote.reason && <> · “{poll.my_vote.reason}”</>}
-        {poll.status === 'open' && <div className="small">Sonuç, herkes oy verince ya da süre dolunca açıklanacak.</div>}
+        {poll.status === 'open' && <div className="small">Sonuç, herkes oy verince, geçmeye yetecek onay toplanınca ya da süre dolunca açıklanacak.</div>}
       </div>
     )
   }
