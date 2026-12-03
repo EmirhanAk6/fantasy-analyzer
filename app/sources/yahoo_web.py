@@ -59,15 +59,23 @@ def get_html(s, url):
     return r.text
 
 
+# Yahoo sayfasındaki genel menü yazıları (takım adı değil)
+NAV_LABELS = {"my team", "takımım", "team", "roster"}
+
+
 def parse_teams(html, league_id):
     """Lig ana sayfasından {team_id: {name, rank, record}}."""
     soup = BeautifulSoup(html, "html.parser")
     team_link_re = re.compile(rf"/nba/{league_id}/(\d+)/?$")
-    teams = {}
+    teams, fallback = {}, {}
     for a in soup.find_all("a", href=True):
         m = team_link_re.search(a["href"].split("?")[0])
         name = _clean(a.get_text())
         if not m or not name or m.group(1) in teams:
+            continue
+        # Menüdeki "My Team" bağlantısı da giriş yapanın takımına gider: sadece gerçek adı bulunamazsa kullanılır
+        if name.lower() in NAV_LABELS:
+            fallback.setdefault(m.group(1), name)
             continue
         info = {"name": name, "rank": None, "record": None}
         row = a.find_parent("tr")
@@ -78,7 +86,21 @@ def parse_teams(html, league_id):
                 info["rank"] = int(rank.group()) if rank else None
             info["record"] = next((c for c in cells if RECORD_RE.match(c)), None)
         teams[m.group(1)] = info
+    for tid, name in fallback.items():
+        teams.setdefault(tid, {"name": name, "rank": None, "record": None})
     return teams
+
+
+def _real_names(s, league_id):
+    """Redzone verisinden {team_id: takım adı} (hata olursa boş)."""
+    from app.sources import yahoo_redzone  # döngüsel içe aktarma olmasın
+
+    try:
+        league = next(iter(yahoo_redzone.fetch(league_id, s)["service"]["leagues"].values()))
+        return {str(k): t.get("name") for k, t in (league.get("teams") or {}).items() if t.get("name")}
+    except Exception as e:
+        print(f"⚠️  Takım adları redzone'dan alınamadı: {e}")
+        return {}
 
 
 def league_teams(html, league_id):
@@ -152,6 +174,11 @@ def league_rosters(league_id):
         raise RuntimeError(
             f"Ligde takım bulunamadı. Lig ID doğru mu, hesabın bu ligde mi? (sayfa {DEBUG_FILE} dosyasına kaydedildi)"
         )
+    if any(t["name"].lower() in NAV_LABELS for t in teams.values()):  # kendi takımın gerçek adı sayfada yok
+        names = _real_names(s, league_id)
+        for tid, t in teams.items():
+            if t["name"].lower() in NAV_LABELS and names.get(tid):
+                t["name"] = names[tid]
 
     def fetch(tid):
         try:
