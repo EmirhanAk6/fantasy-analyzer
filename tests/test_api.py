@@ -13,6 +13,20 @@ def test_index_serves_frontend_build(client, monkeypatch, tmp_path):
     assert client.get("/").text == "<div id=root></div>"
 
 
+def test_home_screen_icons(client, monkeypatch, tmp_path):
+    """iOS ana ekran simgesi ve manifest kökten sunulur; listede olmayan dosya sunulmaz."""
+    import app.main as main
+
+    monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path)
+    assert client.get("/apple-touch-icon.png").status_code == 404  # build yok
+    (tmp_path / "apple-touch-icon.png").write_bytes(b"\x89PNG")
+    (tmp_path / "secret.txt").write_text("x")
+    for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+        r = client.get(path)
+        assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+    assert client.get("/secret.txt").status_code == 404
+
+
 def test_local_files_not_served(client):
     for path in ("/.env", "/yahoo_cookies.json", "/assets/../.env", "/index.html"):
         assert client.get(path).status_code in (404, 400)

@@ -207,13 +207,21 @@ export interface PollSide {
   gives: { id: number | null; name: string }[]
 }
 
+/** Kademeli geçme kuralı: kullanılan oy ≥ min_votes olan ilk kademe (büyükten küçüğe) */
+export interface RuleTier { min_votes: number; approvals: number }
+
+export interface VoteRule { rule: RuleTier[]; default: RuleTier[]; is_default: boolean }
+
 export interface Poll {
   id: number
   league_id: string
   status: PollStatus
   team_a: PollSide
   team_b: PollSide
+  /** Açıkken şu anki oy sayısıyla gereken onay; bitince kesin değer */
   required_approvals: number
+  /** Oylamaya açılışta sabitlenen kural */
+  approval_rule: RuleTier[]
   opens_at: string
   closes_at: string
   closed_at: string | null

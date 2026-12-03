@@ -125,7 +125,16 @@ GAME_LOG_SEASON_LIMIT = 100            # oyuncu penceresinde tüm sezon (oynadı
 # ---------- Takas oylaması (sadece VOTE_LEAGUE_ID'deki liglerde) ----------
 # VOTE_LEAGUE_ID: virgülle ayrılmış lig ID'leri (ör. 37808). Hem bilgisayardaki .env'de (maç kayıtları yayına gitsin)
 # hem Render'da (oylama açılsın) ayarlanır. ADMIN_KEY: sadece Render'da; oylama açma ve link yönetimi için.
-VOTE_REQUIRED_APPROVALS = 4            # takasın geçmesi için gereken onay
+# Geçme kuralı (kademeli): 24 saat dolunca ya da herkes oy verince KULLANILAN oy sayısına göre gereken onay.
+# Kullanılan oy ≥ min_votes olan ilk kademe geçerli (büyükten küçüğe). Yönetim sayfasından lig başına değiştirilebilir
+# (vote_settings tablosu); oylama açılırken o anki kural oylamaya sabitlenir.
+VOTE_DEFAULT_RULE = [
+    {"min_votes": 9, "approvals": 4},   # 9-10 oy → en az 4 onay
+    {"min_votes": 6, "approvals": 3},   # 6-8 oy → en az 3 onay
+    {"min_votes": 0, "approvals": 2},   # 5 ve altı → en az 2 onay
+]
+VOTE_RULE_MAX_TIERS = 6
+VOTE_RULE_MAX_VALUE = 30
 VOTE_DURATION_SECONDS = 24 * 3600      # oylama süresi
 VOTE_REASON_MAX = 280                  # gerekçe uzunluğu
 VOTE_TOKEN_BYTES = 24                  # kişisel link anahtarı (base64url ~32 karakter)

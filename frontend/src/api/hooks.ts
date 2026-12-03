@@ -6,7 +6,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, TeamList, VoteChoice, VoterMe,
+  PlayerList, Poll, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -170,3 +170,15 @@ export const createPoll = (adminKey: string, body: {
 
 export const cancelPoll = (adminKey: string, leagueId: string, pollId: number) =>
   apiPost<Poll>(`/admin/polls/${pollId}/cancel?league_id=${encodeURIComponent(leagueId)}`, {}, adminHeaders(adminKey))
+
+export const useVoteRule = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['voteRule', leagueId, adminKey],
+    queryFn: () => apiGet<VoteRule>('/admin/vote-rule', { league_id: leagueId }, adminHeaders(adminKey)),
+    enabled: !!leagueId && !!adminKey,
+    retry: false,
+  })
+
+/** rule null → varsayılana dön */
+export const saveVoteRule = (adminKey: string, leagueId: string, rule: RuleTier[] | null) =>
+  apiPost<VoteRule>('/admin/vote-rule', { league_id: leagueId, rule }, adminHeaders(adminKey))

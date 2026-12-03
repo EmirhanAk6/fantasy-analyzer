@@ -4,7 +4,7 @@
 """
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -55,6 +55,27 @@ NOT_BUILT = """<!doctype html><html lang="tr"><meta charset="utf-8"><title>Fanta
 npm run build</pre>
 <p><code>baslat.bat</code> bunu otomatik yapar. API çalışıyor: <a style="color:#4dabf7" href="/api/docs">/api/docs</a></p>
 </body></html>"""
+
+
+# frontend/public'teki kök dosyalar (simgeler, manifest): sadece bu liste sunulur
+ROOT_FILES = {
+    "apple-touch-icon.png": "image/png",
+    "apple-touch-icon-precomposed.png": "image/png",  # eski iOS bu adı da dener
+    "favicon-32.png": "image/png",
+    "icon-192.png": "image/png",
+    "icon-512.png": "image/png",
+    "manifest.webmanifest": "application/manifest+json",
+}
+
+
+@app.get("/{name}", include_in_schema=False)
+def root_file(name: str):
+    if name not in ROOT_FILES:
+        raise HTTPException(404)
+    path = FRONTEND_DIST / ("apple-touch-icon.png" if name.startswith("apple-touch-icon") else name)
+    if not path.exists():
+        raise HTTPException(404)
+    return FileResponse(path, media_type=ROOT_FILES[name], headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/", include_in_schema=False)

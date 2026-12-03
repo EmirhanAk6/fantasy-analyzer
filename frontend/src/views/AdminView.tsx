@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import { cancelPoll, saveManager, useAdminPolls, useManagers } from '../api/hooks'
-import type { Manager } from '../api/types'
+import { cancelPoll, saveManager, saveVoteRule, useAdminPolls, useManagers, useVoteRule } from '../api/hooks'
+import type { Manager, RuleTier } from '../api/types'
 import { Alert } from '../components/Badges'
 import { PollStatusBadge } from '../components/PollCard'
 import { useStoredState } from '../lib/storage'
-import { inviteMessage, personalLink, pollAnnouncement, timeLeft } from '../lib/vote'
+import {
+  inviteMessage, personalLink, pollAnnouncement, RULE_MAX_TIERS, ruleError, ruleRanges, sortRule, timeLeft,
+} from '../lib/vote'
 
 /** Yöneticinin ürettiği linkler bu tarayıcıda saklanır (sunucu sadece özetini tutar, linki bir daha veremez). */
 export type StoredLinks = Record<string, Record<string, string>>  // lig → takım → anahtar
@@ -71,6 +73,73 @@ function ManagerRow({ m, leagueId, adminKey, token, onToken }: {
   )
 }
 
+/** Kademeli geçme kuralı: kullanılan oy sayısına göre gereken onay. Sadece yeni açılan oylamaları etkiler. */
+function RuleEditor({ leagueId, adminKey, voters }: { leagueId: string; adminKey: string; voters: number }) {
+  const q = useVoteRule(leagueId, adminKey)
+  const [rows, setRows] = useState<RuleTier[]>([])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  useEffect(() => { if (q.data) setRows(sortRule(q.data.rule)) }, [q.data])
+  if (!q.data) return q.error ? <Alert>{q.error.message}</Alert> : <div className="text-secondary small mb-4">Yükleniyor…</div>
+
+  const error = ruleError(rows)
+  const dirty = JSON.stringify(sortRule(rows)) !== JSON.stringify(sortRule(q.data.rule))
+  const set = (i: number, key: keyof RuleTier, v: string) =>
+    setRows((r) => r.map((t, j) => (j === i ? { ...t, [key]: v === '' ? NaN : Number(v) } : t)))
+  const save = async (rule: RuleTier[] | null) => {
+    setBusy(true); setMsg(null)
+    try {
+      const r = await saveVoteRule(adminKey, leagueId, rule)
+      setRows(sortRule(r.rule)); setMsg({ ok: true, text: 'Kaydedildi. Bundan sonra açılan oylamalarda geçerli.' })
+      q.refetch()
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }) } finally { setBusy(false) }
+  }
+  return (
+    <div className="mb-4" style={{ maxWidth: 560 }}>
+      <h5>Geçme kuralı {q.data.is_default && <span className="badge text-bg-secondary align-middle ms-1">Varsayılan</span>}</h5>
+      <p className="small text-secondary">
+        Oylama bitince (herkes oy verince ya da 24 saat dolunca) <strong>kullanılan oy sayısına</strong> göre gereken onay.
+        Kullanılan oy, satırdaki sayıya eşit ya da fazlaysa o satır geçerli (üstten alta). Açık oylamalar açıldıkları kuralla biter.
+      </p>
+      <table className="table table-sm align-middle mb-2">
+        <thead><tr><th>Kullanılan oy en az</th><th>Gereken onay</th><th className="text-secondary fw-normal small">Aralık</th><th /></tr></thead>
+        <tbody>
+          {rows.map((t, i) => {
+            const range = !error ? ruleRanges(rows, voters || undefined).find((r) => r.from === t.min_votes) : undefined
+            return (
+              <tr key={i}>
+                <td><input type="number" min={0} className="form-control form-control-sm" style={{ width: 90 }}
+                  value={Number.isNaN(t.min_votes) ? '' : t.min_votes} onChange={(e) => set(i, 'min_votes', e.target.value)} /></td>
+                <td><input type="number" min={1} className="form-control form-control-sm" style={{ width: 90 }}
+                  value={Number.isNaN(t.approvals) ? '' : t.approvals} onChange={(e) => set(i, 'approvals', e.target.value)} /></td>
+                <td className="small text-secondary text-nowrap">
+                  {range ? `${range.to === null ? `${range.from}+` : range.from === range.to ? range.from : `${range.from}-${range.to}`} oy` : '—'}
+                </td>
+                <td className="text-end">
+                  <button className="btn btn-sm btn-outline-secondary" disabled={rows.length <= 1} title="Satırı sil"
+                    onClick={() => setRows((r) => r.filter((_, j) => j !== i))}>✕</button>
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {error && <div className="text-danger small mb-2">{error}</div>}
+      <div className="d-flex flex-wrap gap-2">
+        <button className="btn btn-sm btn-outline-secondary" disabled={rows.length >= RULE_MAX_TIERS}
+          onClick={() => setRows((r) => [...r, { min_votes: NaN, approvals: NaN }])}>+ Kademe</button>
+        <button className="btn btn-sm btn-accent" disabled={busy || !!error || !dirty} onClick={() => save(sortRule(rows))}>Kaydet</button>
+        {!q.data.is_default && (
+          <button className="btn btn-sm btn-outline-warning" disabled={busy}
+            onClick={() => confirm('Varsayılan kurala (9+ oy → 4, 6-8 → 3, 0-5 → 2) dönülsün mü?') && save(null)}>Varsayılana dön</button>
+        )}
+        {dirty && <button className="btn btn-sm btn-link" onClick={() => setRows(sortRule(q.data!.rule))}>Vazgeç</button>}
+      </div>
+      {msg && <div className={`small mt-2 ${msg.ok ? 'text-success' : 'text-danger'}`}>{msg.text}</div>}
+    </div>
+  )
+}
+
 /** Oylama yönetimi: yönetici anahtarı, kişisel linkler ve oylamalar. Oylamayı Takas Analizörü'nden açarsın. */
 export function AdminView({ leagueId }: { leagueId: string }) {
   const [adminKey, setAdminKey] = useStoredState('fp.adminKey', '')
@@ -103,6 +172,8 @@ export function AdminView({ leagueId }: { leagueId: string }) {
         <button className="btn btn-sm btn-outline-secondary" onClick={() => setAdminKey('')}>Çıkış</button>
       </div>
       {authError && <Alert>{authError.message}</Alert>}
+
+      <RuleEditor leagueId={leagueId} adminKey={adminKey} voters={Math.max(0, (managers.data?.length ?? 0) - 2)} />
 
       <h5>Kişisel linkler</h5>
       <p className="small text-secondary">
@@ -142,7 +213,7 @@ export function AdminView({ leagueId }: { leagueId: string }) {
             </span>
             <span className="d-flex align-items-center gap-2 small">
               {p.status === 'open' ? <>{p.votes_cast}/{p.voter_count} oy · ⏱ {timeLeft(p.closes_at)}</>
-                : p.approvals !== null ? <>{p.approvals} onay · {p.vetoes} veto</> : null}
+                : p.approvals !== null ? <>{p.approvals} onay · {p.vetoes} veto (gereken {p.required_approvals})</> : null}
               <PollStatusBadge poll={p} />
               {p.status === 'open' && <CopyButton text={pollAnnouncement(p.team_a.team_name, p.team_b.team_name, new Date(p.closes_at))} label="Duyuruyu kopyala" />}
               {p.status === 'open' && (

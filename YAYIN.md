@@ -79,7 +79,8 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 ## Takas oylaması (sadece DÜZGÜN LİG)
 
 Lig üyeleri, senin açtığın takasları kişisel linkleriyle oylar. Oylama 24 saat sürer ya da herkes oy verince biter;
-takas 4 onayla geçer. Oylama açıkken kimse (sen de) kimin ne oy verdiğini ve onay/veto sayılarını göremez.
+gereken onay **kullanılan oy sayısına** göre kademelidir: 9-10 oy → 4 onay, 6-8 oy → 3 onay, 5 ve altı → 2 onay
+(Yönetim sayfasında **Geçme kuralı** bölümünden değiştirilebilir). Oylama açıkken kimse (sen de) kimin ne oy verdiğini ve onay/veto sayılarını göremez.
 
 Kurulum (bir kez):
 1. Bilgisayarda `.env` dosyasına ekle (maç kayıtları yayına gitsin): `VOTE_LEAGUE_ID=37808`
@@ -102,7 +103,12 @@ Kullanım:
   aynı ağdan gelen oylar oylama bitince sonuçta "⚠ aynı ağ" diye işaretlenir (aynı evde ya da aynı mobil operatörde olmak da buna yol açabilir).
 - **Oylama açmak:** **⚖️ Takas Analizi** → iki takımı ve verdikleri oyuncuları seç → **🗳️ Oylamaya aç**.
   O anki istatistikler, son maçlar, sakatlıklar ve lig sırası etkisi oylamaya kaydedilir. Çıkan duyuruyu lig sohbetine at.
+- **Geçme kuralı:** Yönetim sayfasında "Kullanılan oy en az → Gereken onay" satırları. Kural oylama açılırken oylamaya sabitlenir;
+  değiştirmek sadece bundan sonra açılan oylamaları etkiler. **Varsayılana dön** ile 9/6/0 → 4/3/2 kuralına dönülür.
+  Bu özelliğe geçerken bir kez `python -m app.publish --migrate` çalıştır (Supabase'e yeni sütun ve tablo).
 - Takas Yahoo'da geri çekilirse Yönetim sayfasından **İptal**.
+- **iPhone ana ekran:** Safari → Paylaş → **Ana Ekrana Ekle**. Simge 🏀, ad "Fantazi Panel". Daha önce eklediysen eskisini sil, yeniden ekle
+  (iOS simgeyi eklerken bir kez alır). Ana ekrandan Safari'de açılır: oylama linki ve cihaz bağı aynen çalışır.
 - Oylama sonucu Yahoo'daki takası etkilemez, bilgi amaçlıdır.
 
 ## Lig ekleme / kaldırma

@@ -460,3 +460,20 @@ def admin_save_manager(body: schemas.ManagerIn, request: Request, x_admin_key: s
     _admin(request, x_admin_key)
     _check_league(body.league_id)
     return _vote_call(votes.save_manager, body.league_id, body.team_key, body.display_name, body.rotate, body.reset_device)
+
+
+@router.get("/admin/vote-rule", response_model=schemas.VoteRule, tags=["oylama"])
+def admin_vote_rule(request: Request, league_id: str = Query(pattern=r"^\d+$"), x_admin_key: str | None = Header(None)):
+    """Kademeli geçme kuralı: kullanılan oy sayısına göre gereken onay."""
+    _admin(request, x_admin_key)
+    _check_league(league_id)
+    return _vote_call(votes.get_rule, league_id)
+
+
+@router.post("/admin/vote-rule", response_model=schemas.VoteRule, tags=["oylama"])
+def admin_save_vote_rule(body: schemas.VoteRuleIn, request: Request, x_admin_key: str | None = Header(None)):
+    """Kuralı kaydeder (rule=null → varsayılan). Sadece bundan sonra açılan oylamalar etkilenir."""
+    _admin(request, x_admin_key)
+    _check_league(body.league_id)
+    rule = None if body.rule is None else [t.model_dump() for t in body.rule]
+    return _vote_call(votes.save_rule, body.league_id, rule)

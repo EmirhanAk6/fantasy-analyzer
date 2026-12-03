@@ -85,7 +85,7 @@ def test_personal_link_and_name(site):
 def test_secret_until_everyone_votes(site):
     t1, t3, t4 = _link(site, "1"), _link(site, "3", "Ahmet"), _link(site, "4")
     poll = _open(site)
-    assert poll["voter_count"] == 2 and poll["status"] == "open" and poll["required_approvals"] == 4
+    assert poll["voter_count"] == 2 and poll["status"] == "open" and poll["required_approvals"] == 2
     pid = poll["id"]
 
     # Takasın tarafı oy veremez
@@ -114,10 +114,8 @@ def test_secret_until_everyone_votes(site):
     assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto"}).status_code == 409
 
 
-def test_passes_with_required_approvals(site, monkeypatch):
-    from app.services import votes
-
-    monkeypatch.setattr(votes, "VOTE_REQUIRED_APPROVALS", 2)
+def test_passes_with_required_approvals(site):
+    # Varsayılan kural: 5 ve altı oy → 2 onay yeter
     t3, t4 = _link(site, "3"), _link(site, "4")
     pid = _open(site)["id"]
     site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
@@ -217,3 +215,54 @@ def test_ip_hash_is_keyed():
     import hashlib
     assert hash_ip("1.2.3.4") != hashlib.sha256(b"1.2.3.4").hexdigest()
     assert hash_ip(None) is None
+
+
+def test_tiered_rule_default():
+    from app.services import votes
+
+    rule = votes.normalize_rule(votes.VOTE_DEFAULT_RULE)
+    assert [votes.required_for(rule, n) for n in range(11)] == [2, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4]
+
+
+@pytest.mark.parametrize("rule", [
+    [], [{"min_votes": 5, "approvals": 2}],                                  # 0 kademesi yok
+    [{"min_votes": 0, "approvals": 2}, {"min_votes": 0, "approvals": 3}],    # aynı oy sayısı
+    [{"min_votes": 0, "approvals": 0}],                                      # onay en az 1
+    [{"min_votes": 0, "approvals": 1}, {"min_votes": 3, "approvals": 4}],    # 3 oyla 4 onay olmaz
+])
+def test_rule_validation(rule):
+    from app.services import votes
+
+    with pytest.raises(votes.VoteError):
+        votes.normalize_rule(rule)
+
+
+def test_admin_rule_endpoint(site):
+    r = site.get("/api/v1/admin/vote-rule?league_id=123", headers=ADMIN).json()
+    assert r["is_default"] and r["rule"][0] == {"min_votes": 9, "approvals": 4}
+    assert site.get("/api/v1/admin/vote-rule?league_id=123").status_code == 403
+    bad = site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [{"min_votes": 2, "approvals": 1}]})
+    assert bad.status_code == 400
+    r = site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [
+        {"min_votes": 0, "approvals": 1}, {"min_votes": 2, "approvals": 2}]}).json()
+    assert not r["is_default"] and r["rule"] == [{"min_votes": 2, "approvals": 2}, {"min_votes": 0, "approvals": 1}]
+    r = site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": None}).json()
+    assert r["is_default"]
+
+
+def test_rule_fixed_at_open_and_uses_cast_votes(site, monkeypatch):
+    """Kural açılışta sabitlenir; süre dolunca kullanılan oy sayısının kademesi uygulanır."""
+    from app.services import votes
+
+    site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [
+        {"min_votes": 2, "approvals": 2}, {"min_votes": 0, "approvals": 1}]})
+    t3 = _link(site, "3")
+    pid = _open(site)["id"]
+    # Açıldıktan sonra kural değişse de bu oylama eski kuralla biter
+    site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": None})
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
+    real = votes._now
+    monkeypatch.setattr(votes, "_now", lambda: real() + timedelta(hours=24, seconds=1))
+    p = site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()
+    assert p["status"] == "passed" and p["required_approvals"] == 1 and p["votes_cast"] == 1
+    assert p["approval_rule"][0] == {"min_votes": 2, "approvals": 2}

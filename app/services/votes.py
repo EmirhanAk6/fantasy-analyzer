@@ -10,7 +10,8 @@
 - Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
   onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu.
 - Bitiş: bütün seçmenler oy verince ya da süre (VOTE_DURATION_SECONDS) dolunca. Süre kontrolü istek geldiğinde yapılır.
-  Sonuç: onay ≥ VOTE_REQUIRED_APPROVALS → passed, değilse rejected.
+  Sonuç kademeli: kullanılan oy sayısına göre gereken onay (varsayılan 9+ oy → 4, 6-8 → 3, 0-5 → 2; VOTE_DEFAULT_RULE).
+  Kural lig başına yönetim sayfasından değişir (vote_settings), açılışta oylamaya sabitlenir: açık oylama etkilenmez.
 """
 import hashlib
 import hmac
@@ -26,13 +27,15 @@ from app.config import (
     VOTE_DURATION_SECONDS,
     VOTE_MAX_OPEN_POLLS,
     VOTE_REASON_MAX,
-    VOTE_REQUIRED_APPROVALS,
+    VOTE_DEFAULT_RULE,
+    VOTE_RULE_MAX_TIERS,
+    VOTE_RULE_MAX_VALUE,
     VOTE_TOKEN_BYTES,
     admin_key,
     vote_league_ids,
 )
 from app.db import session as db
-from app.db.models import LeagueManager, PollVote, TradePoll
+from app.db.models import LeagueManager, PollVote, TradePoll, VoteSetting
 from app.services.rosters import load_rosters
 
 OPEN, PASSED, REJECTED, CANCELLED = "open", "passed", "rejected", "cancelled"
@@ -185,6 +188,70 @@ def identify(token, device_id):
                 "display_name": m.display_name or m.team_name, "device_hash": m.device_hash}
 
 
+# ---------- Geçme kuralı ----------
+def normalize_rule(rule):
+    """Kuralı doğrular, min_votes'a göre büyükten küçüğe sıralar. 0 oy kademesi zorunlu (her sayı bir kademeye düşsün)."""
+    if not isinstance(rule, list) or not 1 <= len(rule) <= VOTE_RULE_MAX_TIERS:
+        raise VoteError(400, f"Kural 1-{VOTE_RULE_MAX_TIERS} kademe olmalı.")
+    out = []
+    for t in rule:
+        try:
+            mv, ap = int(t["min_votes"]), int(t["approvals"])
+        except (KeyError, TypeError, ValueError):
+            raise VoteError(400, "Her kademede min_votes ve approvals sayı olmalı.")
+        if not 0 <= mv <= VOTE_RULE_MAX_VALUE or not 1 <= ap <= VOTE_RULE_MAX_VALUE:
+            raise VoteError(400, f"Oy sayısı 0-{VOTE_RULE_MAX_VALUE}, onay 1-{VOTE_RULE_MAX_VALUE} olmalı.")
+        if mv and ap > mv:
+            raise VoteError(400, f"{mv} oyla {ap} onay hiç toplanamaz.")
+        out.append({"min_votes": mv, "approvals": ap})
+    out.sort(key=lambda t: -t["min_votes"])
+    if len({t["min_votes"] for t in out}) != len(out):
+        raise VoteError(400, "Aynı oy sayısı iki kademede olamaz.")
+    if out[-1]["min_votes"] != 0:
+        raise VoteError(400, "En alttaki kademe 0 oydan başlamalı.")
+    return out
+
+
+def required_for(rule, cast):
+    """Kullanılan oy sayısına göre gereken onay."""
+    return next(t["approvals"] for t in rule if cast >= t["min_votes"])
+
+
+def _poll_rule(poll):
+    return poll.approval_rule or [{"min_votes": 0, "approvals": poll.required_approvals}]  # eski oylamalar: sabit sayı
+
+
+def _rule(s, league_id):
+    row = s.get(VoteSetting, league_id)
+    return row.approval_rule if row else normalize_rule(VOTE_DEFAULT_RULE)
+
+
+def get_rule(league_id):
+    """{rule, default, is_default}"""
+    _require_league(league_id)
+    with Session(_engine()) as s:
+        row = s.get(VoteSetting, league_id)
+        default = normalize_rule(VOTE_DEFAULT_RULE)
+        return {"rule": row.approval_rule if row else default, "default": default, "is_default": row is None}
+
+
+def save_rule(league_id, rule):
+    """Yönetici kuralı kaydeder; rule None → varsayılana dön. Sadece yeni açılan oylamaları etkiler."""
+    _require_league(league_id)
+    clean = None if rule is None else normalize_rule(rule)
+    with Session(_engine()) as s:
+        row = s.get(VoteSetting, league_id)
+        if clean is None:
+            if row:
+                s.delete(row)
+        elif row:
+            row.approval_rule, row.updated_at = clean, _now()
+        else:
+            s.add(VoteSetting(league_id=league_id, approval_rule=clean))
+        s.commit()
+    return get_rule(league_id)
+
+
 # ---------- Oylamalar ----------
 def _clean_players(items):
     out = []
@@ -213,12 +280,14 @@ def create_poll(league_id, team_a, team_b, players_a, players_b, snapshot):
         raise VoteError(400, "Oy verecek takım yok.")
     now = _now()
     with Session(_engine()) as s:
+        rule = _rule(s, league_id)
         n_open = s.scalar(select(func.count()).select_from(TradePoll).where(TradePoll.status == OPEN))
         if n_open >= VOTE_MAX_OPEN_POLLS:
             raise VoteError(429, "Çok fazla açık oylama var.")
         poll = TradePoll(league_id=league_id, team_a=team_a, team_a_name=teams[team_a]["team_name"],
                          team_b=team_b, team_b_name=teams[team_b]["team_name"], players_a=pa, players_b=pb,
-                         voters=voters, snapshot=snapshot or {}, required_approvals=VOTE_REQUIRED_APPROVALS,
+                         voters=voters, snapshot=snapshot or {}, required_approvals=required_for(rule, len(voters)),
+                         approval_rule=rule,
                          status=OPEN, opens_at=now, closes_at=now + timedelta(seconds=VOTE_DURATION_SECONDS))
         s.add(poll)
         s.commit()
@@ -239,6 +308,7 @@ def _settle(s, poll, votes, now=None):
     if cast != voter_keys and now < _aware(poll.closes_at):
         return False
     approvals = sum(1 for v in votes if v.vote == "approve" and v.team_key in voter_keys)
+    poll.required_approvals = required_for(_poll_rule(poll), len(cast))  # kullanılan oy sayısına göre
     poll.status = PASSED if approvals >= poll.required_approvals else REJECTED
     poll.closed_at = now
     return True
@@ -259,7 +329,9 @@ def _poll_out(poll, votes, me=None, detail=False, names=None):
         "id": poll.id, "league_id": poll.league_id, "status": poll.status,
         "team_a": {"team_key": poll.team_a, "team_name": poll.team_a_name, "gives": poll.players_a},
         "team_b": {"team_key": poll.team_b, "team_name": poll.team_b_name, "gives": poll.players_b},
-        "required_approvals": poll.required_approvals,
+        # Açıkken: şu ana kadar kullanılan oy sayısıyla gereken onay (oy sayısı zaten görünür); bitince kesin değer
+        "required_approvals": poll.required_approvals if closed else required_for(_poll_rule(poll), len(by_team)),
+        "approval_rule": _poll_rule(poll),
         "opens_at": _aware(poll.opens_at), "closes_at": _aware(poll.closes_at), "closed_at": _aware(poll.closed_at),
         "voter_count": len(voter_keys), "votes_cast": len(by_team),
         "my_vote": ({"vote": mine.vote, "reason": mine.reason} if mine else None),

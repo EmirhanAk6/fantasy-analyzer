@@ -264,13 +264,30 @@ class MyVote(BaseModel):
     reason: str | None = None
 
 
+class RuleTier(BaseModel):
+    min_votes: int = Field(ge=0, description="Kullanılan oy en az bu kadarsa")
+    approvals: int = Field(ge=1, description="Gereken onay")
+
+
+class VoteRule(BaseModel):
+    rule: list[RuleTier] = Field(description="Kademeler, min_votes büyükten küçüğe")
+    default: list[RuleTier]
+    is_default: bool
+
+
+class VoteRuleIn(BaseModel):
+    league_id: str = Field(pattern=r"^\d+$")
+    rule: list[RuleTier] | None = Field(None, max_length=10, description="None: varsayılana dön")
+
+
 class Poll(BaseModel):
     id: int
     league_id: str
     status: Literal["open", "passed", "rejected", "cancelled"]
     team_a: PollSide
     team_b: PollSide
-    required_approvals: int
+    required_approvals: int = Field(description="Açıkken şu anki oy sayısıyla, bitince kesin gereken onay")
+    approval_rule: list[RuleTier] = Field(default_factory=list, description="Oylamaya sabitlenen kademeli kural")
     opens_at: datetime
     closes_at: datetime
     closed_at: datetime | None = None

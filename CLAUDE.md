@@ -77,6 +77,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
+- `frontend/public/` – kökten sunulan simgeler ve manifest (iOS `apple-touch-icon.png`); sunucu sadece `main.ROOT_FILES` listesini verir
 
 ## Komutlar
 - Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
@@ -110,7 +111,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
   yönetici: `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
-  `POST /api/v1/admin/polls/{id}/cancel?league_id=`
+  `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan)
 
 
 ## Önemli Mantık
@@ -171,7 +172,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Oyun geldiği adresin HMAC özeti (`poll_votes.ip_hash`, anahtar `ADMIN_KEY`) saklanır; aynı ağdan birden fazla takım oy verdiyse sonuçta
   `same_network` işaretlenir, engellenmez (mobil operatör / aynı ev). Her takım bir kez oy verir (`poll_votes` birincil anahtar `(poll_id, team_key)`). Açıkken kimseye
   (yöneticiye de) onay/veto sayıları ve kimin ne oy verdiği gösterilmez, sadece kullanılan oy sayısı ve kişinin kendi oyu.
-  Bitiş: herkes oy verince ya da 24 saat dolunca (istek geldiğinde kontrol edilir, zamanlayıcı yok); `onay ≥ 4` → passed, değilse rejected.
+  Bitiş: herkes oy verince ya da 24 saat dolunca (istek geldiğinde kontrol edilir, zamanlayıcı yok). Geçme kuralı kademeli: bitişte
+  kullanılan oy sayısı ≥ `min_votes` olan ilk kademenin onayı gerekir (varsayılan `config.VOTE_DEFAULT_RULE`: 9+ → 4, 6+ → 3, 0+ → 2);
+  lig başına yönetimden değişir (`vote_settings`), açılışta `trade_polls.approval_rule`'a sabitlenir (kural yoksa eski sabit
+  `required_approvals`). Bitince `required_approvals` kesin değerle yazılır; açıkken yanıtta şu anki oy sayısıyla gereken onay.
+  Arayüz hesapları `lib/vote.ts` (`requiredFor`, `ruleText`, `ruleError`), düzenleyici `AdminView` → `RuleEditor`.
   Anlık görüntü (oyuncu istatistikleri, son maçlar, sakatlıklar, lig sırası) oylama açılırken arayüzde (`lib/vote.ts buildSnapshot`) üretilir.
 - **Sezon:** Ekim ve sonrası yeni sezon sayılır (ör. Kasım 2026 → "2026-27"). Normal sezon bitişi ~12 Nisan.
 
