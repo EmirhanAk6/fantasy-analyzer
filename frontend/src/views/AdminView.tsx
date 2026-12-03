@@ -2,12 +2,12 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
 import { cancelPoll, saveManager, saveVoteRule, useAdminPolls, useManagers, useVoteRule } from '../api/hooks'
-import type { Manager, RuleTier } from '../api/types'
+import type { Manager, PollTurnout, RuleTier } from '../api/types'
 import { Alert } from '../components/Badges'
 import { PollStatusBadge } from '../components/PollCard'
 import { useStoredState } from '../lib/storage'
 import {
-  inviteMessage, personalLink, pollAnnouncement, RULE_MAX_TIERS, ruleError, ruleRanges, sortRule, timeLeft,
+  inviteMessage, personalLink, pollAnnouncement, turnoutName, turnoutSplit, RULE_MAX_TIERS, ruleError, ruleRanges, sortRule, timeLeft,
 } from '../lib/vote'
 
 /** Yöneticinin ürettiği linkler bu tarayıcıda saklanır (sunucu sadece özetini tutar, linki bir daha veremez). */
@@ -201,11 +201,12 @@ export function AdminView({ leagueId }: { leagueId: string }) {
       <h5>Oylamalar</h5>
       <p className="small text-secondary">
         Yeni oylama: <strong>⚖️ Takas Analizi</strong> penceresinde iki takımı ve oyuncuları seç, <strong>🗳️ Oylamaya aç</strong>.
-        Açık oylamanın sonucunu yönetici de göremez.
+        Süreyi açarken sen belirlersin. Açık oylamada kimin oy kullandığını görürsün; kimin ne oy verdiğini ve sonucu göremezsin.
       </p>
       <div className="list-group">
         {(polls.data ?? []).map((p) => (
-          <div key={p.id} className="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div key={p.id} className="list-group-item">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
             <span><strong>#{p.id}</strong> {p.team_a.team_name} ⇄ {p.team_b.team_name}
               <span className="small text-secondary ms-2">
                 {p.team_a.gives.map((x) => x.name).join(', ')} ⇄ {p.team_b.gives.map((x) => x.name).join(', ')}
@@ -225,8 +226,30 @@ export function AdminView({ leagueId }: { leagueId: string }) {
               )}
             </span>
           </div>
+          {p.status === 'open' && p.turnout && <Turnout turnout={p.turnout} />}
+          </div>
         ))}
         {polls.data?.length === 0 && <div className="text-secondary small">Henüz oylama yok.</div>}
+      </div>
+    </div>
+  )
+}
+
+/** Açık oylamada kim oy kullandı / kim bekleniyor (ne oy verdiği yok). */
+function Turnout({ turnout }: { turnout: PollTurnout[] }) {
+  const { voted, waiting } = turnoutSplit(turnout)
+  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '')
+  return (
+    <div className="small mt-2 d-flex flex-column gap-1">
+      <div>
+        <span className="text-success fw-semibold">✓ Oy kullandı ({voted.length}):</span>{' '}
+        {voted.length ? voted.map((t, i) => (
+          <span key={t.team_key}>{i > 0 && ', '}{turnoutName(t)} <span className="text-secondary">{time(t.voted_at)}</span></span>
+        )) : <span className="text-secondary">henüz kimse</span>}
+      </div>
+      <div>
+        <span className="text-secondary fw-semibold">⏳ Bekleniyor ({waiting.length}):</span>{' '}
+        {waiting.length ? waiting.map(turnoutName).join(', ') : <span className="text-secondary">kimse</span>}
       </div>
     </div>
   )

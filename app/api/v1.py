@@ -404,7 +404,7 @@ def get_poll(poll_id: int, request: Request, x_vote_token: str | None = Header(N
     if x_vote_token:
         return _vote_call(votes.get_poll, poll_id, _voter(x_vote_token, x_device_id))
     _admin(request, x_admin_key)
-    return _vote_call(votes.get_poll, poll_id)
+    return _vote_call(votes.get_poll, poll_id, admin=True)
 
 
 @router.post("/polls/{poll_id}/vote", response_model=schemas.Poll, status_code=201, tags=["oylama"])
@@ -419,14 +419,14 @@ def post_vote(poll_id: int, body: schemas.VoteIn, request: Request, x_vote_token
 
 @router.get("/admin/polls", response_model=schemas.PollList, tags=["oylama"])
 def admin_polls(request: Request, league_id: str = Query(pattern=r"^\d+$"), x_admin_key: str | None = Header(None)):
-    """Ligin oylamaları. Yönetici de açık oylamanın sonucunu göremez."""
+    """Ligin oylamaları. Yönetici kimin oy kullandığını görür, açık oylamada kimin ne oy verdiğini ve sonucu göremez."""
     _admin(request, x_admin_key)
-    return {"items": _vote_call(votes.list_polls, league_id)}
+    return {"items": _vote_call(votes.list_polls, league_id, admin=True)}
 
 
 @router.post("/admin/polls", response_model=schemas.Poll, status_code=201, tags=["oylama"])
 def admin_create_poll(body: schemas.PollIn, request: Request, x_admin_key: str | None = Header(None)):
-    """Takası oylamaya açar (24 saat). Anlık görüntü arayüzden gelir: oyuncu istatistikleri, maçlar, sakatlıklar."""
+    """Takası oylamaya açar (süre `duration_hours`, varsayılan 24 saat). Anlık görüntü arayüzden gelir: oyuncu istatistikleri, maçlar, sakatlıklar."""
     _admin(request, x_admin_key)
     import json
 
@@ -434,8 +434,8 @@ def admin_create_poll(body: schemas.PollIn, request: Request, x_admin_key: str |
         raise HTTPException(413, "Anlık görüntü çok büyük.")
     _check_league(body.league_id)
     poll_id = _vote_call(votes.create_poll, body.league_id, body.team_a, body.team_b,
-                         [p.model_dump() for p in body.players_a], [p.model_dump() for p in body.players_b], body.snapshot)
-    return _vote_call(votes.get_poll, poll_id)
+                         [p.model_dump() for p in body.players_a], [p.model_dump() for p in body.players_b], body.snapshot, body.duration_hours)
+    return _vote_call(votes.get_poll, poll_id, admin=True)
 
 
 @router.post("/admin/polls/{poll_id}/cancel", response_model=schemas.Poll, tags=["oylama"])

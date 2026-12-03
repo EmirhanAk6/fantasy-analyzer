@@ -1,5 +1,5 @@
 // Takas oylaması: kişisel link, anlık görüntü (oylama açıldığı andaki istatistikler) ve gösterim hesapları.
-import type { Cat, GameLog, Player, RuleTier } from '../api/types'
+import type { Cat, GameLog, Player, PollTurnout, RuleTier } from '../api/types'
 import {
   DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type StatMode, type TeamImpact,
 } from './stats'
@@ -256,6 +256,34 @@ export function gameCell(g: GameLog, cat: Cat): string {
 }
 
 /** Kalan süre metni: "17 sa 42 dk", 1 saatten azsa "42 dk", bittiyse "süre doldu". */
+// ---------- Oylama süresi ve katılım (yönetici) ----------
+export const DURATION_MIN_HOURS = 1
+export const DURATION_MAX_HOURS = 168
+export const DURATION_PRESETS = [6, 12, 24, 48, 72]
+
+/** Yöneticinin girdiği süre geçerli mi; geçersizse hata metni. */
+export function durationError(hours: number): string {
+  if (!Number.isFinite(hours)) return 'Süre bir sayı olmalı.'
+  if (hours < DURATION_MIN_HOURS || hours > DURATION_MAX_HOURS) return `Süre ${DURATION_MIN_HOURS}-${DURATION_MAX_HOURS} saat olmalı.`
+  return ''
+}
+
+/** 36 → "1 gün 12 saat", 1.5 → "1 saat 30 dk" */
+export function durationText(hours: number): string {
+  const min = Math.round(hours * 60)
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60
+  return [d && `${d} gün`, h && `${h} saat`, m && `${m} dk`].filter(Boolean).join(' ') || '0 dk'
+}
+
+/** Yöneticiye katılım: oy kullananlar (önce kullanan önde) ve bekleyenler. Oyun içeriği yok. */
+export function turnoutSplit(turnout: PollTurnout[]): { voted: PollTurnout[]; waiting: PollTurnout[] } {
+  const voted = turnout.filter((t) => t.voted).sort((a, b) => (a.voted_at ?? '').localeCompare(b.voted_at ?? ''))
+  return { voted, waiting: turnout.filter((t) => !t.voted) }
+}
+
+/** Katılım listesindeki ad: "Ahmet (Takım)" ya da sadece takım. */
+export const turnoutName = (t: PollTurnout) => (t.display_name ? `${t.display_name} (${t.team_name})` : t.team_name)
+
 export function timeLeft(closesAt: string | Date, now = new Date()): string {
   const ms = new Date(closesAt).getTime() - now.getTime()
   if (ms <= 0) return 'süre doldu'

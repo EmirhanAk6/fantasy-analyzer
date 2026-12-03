@@ -135,7 +135,9 @@ VOTE_DEFAULT_RULE = [
 ]
 VOTE_RULE_MAX_TIERS = 6
 VOTE_RULE_MAX_VALUE = 30
-VOTE_DURATION_SECONDS = 24 * 3600      # oylama süresi
+VOTE_DURATION_SECONDS = 24 * 3600      # varsayılan oylama süresi (yönetici açarken değiştirebilir)
+VOTE_DURATION_MIN_HOURS = 1
+VOTE_DURATION_MAX_HOURS = 168          # en fazla 7 gün
 VOTE_REASON_MAX = 280                  # gerekçe uzunluğu
 VOTE_TOKEN_BYTES = 24                  # kişisel link anahtarı (base64url ~32 karakter)
 VOTE_MAX_OPEN_POLLS = 20               # aynı anda en fazla açık oylama

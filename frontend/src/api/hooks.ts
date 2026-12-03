@@ -166,6 +166,7 @@ export const saveManager = (adminKey: string, body: {
 export const createPoll = (adminKey: string, body: {
   league_id: string; team_a: string; team_b: string
   players_a: { id: number; name: string }[]; players_b: { id: number; name: string }[]; snapshot: unknown
+  duration_hours: number
 }) => apiPost<Poll>('/admin/polls', body, adminHeaders(adminKey))
 
 export const cancelPoll = (adminKey: string, leagueId: string, pollId: number) =>
