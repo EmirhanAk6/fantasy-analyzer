@@ -8,7 +8,7 @@ import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../li
 import { useStoredState } from '../lib/storage'
 import { rankMoveHeat, stripValue } from '../lib/strip'
 import {
-  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades,
+  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES,
   type CatChange, type Priorities, type Priority, type SuggestMode, type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
 } from '../lib/tradeSuggest'
 import type { SuggestRequest, SuggestResponse } from '../lib/tradeSuggest.worker'
@@ -101,6 +101,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const [savedPriorities, setSavedPriorities] = useStoredState<Record<string, Priorities>>('fp.suggestPriority', {})
   const [untouchables, setUntouchables] = useStoredState<Record<string, number[]>>('fp.untouchable', {})
   const [opponents, setOpponents] = useStoredState<Record<string, string>>('fp.suggestOpp', {})
+  // Takas tipi ('2-1' = 2 ver 1 al); '' = hepsi, karışık
+  const [size, setSize] = useStoredState<string>('fp.suggestSize', '')
   const [showUntouchable, setShowUntouchable] = useState(false)
 
   const team = teams.includes(savedTeam[leagueId]) ? savedTeam[leagueId]
@@ -110,7 +112,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const untouchable = untouchables[leagueId] ?? []
   const opponent = teams.includes(opponents[leagueId]) && opponents[leagueId] !== team ? opponents[leagueId] : ''
 
-  const current = { chosen, valueMargin, untouchable, opponent, mode, team }
+  const current = { chosen, valueMargin, untouchable, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '' }
   const currentKey = JSON.stringify(current)
   // Anahtar değişmedikçe aynı nesne: hesap sadece ayarlar gerçekten değişince yeniden yapılır
   const stable = useMemo(() => current, [currentKey])
@@ -119,7 +121,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
-    untouchable: input.untouchable, opponent: input.opponent, limit: 20,
+    untouchable: input.untouchable, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, limit: 20,
   }), [teams.length, cats, inclusion, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
@@ -175,6 +177,17 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
                   </button>
                 ))}
               </div>
+            </div>
+          </div>
+
+          <div className="mt-3">
+            <div className="small text-secondary mb-1">Takas tipi (ver – al)</div>
+            <div className="d-flex flex-wrap gap-1" role="group" aria-label="Takas tipi">
+              {['', ...TRADE_SIZES].map((t) => (
+                <button key={t || 'all'} className={`fp-chip ${(size || '') === t ? 'active' : ''}`} aria-pressed={(size || '') === t}
+                  title={t ? `${t.split('-')[0]} oyuncu ver, ${t.split('-')[1]} oyuncu al` : 'Bütün tipler, listeye dengeli dağıtılır'}
+                  onClick={() => setSize(t)}>{t ? t.replace('-', '–') : 'Hepsi (karışık)'}</button>
+              ))}
             </div>
           </div>
 
@@ -242,8 +255,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             Örnek: AST öncelikli ve 8.'likten 5.'liğe çıkıyorsun → +6; PTS'de 11.'den 12.'ye düşüyorsun → −1; toplam +5 puan.
             Rakibin puanı aynı şekilde, onun bütün kategorileri Normal sayılarak (otomatik punt'ları hariç) hesaplanır; takas
             <strong>iki taraf için de</strong> artıda olmalı. Ayrıca oyuncuların genel değeri (0–100) dengeli olmalı; ikili pakette ikinci oyuncu
-            yarım sayılır. Öneriler iki tarafın puanından küçük olana göre sıralanır. 2-1 takaslarda kadrosu artan takım en zayıf oyuncusunu
-            bırakır, azalan en iyi uygun serbest oyuncuyu ekler. Takas sonrası iki kadro da standart slotları doldurabilmeli.
+            yarım, üçüncüsü çeyrek sayılır. Öneriler iki tarafın puanından küçük olana göre sıralanır. Takaslar 1 ile 3 oyuncu arası;
+            oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları ekler.
+            "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır (aksi hâlde serbest oyuncu eklemesi yüzünden 2-1'ler listeyi kaplar). Takas sonrası iki kadro da standart slotları doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular değer taşımaz.
           </details>
         </div>
@@ -251,13 +265,13 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
 
       {busy && <div className="text-secondary small mb-2">Hesaplanıyor…</div>}
       {result && result.items.length === 0 && !busy && (
-        <Alert kind="info">Bu ayarlarla öneri yok. Toleransı artırmayı, rakip filtresini kaldırmayı ya da ağırlıkları değiştirmeyi dene.</Alert>
+        <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı veya öncelikleri değiştirmeyi dene.</Alert>
       )}
       <div className="row g-3">
         {result?.items.map((s) => (
           <div key={`${s.opponent}|${s.key}`} className="col-lg-6">
             <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode}
-              onOpen={() => loadTrade([...s.get, ...(s.myAdd ? [s.myAdd] : [])].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), team, s.opponent)} />
+              onOpen={() => loadTrade([...s.get, ...s.myAdds].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), team, s.opponent)} />
           </div>
         ))}
       </div>
@@ -292,7 +306,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
   return (
     <div className="card fp-card h-100">
       <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length}-{s.get.length})</span></span>
+        <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length} ver · {s.get.length} al)</span></span>
         <span className="d-flex gap-1 flex-wrap">
           <span className="fp-win small" title="Senin puanın: kazandığın sıralar (öncelikli kategoride ×2, punt sayılmaz)">Sen {fmtGain(s.gainMe)} puan</span>
           <span className="badge text-bg-info" title="Rakibin puanı: kazandığı sıralar (kendi otomatik punt'ları hariç)">
@@ -314,12 +328,12 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
             {s.get.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
           </div>
         </div>
-        {(s.myDrop || s.myAdd || s.oppDrop || s.oppAdd) && (
+        {(s.myDrops.length + s.myAdds.length + s.oppDrops.length + s.oppAdds.length) > 0 && (
           <div className="border-top pt-2 mt-1">
-            {s.myAdd && <PlayerLine p={s.myAdd} note="sen serbest oyuncu olarak eklersin" />}
-            {s.myDrop && <PlayerLine p={s.myDrop} note="sen bırakırsın" />}
-            {s.oppAdd && <PlayerLine p={s.oppAdd} note="rakip serbest oyuncu olarak ekler" />}
-            {s.oppDrop && <PlayerLine p={s.oppDrop} note="rakip bırakır" />}
+            {s.myAdds.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} note="sen serbest oyuncu olarak eklersin" />)}
+            {s.myDrops.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} note="sen bırakırsın" />)}
+            {s.oppAdds.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} note="rakip serbest oyuncu olarak ekler" />)}
+            {s.oppDrops.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} note="rakip bırakır" />)}
           </div>
         )}
         <MobileChanges s={s} cats={cats} weights={weights} mode={mode} />

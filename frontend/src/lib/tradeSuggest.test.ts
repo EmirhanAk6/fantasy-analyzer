@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
+  sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -172,17 +172,15 @@ describe('suggestTrades', () => {
     const r = suggestTrades(players, 'Ben', { mode: 'ros', limit: 200, opponent: 'Rakip', valueMargin: 100, weights: { ...onlyAst, AST: 1 } })
     const twoForOne = r.items.find((s) => s.give.length === 2 && s.get.length === 1)
     if (twoForOne) {
-      expect(twoForOne.myAdd?.FANTASY_TEAM).toBe('Free Agent')
-      expect(twoForOne.oppDrop).not.toBeNull()
+      expect(twoForOne.myAdds[0]?.FANTASY_TEAM).toBe('Free Agent')
+      expect(twoForOne.oppDrops).toHaveLength(1)
     }
     const oneForTwo = r.items.find((s) => s.give.length === 1 && s.get.length === 2)
     if (oneForTwo) {
-      expect(oneForTwo.myDrop).not.toBeNull()
-      expect(oneForTwo.get.map((p) => p.PLAYER_ID)).not.toContain(oneForTwo.myDrop!.PLAYER_ID)
+      expect(oneForTwo.myDrops).toHaveLength(1)
+      expect(oneForTwo.get.map((p) => p.PLAYER_ID)).not.toContain(oneForTwo.myDrops[0].PLAYER_ID)
     }
     expect(twoForOne).toBeTruthy()
-    expect(r.items[0].give.length).toBe(2)
-    expect(r.items[0].get.length).toBe(1)
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {
@@ -195,7 +193,7 @@ describe('suggestTrades', () => {
     const r = suggestTrades([...me, ...opp, ...roster('X'), ...roster('Y')], 'Ben', { mode: 'avg', limit: 500, weights: { AST: 2, BLK: 0 } })
     for (const s of r.items) {
       if (!s.give.some((p) => p.PLAYER_ID === myC)) continue
-      const cIn = [...s.get, ...(s.myAdd ? [s.myAdd] : [])].some((p) => positionsOf(p).has('C'))
+      const cIn = [...s.get, ...s.myAdds].some((p) => positionsOf(p).has('C'))
       expect(cIn).toBe(true)
     }
   })
@@ -208,7 +206,7 @@ describe('suggestTrades', () => {
 
 describe('pickDiverse', () => {
   const s = (give: Player[], get: Player[], gainMe: number): Suggestion => ({
-    key: tradeKey(give, get), opponent: 'R', give, get, myDrop: null, myAdd: null, oppDrop: null, oppAdd: null,
+    key: tradeKey(give, get), opponent: 'R', give, get, myDrops: [], myAdds: [], oppDrops: [], oppAdds: [],
     gainMe, gainOpp: 0, balance: gainMe, valueGive: 0, valueGet: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
   })
   it('alt takas en az aynı kazancı veriyorsa büyük takas elenir', () => {
@@ -225,5 +223,81 @@ describe('pickDiverse', () => {
     const a = pl('Ben', 'G')
     const list = [1, 2, 3, 4].map((i) => s([a], [pl('R', 'G')], 5 - i))
     expect(pickDiverse(list, 10)).toHaveLength(3)
+  })
+})
+
+describe('takas tipleri', () => {
+  /** 10 takım × 13 oyuncu + 40 serbest oyuncu; oyuncular sabit tohumlu rastgele (test her seferinde aynı) */
+  const big = () => {
+    nextId = 1
+    let seed = 7
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+    const g = () => { let x = 0; for (let i = 0; i < 6; i++) x += rnd(); return x - 3 }
+    const POS = ['G', 'G', 'G-F', 'F', 'F', 'F-C', 'C', 'G', 'F', 'C', 'G-F', 'F', 'G']
+    const mk = (team: string, pos: string, q: number) => {
+      const bigMan = pos.includes('C') ? 1 : 0, guard = pos.startsWith('G') ? 1 : 0
+      const PTS = Math.max(3, 14 * q + 3 * g())
+      const FGA = Math.max(3, PTS / 2.2), FTA = Math.max(0.5, PTS / 5)
+      return pl(team, pos, {
+        PTS, REB: Math.max(1, (3 + 5 * bigMan) * q + 1.5 * g()), AST: Math.max(0.5, (1.5 + 4 * guard) * q + g()),
+        STL: Math.max(0.2, 0.9 * q + 0.3 * g()), BLK: Math.max(0, (0.3 + 1.2 * bigMan) * q + 0.3 * g()),
+        FG3M: Math.max(0, (1 + 1.5 * (1 - bigMan)) * q + 0.6 * g()), TOV: Math.max(0.4, 1.6 * q + 0.4 * g()),
+        FGA, FGM: FGA * (0.44 + 0.06 * bigMan + 0.03 * g()), FTA, FTM: FTA * (0.78 - 0.1 * bigMan + 0.05 * g()),
+      })
+    }
+    const out: Player[] = []
+    for (let t = 0; t < 10; t++) POS.forEach((p) => out.push(mk(`T${t}`, p, 0.7 + 0.8 * rnd())))
+    for (let i = 0; i < 40; i++) out.push(mk('Free Agent', POS[i % 13], 0.3 + 0.4 * rnd()))
+    return out
+  }
+
+  it('3 oyunculu takaslar: kadro farkı kadar oyuncu bırakılır / serbest oyuncu eklenir', () => {
+    const r = suggestTrades(big(), 'T0', { mode: 'avg', limit: 50, valueMargin: 100, sizes: ['3-1', '1-3'] })
+    expect(r.items.length).toBeGreaterThan(0)
+    for (const s of r.items) {
+      expect(['3-1', '1-3']).toContain(sizeOf(s))
+      if (sizeOf(s) === '3-1') {
+        expect(s.oppDrops).toHaveLength(2)
+        expect(s.myAdds.length).toBeLessThanOrEqual(2)
+      } else {
+        expect(s.myDrops).toHaveLength(2)
+        expect(s.oppAdds.length).toBeLessThanOrEqual(2)
+      }
+    }
+  })
+
+  it('tip filtresi: sadece seçilen tip', () => {
+    const r = suggestTrades(big(), 'T0', { mode: 'avg', limit: 30, valueMargin: 100, sizes: ['1-1'] })
+    expect(r.items.length).toBeGreaterThan(0)
+    expect(r.items.every((s) => sizeOf(s) === '1-1')).toBe(true)
+  })
+
+  it('karışık liste tek tipe yığılmaz', () => {
+    const r = suggestTrades(big(), 'T0', { mode: 'avg', limit: 20, valueMargin: 100 })
+    const types = new Set(r.items.map(sizeOf))
+    expect(types.size).toBeGreaterThanOrEqual(3)
+    // Eşit paylaşım: hiçbir tip listenin yarısından fazlasını almaz
+    for (const t of types) expect(r.items.filter((s) => sizeOf(s) === t).length).toBeLessThanOrEqual(10)
+  })
+})
+
+describe('pickDiverse karışım', () => {
+  it('her tipten en iyisi listeye girer, sonra kazanca göre sıralanır', () => {
+    nextId = 1
+    const ps = Array.from({ length: 30 }, () => pl('A', 'G'))
+    const mk = (give: Player[], get: Player[], g: number): Suggestion => ({
+      key: tradeKey(give, get), opponent: 'R', give, get, myDrops: [], myAdds: [], oppDrops: [], oppAdds: [],
+      gainMe: g, gainOpp: g, balance: g, valueGive: 0, valueGet: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
+    })
+    // 6 tane güçlü 2-1, bir zayıf 1-1 ve bir zayıf 2-2
+    const list = [
+      ...Array.from({ length: 6 }, (_, i) => mk([ps[i * 3], ps[i * 3 + 1]], [ps[i * 3 + 2]], 10 - i)),
+      mk([ps[20]], [ps[21]], 1), mk([ps[22], ps[23]], [ps[24], ps[25]], 0.5),
+    ]
+    const mixed = pickDiverse(list, 4, true)
+    expect(mixed.map(sizeOf).sort()).toEqual(['1-1', '2-1', '2-1', '2-2'])
+    expect(mixed[0].gainMe).toBe(10)
+    // Karışım kapalıyken sadece kazanç sırası
+    expect(pickDiverse(list, 4).every((x) => sizeOf(x) === '2-1')).toBe(true)
   })
 })

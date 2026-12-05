@@ -23,8 +23,17 @@ export type Weights = Partial<Record<Cat, number>>
 /** Değer dengesi: rakibin aldığı paket, verdiğinden en fazla bu kadar puan (0–100 genel değer ölçeğinde) düşük olabilir */
 export const DEFAULT_VALUE_MARGIN = 5
 export const MAX_VALUE_MARGIN = 20
-/** Paket değerinde ikinci oyuncunun payı: iki vasat oyuncu bir yıldıza eşit sayılmaz */
-const SECOND_PLAYER_SHARE = 0.5
+/** Paket değerinde her sonraki oyuncunun payı yarıya iner (1, 0.5, 0.25): iki vasat oyuncu bir yıldıza eşit sayılmaz */
+const NEXT_PLAYER_SHARE = 0.5
+/** Bir tarafın takasta verebileceği en fazla oyuncu */
+export const MAX_SIDE = 3
+/** 3'lü kombinasyonlara girecek en değerli oyuncu sayısı (takım başına) */
+const TRIPLE_POOL = 6
+/** İki serbest oyuncu eklenecekse denenecek en iyi serbest oyuncu sayısı */
+const FA_PAIR_POOL = 5
+/** Takas tipleri (ver-al): 1-1 ... 3-3 */
+export const TRADE_SIZES: string[] = [1, 2, 3].flatMap((g) => [1, 2, 3].map((r) => `${g}-${r}`))
+export const sizeOf = (s: { give: unknown[]; get: unknown[] }) => `${s.give.length}-${s.get.length}`
 /** Kategori önceliği (3 seviye): öncelikli kategorideki bir sıra 2 puan, normalde 1, punt'ta 0 */
 export type Priority = 'high' | 'normal' | 'punt'
 export const PRIORITY_WEIGHT: Record<Priority, number> = { high: 2, normal: 1, punt: 0 }
@@ -255,6 +264,8 @@ export interface SuggestOptions {
   untouchable?: number[]
   /** Sadece bu rakiple ('' = hepsi) */
   opponent?: string
+  /** Sadece bu takas tipleri ('2-1' = 2 ver 1 al); boş ya da yoksa hepsi, karışık */
+  sizes?: string[]
   limit?: number
 }
 
@@ -266,11 +277,11 @@ export interface Suggestion {
   opponent: string
   give: Player[]
   get: Player[]
-  /** 2-1 dengesi: kadrosu artan takım en zayıfını bırakır, azalan en iyi uygun serbest oyuncuyu ekler */
-  myDrop: Player | null
-  myAdd: Player | null
-  oppDrop: Player | null
-  oppAdd: Player | null
+  /** Kadro dengesi: kadrosu artan takım en zayıflarını bırakır, azalan en iyi uygun serbest oyuncuları ekler (fark kadar) */
+  myDrops: Player[]
+  myAdds: Player[]
+  oppDrops: Player[]
+  oppAdds: Player[]
   /** Ağırlıklı sıra kazancı (Σ ağırlık × sıra yükselişi) */
   gainMe: number
   gainOpp: number
@@ -331,6 +342,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const valueMargin = opts.valueMargin ?? DEFAULT_VALUE_MARGIN
   const untouchable = new Set(opts.untouchable ?? [])
   const limit = opts.limit ?? 20
+  const sizes = opts.sizes?.length ? new Set(opts.sizes) : null
 
   const teams = fantasyTeams(players)
   const keys = statKeys(cats)
@@ -351,7 +363,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const valOf = (p: Player) => pValue.get(p.PLAYER_ID) ?? 0
   const packageValue = (list: Player[]) => {
     const vs = list.map(valOf).sort((a, b) => b - a)
-    return (vs[0] ?? 0) + SECOND_PLAYER_SHARE * (vs[1] ?? 0)
+    return vs.reduce((sum, v, i) => sum + v * NEXT_PLAYER_SHARE ** i, 0)
   }
   const vals = sums.map((s) => catValues(s, catIdx))
   const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
@@ -461,25 +473,29 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return weakCache.get(t.name)!
   }
 
-  interface Option extends Score { outs: Player[]; inns: Player[]; drop: Player | null; add: Player | null }
+  interface Option extends Score { outs: Player[]; inns: Player[]; drops: Player[]; adds: Player[] }
   /**
    * Takas sonrası kadro seçenekleri, kazanca göre büyükten küçüğe (pozisyon kontrolü yapılmadan).
-   * Kadro artarsa yeni gelmeyen bir oyuncu bırakılır; azalırsa en iyi serbest oyunculardan biri eklenir
+   * Kadro artarsa fark kadar yeni gelmeyen oyuncu bırakılır; azalırsa en iyi serbest oyunculardan fark kadarı eklenir
    * (hiçbiri pozisyonu geçmezse eksik kalabilir). Karşı takım takasın yalın hâliyle (bırakma/ekleme olmadan) sayılır.
    */
   const options = (t: TeamState, out: Player[], inn: Player[], counter: TeamState, counterAfter: Float64Array): Option[] => {
-    const opt = (outs: Player[], inns: Player[], drop: Player | null, add: Player | null): Option => {
+    const opt = (drops: Player[], adds: Player[]): Option => {
+      const outs = [...out, ...drops], inns = [...inn, ...adds]
       const sc = scoreOf(t, valuesInto(t, outs, inns), counter, counterAfter)
-      return { outs, inns, drop, add, gain: sc.gain, tie: sc.tie }
+      return { outs, inns, drops, adds, gain: sc.gain, tie: sc.tie }
     }
     const diff = inn.length - out.length
     let list: Option[]
-    if (diff === 0) list = [opt(out, inn, null, null)]
+    if (diff === 0) list = [opt([], [])]
     else if (diff > 0) {
       const o = outIds(out)
-      list = weakest(t).filter((p) => !o.has(p.PLAYER_ID)).slice(0, DROP_POOL).map((p) => opt([...out, p], inn, p, null))
+      const pool = weakest(t).filter((p) => !o.has(p.PLAYER_ID)).slice(0, DROP_POOL)
+      list = (diff === 1 ? pool.map((p) => [p]) : pairs(pool)).map((d) => opt(d, []))
     } else {
-      list = [...topFreeAgents(t).map((fa) => opt(out, [...inn, fa], null, fa)), opt(out, inn, null, null)]
+      const fas = topFreeAgents(t)
+      const adds = -diff === 1 ? fas.map((p) => [p]) : [...pairs(fas.slice(0, FA_PAIR_POOL)), ...fas.map((p) => [p])]
+      list = [...adds.map((a) => opt([], a)), opt([], [])]
     }
     return list.sort(cmpScore)
   }
@@ -492,12 +508,18 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return null
   }
 
+  /** Takasa girecek paketler: tekler, en değerli 8'den ikililer, en değerli 6'dan üçlüler */
   const combos = (pool: Player[], ranked: Player[]): Player[][] => {
-    const top = ranked.slice(0, PAIR_POOL)
+    const top = ranked.slice(0, PAIR_POOL), top3 = ranked.slice(0, TRIPLE_POOL)
     const out: Player[][] = pool.map((p) => [p])
-    for (let i = 0; i < top.length; i++) for (let j = i + 1; j < top.length; j++) out.push([top[i], top[j]])
+    out.push(...pairs(top))
+    if (MAX_SIDE >= 3) {
+      for (let i = 0; i < top3.length; i++) for (let j = i + 1; j < top3.length; j++)
+        for (let k = j + 1; k < top3.length; k++) out.push([top3[i], top3[j], top3[k]])
+    }
     return out
   }
+  const sizeOk = (g: number, r: number) => !sizes || sizes.has(`${g}-${r}`)
 
   const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID))
   const giveSets = combos(tradeable, byValue(me, tradeable))
@@ -515,6 +537,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     const getSets = combos(opp.roster, byValue(opp, opp.roster))
     for (const give of giveSets) {
       for (const get of getSets) {
+        if (!sizeOk(give.length, get.length)) continue
         result.evaluated++
         // Değer dengesi (ucuz, önce): rakip aldığı paketin değeri verdiğinden belirgin düşükse kabul etmez
         const valueGive = packageValue(give), valueGet = packageValue(get)
@@ -545,9 +568,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     }
   }
 
-  // İki tarafı da en çok memnun eden üstte: küçük kazanç, sonra benim kazancım, sonra ortalamadaki iyileşme
+  // İki tarafı da en çok memnun eden üstte: küçük kazanç, sonra benim kazancım, sonra ortalamadaki iyileşme.
+  // Tip seçilmediyse liste tiplere dengeli dağıtılır (2-1'ler serbest oyuncu eklemesiyle kolay kazandığı için listeyi kaplamasın).
   all.sort((a, b) => b.balance - a.balance || b.gainMe - a.gainMe || b.tie - a.tie)
-  result.items = pickDiverse(all, limit).map((c): Suggestion => {
+  result.items = pickDiverse(all, limit, !sizes || sizes.size > 1).map((c): Suggestion => {
     const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet } = c
     const changesMe = changesOf(me, myAfter, opp, oppAfter)
     const why = cats
@@ -555,10 +579,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       .filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c)
     return {
       key, opponent: opp.name, give, get,
-      myDrop: mine.drop, myAdd: mine.add, oppDrop: theirs.drop, oppAdd: theirs.add,
+      myDrops: mine.drops, myAdds: mine.adds, oppDrops: theirs.drops, oppAdds: theirs.adds,
       gainMe, gainOpp, balance, valueGive: Math.round(valueGive), valueGet: Math.round(valueGet),
-      playerValues: Object.fromEntries([...give, ...get, mine.drop, mine.add, theirs.drop, theirs.add]
-        .filter((p): p is Player => !!p).map((p) => [p.PLAYER_ID, Math.round(valOf(p))])),
+      playerValues: Object.fromEntries([...give, ...get, ...mine.drops, ...mine.adds, ...theirs.drops, ...theirs.adds]
+        .map((p) => [p.PLAYER_ID, Math.round(valOf(p))])),
       acceptProb: acceptProb(gainOpp, valueGive - valueGet),
       changesMe, changesOpp: changesOf(opp, oppAfter, me, myAfter), why,
     }
@@ -569,33 +593,73 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
 export const tradeKey = (give: Player[], get: Player[]) =>
   `${give.map((p) => p.PLAYER_ID).sort((a, b) => a - b).join(',')}>${get.map((p) => p.PLAYER_ID).sort((a, b) => a - b).join(',')}`
 
-/** Boş olmayan alt kümeler (1 ya da 2 elemanlı listeler için) */
-const subsets = (xs: Player[]): Player[][] => (xs.length === 2 ? [[xs[0]], [xs[1]], xs] : [xs])
+/** İkili kombinasyonlar */
+function pairs<T>(xs: T[]): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < xs.length; i++) for (let j = i + 1; j < xs.length; j++) out.push([xs[i], xs[j]])
+  return out
+}
+
+/** Boş olmayan alt kümeler (en fazla 3 elemanlı listeler için) */
+const subsets = <T>(xs: T[]): T[][] => {
+  const out: T[][] = []
+  for (let m = 1; m < 1 << xs.length; m++) out.push(xs.filter((_, i) => m & (1 << i)))
+  return out
+}
+
 
 /**
  * Sıralı listeden çeşitli öneriler: daha küçük bir alt takas (aynı oyunculardan) en az aynı kazancı veriyorsa büyüğü elenir;
- * bir oyuncu en fazla MAX_PER_PLAYER öneride görünür.
+ * bir oyuncu en fazla MAX_PER_PLAYER öneride görünür. `mix`: takas tipleri (1-1, 2-1 ...) listeye dengeli dağıtılır.
  */
 export interface Diversifiable { key: string; give: Player[]; get: Player[]; gainMe: number; balance?: number }
 
-export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number): T[] {
+export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number, mix = false): T[] {
   const byKey = new Map(sorted.map((s) => [s.key, s]))
   const seen = new Map<number, number>()
   const out: T[] = []
-  for (const s of sorted) {
-    if (out.length >= limit) break
+  const picked = new Set<string>()
+  const allowed = (s: T) => {
+    if (picked.has(s.key)) return false
     if (s.give.length + s.get.length > 2) {
       const dominated = subsets(s.give).some((g) => subsets(s.get).some((r) => {
         if (g.length === s.give.length && r.length === s.get.length) return false
         const sub = byKey.get(tradeKey(g, r))
         return !!sub && (sub.balance ?? sub.gainMe) >= (s.balance ?? s.gainMe) && sub.gainMe >= s.gainMe
       }))
-      if (dominated) continue
+      if (dominated) return false
     }
     const ids = [...s.give, ...s.get].map((p) => p.PLAYER_ID)
-    if (ids.some((id) => (seen.get(id) ?? 0) >= MAX_PER_PLAYER)) continue
-    ids.forEach((id) => seen.set(id, (seen.get(id) ?? 0) + 1))
+    return !ids.some((id) => (seen.get(id) ?? 0) >= MAX_PER_PLAYER)
+  }
+  const take = (s: T) => {
+    ;[...s.give, ...s.get].forEach((p) => seen.set(p.PLAYER_ID, (seen.get(p.PLAYER_ID) ?? 0) + 1))
+    picked.add(s.key)
     out.push(s)
   }
-  return out
+  if (mix) {
+    // Tipler sırayla birer öneri verir (her tipin sıradaki en iyisi): liste tipler arasında eşit paylaşılır;
+    // bir tipin uygun önerisi bitince diğerleri devam eder. En iyi önerisi daha iyi olan tip önce gelir.
+    const types = [...new Set(sorted.map(sizeOf))]
+    const queues = new Map(types.map((t) => [t, sorted.filter((s) => sizeOf(s) === t)]))
+    let progress = true
+    while (out.length < limit && progress) {
+      progress = false
+      for (const t of types) {
+        if (out.length >= limit) break
+        const q = queues.get(t)!
+        while (q.length && !allowed(q[0])) q.shift()
+        const s = q.shift()
+        if (!s) continue
+        take(s)
+        progress = true
+      }
+    }
+  }
+  for (const s of sorted) {
+    if (out.length >= limit) break
+    if (allowed(s)) take(s)
+  }
+  // Tipler karışık seçildiyse yine dengeli kazanca göre sırala
+  return mix ? out.sort((a, b) => (b.balance ?? b.gainMe) - (a.balance ?? a.gainMe) || b.gainMe - a.gainMe) : out
 }
