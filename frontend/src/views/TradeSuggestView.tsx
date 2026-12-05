@@ -254,7 +254,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             <strong>Öncelikli</strong> kategoride 2 puan; kaybettiğin sıra aynı miktarda eksi. <strong>Punt</strong> kategoriler sayılmaz.
             Örnek: AST öncelikli ve 8.'likten 5.'liğe çıkıyorsun → +6; PTS'de 11.'den 12.'ye düşüyorsun → −1; toplam +5 puan.
             Rakibin puanı aynı şekilde, onun bütün kategorileri Normal sayılarak (otomatik punt'ları hariç) hesaplanır; takas
-            <strong>iki taraf için de</strong> artıda olmalı. Ayrıca oyuncuların genel değeri (0–100) dengeli olmalı; ikili pakette ikinci oyuncu
+            <strong>iki taraf için de</strong> artıda olmalı. Ayrıca oyuncuların genel değeri (0–100) dengeli olmalı; pakette ikinci oyuncu
             yarım, üçüncüsü çeyrek sayılır. Öneriler iki tarafın puanından küçük olana göre sıralanır. Takaslar 1 ile 3 oyuncu arası;
             oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları ekler.
             "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır (aksi hâlde serbest oyuncu eklemesi yüzünden 2-1'ler listeyi kaplar). Takas sonrası iki kadro da standart slotları doldurabilmeli.
