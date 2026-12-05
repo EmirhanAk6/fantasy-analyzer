@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { rankHeat, stripValue } from './strip'
+import { rankHeat, rankMoveHeat, stripValue } from './strip'
 
 describe('ısı şeridi', () => {
   it('kısa değer', () => {
@@ -21,5 +21,15 @@ describe('ısı şeridi', () => {
     expect(rankHeat(6, 12)).toBe('')
     expect(rankHeat(10, 12)).toBe('fp-heat-n1')
     expect(rankHeat(12, 12)).toBe('fp-heat-n2')
+  })
+})
+
+describe('sıra değişimi tonu', () => {
+  it('yükseliş yeşil, düşüş kırmızı, aynı sıra renksiz', () => {
+    expect(rankMoveHeat(8, 5)).toBe('fp-heat-p2')
+    expect(rankMoveHeat(4, 3)).toBe('fp-heat-p1')
+    expect(rankMoveHeat(3, 3)).toBe('')
+    expect(rankMoveHeat(3, 4)).toBe('fp-heat-n1')
+    expect(rankMoveHeat(2, 6)).toBe('fp-heat-n2')
   })
 })

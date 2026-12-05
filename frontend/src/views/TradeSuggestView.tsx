@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type { Cat, Player, PlayerList } from '../api/types'
 import { Alert, InjuryBadge } from '../components/Badges'
+import { HeatStrip } from '../components/HeatStrip'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
+import { rankMoveHeat, stripValue } from '../lib/strip'
 import {
   acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, MAX_WEIGHT, SUGGEST_MODES, suggestTrades, type CatChange, type SuggestMode,
   type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
@@ -144,19 +146,19 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
 
   return (
     <>
-      <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-3">
+      <div className="card fp-card mb-3">
         <div className="card-body">
           <div className="row g-3 align-items-end">
             <div className="col-md-4">
               <label className="form-label small text-secondary mb-1" htmlFor="sgTeam">Takım</label>
-              <select id="sgTeam" className="form-select form-select-sm bg-dark text-white" value={team}
+              <select id="sgTeam" className="form-select form-select-sm" value={team}
                 onChange={(e) => setSavedTeam((m) => ({ ...m, [leagueId]: e.target.value }))}>
                 {teams.map((t) => <option key={t} value={t}>{t}{t === myTeamName ? ' (Benim)' : ''}</option>)}
               </select>
             </div>
             <div className="col-md-4">
               <label className="form-label small text-secondary mb-1" htmlFor="sgOpp">Rakip</label>
-              <select id="sgOpp" className="form-select form-select-sm bg-dark text-white" value={opponent}
+              <select id="sgOpp" className="form-select form-select-sm" value={opponent}
                 onChange={(e) => setOpponents((m) => ({ ...m, [leagueId]: e.target.value }))}>
                 <option value="">Tüm takımlar</option>
                 {teams.filter((t) => t !== team).map((t) => <option key={t} value={t}>{t}</option>)}
@@ -164,9 +166,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             </div>
             <div className="col-md-4">
               <div className="small text-secondary mb-1">İstatistik</div>
-              <div className="btn-group btn-group-sm flex-wrap" role="group" aria-label="Öneri görünümü">
+              <div className="d-flex flex-wrap gap-1" role="group" aria-label="Öneri görünümü">
                 {SUGGEST_MODES.map((m) => (
-                  <button key={m.id} className={`btn btn-outline-info ${mode === m.id ? 'active' : ''}`} onClick={() => setMode(m.id)}>
+                  <button key={m.id} className={`fp-chip ${mode === m.id ? 'active' : ''}`} aria-pressed={mode === m.id} onClick={() => setMode(m.id)}>
                     {m.label}
                   </button>
                 ))}
@@ -176,7 +178,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
 
           <div className="d-flex justify-content-between align-items-center mt-3 mb-2">
             <strong>Kategori öncelikleri</strong>
-            <button className="btn btn-sm btn-outline-light" onClick={resetWeights} disabled={!userWeights}
+            <button className="btn btn-sm btn-outline-secondary" onClick={resetWeights} disabled={!userWeights}
               title="Takımın kategori sıralamasından hesaplanan ağırlıklara dön">Otomatiğe dön</button>
           </div>
           <div className="row g-2">
@@ -186,7 +188,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
               const rank = result?.needs.ranks[c]
               return (
                 <div key={c} className="col-6 col-md-4 col-xl-2">
-                  <div className="border border-secondary rounded p-2 h-100">
+                  <div className="border rounded p-2 h-100">
                     <div className="d-flex justify-content-between align-items-center small">
                       <span className="fw-bold" title={CAT_TITLE[c]}>{CAT_LABEL[c]}</span>
                       {rank !== undefined && <span className="text-secondary" title="Ligdeki sıra (takas öncesi)">#{rank}</span>}
@@ -222,14 +224,15 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           {showUntouchable && (
             <div className="d-flex flex-wrap gap-2 mt-2">
               {myRoster.map((p) => (
-                <label key={p.PLAYER_ID} className={`btn btn-sm ${untouchable.includes(p.PLAYER_ID) ? 'btn-warning' : 'btn-outline-secondary text-white'}`}>
+                <label key={p.PLAYER_ID} className={`btn btn-sm ${untouchable.includes(p.PLAYER_ID) ? 'btn-warning' : 'btn-outline-secondary'}`}>
                   <input type="checkbox" className="d-none" checked={untouchable.includes(p.PLAYER_ID)} onChange={() => toggleUntouchable(p.PLAYER_ID)} />
                   {untouchable.includes(p.PLAYER_ID) ? '🔒 ' : ''}{p.PLAYER_NAME}
                 </label>
               ))}
             </div>
           )}
-          <div className="small text-secondary mt-2">
+          <details className="small text-secondary mt-2">
+            <summary>Nasıl hesaplanıyor?</summary>
             Takas <strong>iki taraf için de kazançlı</strong> olmalı. Kazanç: takımın kategori ortalamalarıyla, her kategoride ligdeki sıra
             yükselişi × ağırlık (ör. AST'de 8.'likten 5.'liğe, ×1 → +3). Rakibin kazancı kendi kategori sıralamasından hesaplanan ağırlıklarla;
             rakip de en az bir sıra kazanmalı. Ayrıca oyuncuların genel değeri (0–100: her kategoride kadrolardaki oyuncular arasındaki
@@ -237,7 +240,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             Sıralama: iki tarafın kazancından küçük olanı. 2-1 takaslarda kadrosu artan takım en zayıf oyuncusunu bırakır, azalan en iyi uygun
             serbest oyuncuyu ekler. Takas sonrası iki kadro da standart slotları (PG, SG, G, SF, PF, F, C, C, Util ×2) doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular değer taşımaz.
-          </div>
+          </details>
         </div>
       </div>
 
@@ -265,12 +268,12 @@ function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: numb
   return (
     <div className="d-flex align-items-center gap-2 small mb-1">
       <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={24} />
-      <button className="btn btn-link p-0 text-white fw-bold text-decoration-none text-start" onClick={() => openPlayer(p.PLAYER_ID)}>
+      <button className="btn btn-link p-0 text-body fw-bold text-decoration-none text-start" onClick={() => openPlayer(p.PLAYER_ID)}>
         {p.PLAYER_NAME}
       </button>
       <span className="text-secondary text-nowrap">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
       <InjuryBadge player={p} />
-      {value !== undefined && <span className="badge text-bg-dark border border-secondary" title="Genel değer (0–100)">{value}</span>}
+      {value !== undefined && <span className="badge rounded-pill border text-body-secondary" title="Genel değer (0–100)">{value}</span>}
       {note && <span className="badge text-bg-secondary">{note}</span>}
     </div>
   )
@@ -282,11 +285,11 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
   const label = acceptLabel(s.acceptProb)
   const acceptCls = label === 'Yüksek' ? 'text-bg-success' : label === 'Orta' ? 'text-bg-warning' : 'text-bg-danger'
   return (
-    <div className="card bg-dark border-secondary text-white h-100">
+    <div className="card fp-card h-100">
       <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length}-{s.get.length})</span></span>
         <span className="d-flex gap-1 flex-wrap">
-          <span className="badge text-bg-success" title="Senin kazancın: ağırlıklı lig sırası yükselişi">Sen {fmtGain(s.gainMe)} sıra</span>
+          <span className="fp-win small" title="Senin kazancın: ağırlıklı lig sırası yükselişi">Sen {fmtGain(s.gainMe)} sıra</span>
           <span className="badge text-bg-info" title="Rakibin kazancı: kendi ihtiyacına göre ağırlıklı sıra yükselişi">
             Rakip {fmtGain(s.gainOpp)} sıra
           </span>
@@ -307,14 +310,16 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
           </div>
         </div>
         {(s.myDrop || s.myAdd || s.oppDrop || s.oppAdd) && (
-          <div className="border-top border-secondary pt-2 mt-1">
+          <div className="border-top pt-2 mt-1">
             {s.myAdd && <PlayerLine p={s.myAdd} note="sen serbest oyuncu olarak eklersin" />}
             {s.myDrop && <PlayerLine p={s.myDrop} note="sen bırakırsın" />}
             {s.oppAdd && <PlayerLine p={s.oppAdd} note="rakip serbest oyuncu olarak ekler" />}
             {s.oppDrop && <PlayerLine p={s.oppDrop} note="rakip bırakır" />}
           </div>
         )}
-        <table className="table table-dark table-sm small text-center mt-2 mb-0">
+        <MobileChanges s={s} cats={cats} weights={weights} mode={mode} />
+        <div className="table-responsive d-none d-lg-block">
+        <table className="table table-sm small text-center mt-2 mb-0">
           <thead>
             <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th></tr>
           </thead>
@@ -338,16 +343,37 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
             })}
           </tbody>
         </table>
+        </div>
         <OpponentGains s={s} cats={cats} />
         {s.why.length > 0 && (
           <div className="small text-secondary mt-2">
-            Neden? <strong className="text-white">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> sıralaması yükseliyor.
+            Neden? <strong className="text-body">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> sıralaması yükseliyor.
           </div>
         )}
       </div>
       <div className="card-footer text-end">
-        <button className="btn btn-sm btn-warning" onClick={onOpen}>⚖️ Takas Analizörü'nde aç</button>
+        <button className="btn btn-sm btn-accent" onClick={onOpen}>⚖️ Takas Analizörü'nde aç</button>
       </div>
+    </div>
+  )
+}
+
+/** Telefonda kategori tablosu yerine ısı şeridi: takas sonrası ortalama, altında lig sırası önce → sonra; ton sıra değişiminden */
+function MobileChanges({ s, cats, weights, mode }: { s: Suggestion; cats: Cat[]; weights: Weights; mode: SuggestMode }) {
+  const shown = cats.filter((c) => s.changesMe[c])
+  return (
+    <div className="d-lg-none mt-2">
+      <div className="small text-secondary mb-1">Takas sonrası ortalama ve lig sırası</div>
+      <HeatStrip labels={shown.map((c) => CAT_LABEL[c])} cells={shown.map((c) => {
+        const ch = s.changesMe[c]!
+        return {
+          key: c,
+          value: <>{stripValue(ch.after, c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{ch.rankBefore}→{ch.rankAfter}</span></>,
+          cls: rankMoveHeat(ch.rankBefore, ch.rankAfter),
+          dim: (weights[c] ?? 1) === 0,
+          title: `${CAT_LABEL[c]}: ${fmtCat(ch.before, c, mode)} → ${fmtCat(ch.after, c, mode)} (${fmtDiff(ch, c, mode)}), sıra ${ch.rankBefore}. → ${ch.rankAfter}.`,
+        }
+      })} />
     </div>
   )
 }

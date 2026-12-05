@@ -28,3 +28,13 @@ export function rankHeat(rank: number, n: number): string {
   if (rank > n - third) return 'fp-heat-n1'
   return ''
 }
+
+/** Lig sırası değişimine göre ton (takas öneri kartı): 2+ sıra yükseliş en koyu yeşil, düşüş kırmızı, değişmezse renksiz */
+export function rankMoveHeat(before: number, after: number): string {
+  const d = before - after
+  if (d >= 2) return 'fp-heat-p2'
+  if (d === 1) return 'fp-heat-p1'
+  if (d === -1) return 'fp-heat-n1'
+  if (d <= -2) return 'fp-heat-n2'
+  return ''
+}
