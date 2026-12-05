@@ -275,6 +275,17 @@ describe('takas tipleri', () => {
     // Eşit paylaşım: hiçbir tip listenin yarısından fazlasını almaz
     for (const t of types) expect(r.items.filter((s) => sizeOf(s) === t).length).toBeLessThanOrEqual(10)
   })
+
+  it('kapatılan öneri listeye girmez, yerine başka öneri gelir', () => {
+    const players = big()
+    const first = suggestTrades(players, 'T0', { mode: 'avg', limit: 5 })
+    expect(first.items.length).toBe(5)
+    const top = first.items[0].key
+    const again = suggestTrades(players, 'T0', { mode: 'avg', limit: 5, hidden: [top] })
+    expect(again.items.map((s) => s.key)).not.toContain(top)
+    expect(again.items.length).toBe(5)
+    expect(again.hiddenCount).toBe(1)
+  })
 })
 
 describe('pickDiverse karışım', () => {
@@ -343,3 +354,4 @@ describe('uzun süre sakat oyuncular takasa katılmaz', () => {
     expect(outForTrades(myStar, { includeInjured: false, overrides: { [myStar.PLAYER_ID]: true } })).toBe(false)
   })
 })
+

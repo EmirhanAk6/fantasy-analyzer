@@ -105,6 +105,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const [opponents, setOpponents] = useStoredState<Record<string, string>>('fp.suggestOpp', {})
   // Takas tipi ('2-1' = 2 ver 1 al); '' = hepsi, karışık
   const [size, setSize] = useStoredState<string>('fp.suggestSize', '')
+  // Kapatılan öneriler (lig başına, `tradeKey`): listeden çıkar, yerine sıradaki öneri gelir
+  const [hiddenMap, setHiddenMap] = useStoredState<Record<string, string[]>>('fp.suggestHidden', {})
   const [showUntouchable, setShowUntouchable] = useState(false)
 
   const team = teams.includes(savedTeam[leagueId]) ? savedTeam[leagueId]
@@ -114,7 +116,14 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const untouchable = untouchables[leagueId] ?? []
   const opponent = teams.includes(opponents[leagueId]) && opponents[leagueId] !== team ? opponents[leagueId] : ''
 
-  const current = { chosen, valueMargin, untouchable, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '' }
+  const hidden = hiddenMap[leagueId] ?? []
+  const hideTrade = (key: string) => setHiddenMap((m) => ({ ...m, [leagueId]: [...(m[leagueId] ?? []).filter((k) => k !== key), key].slice(-MAX_HIDDEN) }))
+  const unhideAll = () => setHiddenMap((m) => {
+    const next = { ...m }
+    delete next[leagueId]
+    return next
+  })
+  const current = { chosen, valueMargin, untouchable, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden }
   const currentKey = JSON.stringify(current)
   // Anahtar değişmedikçe aynı nesne: hesap sadece ayarlar gerçekten değişince yeniden yapılır
   const stable = useMemo(() => current, [currentKey])
@@ -123,7 +132,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
-    untouchable: input.untouchable, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, limit: 20,
+    untouchable: input.untouchable, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, limit: 20,
   }), [teams.length, cats, inclusion, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
@@ -262,7 +271,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
             ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
-            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç). Oyuncu yanındaki 0–100 değer genel bilgi içindir.
+            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç).
+            Beğenmediğin öneriyi kartın sağ üstündeki ✕ ile kapatırsan listeden çıkar, yerine sıradaki öneri gelir (bu tarayıcıda hatırlanır). Oyuncu yanındaki 0–100 değer genel bilgi içindir.
           </details>
         </div>
       </div>
@@ -280,10 +290,17 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
       {result && result.items.length === 0 && !busy && (
         <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı veya öncelikleri değiştirmeyi dene.</Alert>
       )}
+      {hidden.length > 0 && (
+        <div className="small text-secondary mb-2 d-flex align-items-center gap-2 flex-wrap">
+          <span>✕ {hidden.length} öneri kapatıldı{result && result.hiddenCount > 0 ? ` (bu ayarlarla ${result.hiddenCount} tanesi listede olacaktı)` : ''}.</span>
+          <button className="btn btn-sm btn-link p-0" onClick={unhideAll}>Hepsini geri getir</button>
+        </div>
+      )}
       <div className="row g-3">
-        {result?.items.map((s) => (
+        {/* Yeni hesap gelene kadar kapatılan kart hemen gizlenir */}
+        {result?.items.filter((s) => !hidden.includes(s.key)).map((s) => (
           <div key={`${s.opponent}|${s.key}`} className="col-xxl-6">
-            <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode}
+            <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode} onHide={() => hideTrade(s.key)}
               onOpen={() => loadTrade([...s.get, ...s.myAdds].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), team, s.opponent)} />
           </div>
         ))}
@@ -311,8 +328,8 @@ function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: numb
   )
 }
 
-function SuggestionCard({ s, cats, weights, mode, onOpen }: {
-  s: Suggestion; cats: Cat[]; weights: Weights; mode: SuggestMode; onOpen: () => void
+function SuggestionCard({ s, cats, weights, mode, onOpen, onHide }: {
+  s: Suggestion; cats: Cat[]; weights: Weights; mode: SuggestMode; onOpen: () => void; onHide: () => void
 }) {
   const label = acceptLabel(s.acceptProb)
   const acceptCls = label === 'Yüksek' ? 'text-bg-success' : label === 'Orta' ? 'text-bg-warning' : 'text-bg-danger'
@@ -325,9 +342,11 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
           <span className="badge text-bg-info" title="Rakibin puanı: kendi kategori ortalamalarındaki değişim (otomatik punt'ları hariç); değer dengesi bunu sınırlar">
             Rakip {fmtGain(s.gainOpp)} puan
           </span>
-          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: rakibin sıra kazancı ve değer dengesinden">
+          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: rakibin puanından">
             Kabul: {label} (%{Math.round(s.acceptProb * 100)})
           </span>
+          <button type="button" className="btn-close ms-1" style={{ fontSize: '0.7rem' }} onClick={onHide}
+            title="Bu öneriyi kapat: listeden çıkar, yerine başka öneri gelir" aria-label="Öneriyi kapat" />
         </span>
       </div>
       <div className="card-body">
@@ -394,6 +413,9 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
     </div>
   )
 }
+
+/** Kapatılan öneri listesinin üst sınırı (lig başına; eskiler unutulur) */
+const MAX_HIDDEN = 300
 
 const MODE_NOTE: Record<SuggestMode, string> = { avg: 'maç başı', l15: 'son 15 gün, maç başı', ros: 'kalan sezon toplamı (tahmin)' }
 

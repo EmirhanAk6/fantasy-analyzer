@@ -268,6 +268,8 @@ export interface SuggestOptions {
   opponent?: string
   /** Sadece bu takas tipleri ('2-1' = 2 ver 1 al); boş ya da yoksa hepsi, karışık */
   sizes?: string[]
+  /** Kullanıcının kapattığı öneriler (`tradeKey`): listeye girmez, yerine sıradaki gelir */
+  hidden?: string[]
   limit?: number
 }
 
@@ -317,6 +319,8 @@ export interface SuggestResult {
   items: Suggestion[]
   /** Uzun süre sakat olduğu için takasa hiç katılmayan kadro oyuncuları (verilmez, alınmaz, bırakılmaz) */
   injuredOut: Player[]
+  /** Kapatılan önerilerden bu ayarlarla yine çıkacak olanların sayısı (gösterilmedi) */
+  hiddenCount: number
 }
 
 /**
@@ -399,7 +403,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const emptyNeeds: TeamNeeds = { ranks: {}, values: {}, weights: {}, punts: [] }
   const needs = meIdx >= 0 ? needsOf(L, meIdx) : emptyNeeds
   const weights: Weights = { ...needs.weights, ...(opts.weights ?? {}) }
-  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [] }
+  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [], hiddenCount: 0 }
   const ok = (p: Player) => !outForTrades(p, inc)
   if (meIdx < 0) return result
 
@@ -600,7 +604,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   // En çok puan kazandıran üstte; eşitse rakibin puanı yüksek olan (kabul ihtimali yüksek), sonra lig sırası yükselişi.
   // Tip seçilmediyse liste tiplere dengeli dağıtılır (2-1'ler serbest oyuncu eklemesiyle kolay kazandığı için listeyi kaplamasın).
   all.sort((a, b) => b.gainMe - a.gainMe || b.gainOpp - a.gainOpp || b.tie - a.tie)
-  result.items = pickDiverse(all, limit, !sizes || sizes.size > 1).map((c): Suggestion => {
+  const hidden = new Set(opts.hidden ?? [])
+  const visible = hidden.size ? all.filter((c) => !hidden.has(c.key)) : all
+  result.hiddenCount = all.length - visible.length
+  result.items = pickDiverse(visible, limit, !sizes || sizes.size > 1).map((c): Suggestion => {
     const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet } = c
     const changesMe = changesOf(me, myAfter, opp, oppAfter)
     const why = cats
