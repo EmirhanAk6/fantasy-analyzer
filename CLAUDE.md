@@ -173,6 +173,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   geçiyordu); `playerValues` (0–100) ve paket değeri (en iyi + ikincinin yarısı + üçüncünün çeyreği) kartta sadece bilgi.
   Sıra: benim puanım, sonra rakibin puanı. Kabul ihtimali = `σ(1.8·rakip puanı + 0.4)`, %5–95 (0 → ~%60, −0.5 → ~%38).
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
+  Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
+  bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
+  elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.
   Kartta takastaki oyuncuların seçili görünümdeki kategori değerleri (`tradeAverages`: giden = verilen + bırakılan, gelen = alınan + eklenen
   serbest oyuncu; paket toplamları oranlarda birleşik isabet/denemeden; fark benim açımdan, TOV'da azalış iyi): masaüstünde tablo, telefonda
   oyuncu başına ısı şeridi (sadece fark renkli). Kartlar ≥1400 px'te iki sütun (`col-xxl-6`), altında tek sütun.

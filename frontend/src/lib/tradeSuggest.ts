@@ -7,7 +7,8 @@
 // Tasarım: proje dokümanı "Takas Öneri Sistemi".
 import type { Cat, Player } from '../api/types'
 import {
-  catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, lowerIsBetter, RATIO, statVal, type Inclusion,
+  catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
+  RATIO, statVal, type Inclusion,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -314,6 +315,18 @@ export interface SuggestResult {
   /** Değerlendirilen aday sayısı */
   evaluated: number
   items: Suggestion[]
+  /** Uzun süre sakat olduğu için takasa hiç katılmayan kadro oyuncuları (verilmez, alınmaz, bırakılmaz) */
+  injuredOut: Player[]
+}
+
+/**
+ * Takasa katılmaz: LONG_INJURY_GAMES'ten fazla maç kaçıracak sakat (ör. sezonu kapatan). Ortalaması kâğıt üstünde iyi ama sahaya çıkmadığı
+ * için önerilmesi yanıltıcı; ayrıca toplama katılmadığından "bedava" dolgu ya da bırakılacak oyuncu gibi görünürdü. Kullanıcı oyuncuyu
+ * elle toplama katmışsa (Σ ✓) istisna.
+ */
+export function outForTrades(p: Player, inc: Inclusion = DEFAULT_INCLUSION): boolean {
+  if (overrideOf(p, inc) === true) return false
+  return (Number(p.GP_MISSED_INJ) || 0) > LONG_INJURY_GAMES
 }
 
 /** Tahmini kabul ihtimali: rakibin puanından (takastan sonra kendi kategori ortalamalarında ne kazanıp kaybettiği) */
@@ -386,7 +399,8 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const emptyNeeds: TeamNeeds = { ranks: {}, values: {}, weights: {}, punts: [] }
   const needs = meIdx >= 0 ? needsOf(L, meIdx) : emptyNeeds
   const weights: Weights = { ...needs.weights, ...(opts.weights ?? {}) }
-  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [] }
+  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [] }
+  const ok = (p: Player) => !outForTrades(p, inc)
   if (meIdx < 0) return result
 
   const counted = (r: Player[]) => r.filter((p) => countsForTeam(p, inc))
@@ -469,7 +483,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const byValue = (t: TeamState, list: Player[]) =>
     list.map((p) => [p, valueTo(t, p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p)
 
-  const freeAgents = players.filter((p) => p.FANTASY_TEAM === FREE_AGENT)
+  const freeAgents = players.filter((p) => p.FANTASY_TEAM === FREE_AGENT && ok(p))
   const faCache = new Map<string, Player[]>()
   const topFreeAgents = (t: TeamState) => {
     if (!faCache.has(t.name)) {
@@ -482,7 +496,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const weakCache = new Map<string, Player[]>()
   /** Takımın en zayıf oyuncuları (bırakma adayları), değeri küçükten büyüğe */
   const weakest = (t: TeamState) => {
-    if (!weakCache.has(t.name)) weakCache.set(t.name, byValue(t, t.roster).reverse().slice(0, DROP_POOL + 2))
+    if (!weakCache.has(t.name)) weakCache.set(t.name, byValue(t, t.roster.filter(ok)).reverse().slice(0, DROP_POOL + 2))
     return weakCache.get(t.name)!
   }
 
@@ -534,9 +548,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   }
   const sizeOk = (g: number, r: number) => !sizes || sizes.has(`${g}-${r}`)
 
-  const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID))
+  const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID) && ok(p))
   const giveSets = combos(tradeable, byValue(me, tradeable))
   const opponents = teams.filter((t) => t !== team && (!opts.opponent || t === opts.opponent))
+  result.injuredOut = players.filter((p) => (p.FANTASY_TEAM === team || opponents.includes(p.FANTASY_TEAM)) && outForTrades(p, inc))
 
   // Adaylar hafif tutulur; ayrıntılar (kategori değişimleri) sadece seçilen öneriler için hesaplanır
   interface Candidate extends Diversifiable {
@@ -547,7 +562,8 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   for (const oppName of opponents) {
     const oi = teams.indexOf(oppName)
     const opp = state(oi, wVec(needsOf(L, oi).weights))
-    const getSets = combos(opp.roster, byValue(opp, opp.roster))
+    const oppPool = opp.roster.filter(ok)
+    const getSets = combos(oppPool, byValue(opp, oppPool))
     for (const give of giveSets) {
       for (const get of getSets) {
         if (!sizeOk(give.length, get.length)) continue

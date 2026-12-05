@@ -261,11 +261,21 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             kaybedebilir. Kabul ihtimali rakibin puanından tahmin edilir. Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
             arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
             ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
-            Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. Oyuncu yanındaki 0–100 değer genel bilgi içindir.
+            Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
+            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç). Oyuncu yanındaki 0–100 değer genel bilgi içindir.
           </details>
         </div>
       </div>
 
+      {result && result.injuredOut.length > 0 && (
+        <div className="small text-secondary mb-2" title="Bundan fazla maç kaçıracak sakatlar önerilerde verilmez, alınmaz, bırakılmaz. Bir oyuncuyu Oyuncular sekmesinde Σ ile elle toplama katarsan takasa da katılır.">
+          🩹 Uzun süre sakat oldukları için takasa katılmıyor:{' '}
+          {result.injuredOut.map((p, i) => (
+            <span key={p.PLAYER_ID}>{i > 0 && ', '}<span className="text-body">{p.PLAYER_NAME}</span>
+              {' '}({p.FANTASY_TEAM === team ? 'senin' : p.FANTASY_TEAM}{p.GP_MISSED_INJ ? `, ~${Math.round(p.GP_MISSED_INJ)} maç` : ''})</span>
+          ))}
+        </div>
+      )}
       {busy && <div className="text-secondary small mb-2">Hesaplanıyor…</div>}
       {result && result.items.length === 0 && !busy && (
         <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı veya öncelikleri değiştirmeyi dene.</Alert>

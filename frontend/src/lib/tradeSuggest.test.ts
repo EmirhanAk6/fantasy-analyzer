@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
+  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -317,5 +317,29 @@ describe('takastaki oyuncuların ortalamaları', () => {
     // FG%: birleşik isabet/deneme (6/14 → 9/18)
     expect(t.outTotal.FG_PCT).toBeCloseTo(6 / 14)
     expect(t.diff.FG_PCT).toBeCloseTo(0.5 - 6 / 14)
+  })
+})
+
+describe('uzun süre sakat oyuncular takasa katılmaz', () => {
+  it('sezonu kapatan oyuncu verilmez, alınmaz, bırakılmaz; elle toplama katılmışsa istisna', () => {
+    nextId = 1
+    const me = roster('Ben', { REB: 8, AST: 1.8 })
+    const opp = roster('Rakip', { REB: 3.6, AST: 6 })
+    // İki tarafta da yıldız ama sezonu kapatmış oyuncu
+    const myStar = pl('Ben', 'G', { PTS: 25, AST: 7 }, { INJ_STATUS: 'Out', GP_MISSED_INJ: 60 })
+    const oppStar = pl('Rakip', 'F', { PTS: 24, REB: 9, AST: 6 }, { INJ_STATUS: 'Out', GP_MISSED_INJ: 60 })
+    const injFa = pl('Free Agent', 'G', { PTS: 20, AST: 9 }, { INJ_STATUS: 'Out', GP_MISSED_INJ: 30 })
+    const players = [...me, myStar, ...opp, oppStar, ...['C1', 'C2'].flatMap((t, i) => roster(t, { AST: 2 + i, REB: 4 + i })), injFa,
+      pl('Free Agent', 'C', { REB: 9 })]
+    const r = suggestTrades(players, 'Ben', { mode: 'avg', limit: 200, valueMargin: 3 })
+    expect(r.items.length).toBeGreaterThan(0)
+    const bad = new Set([myStar.PLAYER_ID, oppStar.PLAYER_ID, injFa.PLAYER_ID])
+    for (const s of r.items) {
+      for (const p of [...s.give, ...s.get, ...s.myDrops, ...s.myAdds, ...s.oppDrops, ...s.oppAdds]) expect(bad.has(p.PLAYER_ID)).toBe(false)
+    }
+    expect(r.injuredOut.map((p) => p.PLAYER_ID).sort()).toEqual([myStar.PLAYER_ID, oppStar.PLAYER_ID].sort())
+    // Kısa süreli sakat (≤3 maç) takasa katılabilir; elle Σ ✓ yapılan uzun süreli sakat da
+    expect(outForTrades(pl('X', 'G', {}, { INJ_STATUS: 'Out', GP_MISSED_INJ: 2 }))).toBe(false)
+    expect(outForTrades(myStar, { includeInjured: false, overrides: { [myStar.PLAYER_ID]: true } })).toBe(false)
   })
 })
