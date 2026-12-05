@@ -98,8 +98,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   // Seçimler tarayıcıda hatırlanır (lig başına; kategori öncelikleri lig + takım başına)
   const [savedTeam, setSavedTeam] = useStoredState<Record<string, string>>('fp.suggestTeam', {})
   const [mode, setMode] = useStoredState<SuggestMode>('fp.suggestMode', 'avg')
-  // Değer dengesi: rakip kendi ortalamalarında en fazla bu kadar puan kaybedebilir (eski fp.suggestValueMargin 0–100 ölçeğindeydi)
-  const [valueMargin, setValueMargin] = useStoredState('fp.suggestOppMargin', DEFAULT_VALUE_MARGIN)
+  // Değer dengesi: rakip oyuncu değerinde en fazla bu kadar kaybedebilir (önceki fp.suggestValueMargin / fp.suggestOppMargin başka ölçekteydi)
+  const [valueMargin, setValueMargin] = useStoredState('fp.suggestValueTol', DEFAULT_VALUE_MARGIN)
   const [savedPriorities, setSavedPriorities] = useStoredState<Record<string, Priorities>>('fp.suggestPriority', {})
   const [untouchables, setUntouchables] = useStoredState<Record<string, number[]>>('fp.untouchable', {})
   const [opponents, setOpponents] = useStoredState<Record<string, string>>('fp.suggestOpp', {})
@@ -237,7 +237,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           <div className="row g-3 mt-1 align-items-center">
             <div className="col-md-6">
               <label className="form-label small mb-0" htmlFor="sgTol">
-                Değer dengesi: rakip kendi kategori ortalamalarında en fazla <strong>{valueMargin.toFixed(1)}</strong> puan kaybedebilir
+                Değer dengesi: rakip oyuncu değerinde en fazla <strong>{valueMargin.toFixed(1)}</strong> kaybedebilir
+                <span className="text-secondary"> (0 = rakip değer kaybetmez)</span>
               </label>
               <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={0.1} value={valueMargin}
                 style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
@@ -265,14 +266,18 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             önce ve sonra karşılaştırılır. Değişim, o kategoride ligdeki takımlar arasındaki tipik farka bölünür: <strong>1 puan</strong> = takımlar
             arasındaki tipik fark kadar iyileşme. Böylece AST'deki +2 ile FG%'deki +0.5 puan aynı ölçüye gelir. <strong>Öncelikli</strong> kategori
             2 katı sayılır, <strong>Punt</strong> sayılmaz, TOV'da azalış artıdır. Örnek: takımların AST'leri arasında tipik fark 2.5, takas AST'ni
-            2.0 artırıyor → +0.8; öncelikliyse +1.6. Kartta "Sen" bu puanların toplamıdır; öneriler buna göre sıralanır. <strong>Değer dengesi:</strong>
-            rakibin puanı aynı şekilde (bütün kategorileri Normal, kendi otomatik punt'ları hariç) hesaplanır; rakip en fazla kaydırıcıdaki kadar
-            kaybedebilir. Kabul ihtimali rakibin puanından tahmin edilir. Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
+            2.0 artırıyor → +0.8; öncelikliyse +1.6. Kartta "Sen" bu puanların toplamıdır; öneriler buna göre sıralanır.
+            <strong>Rakip kabul eder mi?</strong> Bunu oyuncu değeri belirler: oyuncunun ligin kategorilerindeki Z toplamı (oyuncu sıralamasındaki
+            değer; kalan sezonda oynayacağı maç payıyla). Pakette sadece <strong>serbest oyuncu seviyesinin</strong> (en iyi 5. serbest oyuncu)
+            üstü sayılır ve yıldız ağırlıklıdır (üs 1.5): 10'luk bir oyuncu iki 5'likten değerlidir, iki vasat oyuncu bir yıldız etmez.
+            Rakibin değer farkı = aldığı − verdiği paket değeri; kaydırıcıdaki kadar kaybedebilir. Rakip ayrıca kendi kategori ortalamalarında
+            (aynı puan hesabı) çok kaybetmemeli. Kabul ihtimali asıl değer farkından, biraz da rakibin kategori puanından tahmin edilir.
+            Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
             arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
             ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
             verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç).
-            Beğenmediğin öneriyi kartın sağ üstündeki ✕ ile kapatırsan listeden çıkar, yerine sıradaki öneri gelir (bu tarayıcıda hatırlanır). Oyuncu yanındaki 0–100 değer genel bilgi içindir.
+            Beğenmediğin öneriyi kartın sağ üstündeki ✕ ile kapatırsan listeden çıkar, yerine sıradaki öneri gelir (bu tarayıcıda hatırlanır). Oyuncu yanındaki sayı takas değeridir (Z toplamı).
           </details>
         </div>
       </div>
@@ -322,7 +327,7 @@ function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: numb
       </button>
       <span className="text-secondary text-nowrap">{p.TEAM_ABBREVIATION} ~ {p.POSITION}</span>
       <InjuryBadge player={p} />
-      {value !== undefined && <span className="badge rounded-pill border text-body-secondary" title="Genel değer (0–100)">{value}</span>}
+      {value !== undefined && <span className="badge rounded-pill border text-body-secondary" title="Takas değeri: ligin kategorilerinde Z toplamı">{value.toFixed(1)}</span>}
       {note && <span className="badge text-bg-secondary">{note}</span>}
     </div>
   )
@@ -339,10 +344,10 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide }: {
         <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length} ver · {s.get.length} al)</span></span>
         <span className="d-flex gap-1 flex-wrap">
           <span className="fp-win small" title="Senin puanın: kategori ortalamalarındaki değişim, takımlar arası tipik farka göre (öncelikli ×2, punt sayılmaz)">Sen {fmtGain(s.gainMe)} puan</span>
-          <span className="badge text-bg-info" title="Rakibin puanı: kendi kategori ortalamalarındaki değişim (otomatik punt'ları hariç); değer dengesi bunu sınırlar">
-            Rakip {fmtGain(s.gainOpp)} puan
+          <span className="badge text-bg-info" title="Rakip için: değer farkı (aldığı − verdiği paket değeri; kabulü asıl bu belirler) · kendi kategori ortalamalarındaki puanı">
+            Rakip: değer {fmtGain(s.valueDelta)} · {fmtGain(s.gainOpp)} puan
           </span>
-          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: rakibin puanından">
+          <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: asıl rakibin değer farkından, biraz da kategori puanından">
             Kabul: {label} (%{Math.round(s.acceptProb * 100)})
           </span>
           <button type="button" className="btn-close ms-1" style={{ fontSize: '0.7rem' }} onClick={onHide}
@@ -352,11 +357,11 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide }: {
       <div className="card-body">
         <div className="row">
           <div className="col-sm-6">
-            <div className="text-danger small fw-bold mb-1">Ver <span className="text-secondary fw-normal" title="Paket değeri: en iyi oyuncu + ikincinin yarısı">(değer {s.valueGive})</span></div>
+            <div className="text-danger small fw-bold mb-1">Ver <span className="text-secondary fw-normal" title="Paket değeri: serbest oyuncu seviyesinin üstü, yıldız ağırlıklı">(değer {s.valueGive.toFixed(1)})</span></div>
             {s.give.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
           </div>
           <div className="col-sm-6">
-            <div className="text-success small fw-bold mb-1">Al <span className="text-secondary fw-normal" title="Paket değeri: en iyi oyuncu + ikincinin yarısı">(değer {s.valueGet})</span></div>
+            <div className="text-success small fw-bold mb-1">Al <span className="text-secondary fw-normal" title="Paket değeri: serbest oyuncu seviyesinin üstü, yıldız ağırlıklı">(değer {s.valueGet.toFixed(1)})</span></div>
             {s.get.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
           </div>
         </div>

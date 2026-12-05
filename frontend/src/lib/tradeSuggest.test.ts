@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
+  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -58,30 +58,34 @@ describe('ağırlık ve kabul', () => {
   })
 
 
-  it('kabul ihtimali rakibin puanından', () => {
-    // Rakip bir şey kaybetmiyor → orta-yüksek; 0.5 puan kaybı düşük, 0.5 kazanç yüksek; uçlar %5–95
-    expect(acceptProb(0)).toBeCloseTo(0.6, 1)
-    expect(acceptLabel(acceptProb(-0.5))).toBe('Düşük')
-    expect(acceptLabel(acceptProb(0.5))).toBe('Yüksek')
+  it('kabul ihtimali asıl rakibin değer farkından', () => {
+    // Değer eşit → orta; 1 değer kaybı düşük, 1 değer kazancı yüksek; kategori puanı biraz etkiler; uçlar %5–95
+    expect(acceptLabel(acceptProb(0))).toBe('Orta')
+    expect(acceptLabel(acceptProb(-1))).toBe('Düşük')
+    expect(acceptLabel(acceptProb(1))).toBe('Yüksek')
+    expect(acceptProb(0, 1)).toBeGreaterThan(acceptProb(0, 0))
     expect(acceptProb(50)).toBe(0.95)
     expect(acceptProb(-50)).toBe(0.05)
   })
 })
 
-describe('genel değer', () => {
-  it('her kategoride yüzdelik yerin ortalaması (0–100); az deneyen yüksek yüzdeli şutçu öne geçmez', () => {
+describe('oyuncu değeri', () => {
+  it('Z toplamı; kalan sezonda oynayacağı maç payıyla; paket değeri serbest oyuncu seviyesinin üstü', () => {
     nextId = 1
-    const star = pl('A', 'G', { PTS: 30, REB: 10, AST: 9, STL: 2, BLK: 1.5, FG3M: 3, TOV: 1, FGM: 11, FGA: 20, FTM: 7, FTA: 8 })
-    const mids = Array.from({ length: 20 }, () => pl('B', 'F'))
-    const v = playerValues([star, ...mids], ['PTS', 'REB', 'AST', 'FG_PCT', 'TOV'], 'avg')
-    expect(v.get(star.PLAYER_ID)!).toBeGreaterThan(90)
-    expect(v.get(mids[0].PLAYER_ID)!).toBeLessThan(55)
-    // Az denemeli %100 şutçu, çok denemeli %55'likten iyi sayılmaz
-    const lowVol = pl('C', 'C', { FGM: 1, FGA: 1 }), highVol = pl('C', 'C', { FGM: 11, FGA: 20 })
-    const v2 = playerValues([lowVol, highVol, ...mids], ['FG_PCT'], 'avg')
-    expect(v2.get(highVol.PLAYER_ID)!).toBeGreaterThan(v2.get(lowVol.PLAYER_ID)!)
+    const star = pl('A', 'G', {}, { PTS_Z: 3, AST_Z: 2.5, REB_Z: -0.5, PTS_Z_L15: 1 } as Partial<Player>)
+    expect(tradeValue(star, ['PTS', 'REB', 'AST'], 'avg')).toBeCloseTo(5)
+    expect(tradeValue(star, ['PTS', 'REB', 'AST'], 'l15')).toBeCloseTo(1)
+    // Kalan 60 maçın 30'unu oynayacak → yarı değer
+    expect(tradeValue({ ...star, GP_ROS: 30 }, ['PTS', 'REB', 'AST'], 'ros')).toBeCloseTo(2.5)
+    // Serbest oyuncu seviyesi: 5. en iyi serbest oyuncu
+    expect(replacementLevel([3, 2, 1.5, 1, 0.5, 0, -1])).toBe(0.5)
+    expect(replacementLevel([2, 1])).toBe(1)
+    expect(replacementLevel([])).toBe(0)
+    // Seviye 1: yıldız (11 → 10) toplamı aynı iki orta oyuncudan (6 + 6 → 5 + 5) değerli; seviye altı 0
+    expect(packageValueOf([11], 1)).toBeCloseTo(10 ** 1.5)
+    expect(packageValueOf([11], 1)).toBeGreaterThan(packageValueOf([6, 6], 1))
+    expect(packageValueOf([0.5], 1)).toBe(0)
   })
-
 })
 
 describe('suggestTrades', () => {
@@ -147,11 +151,12 @@ describe('suggestTrades', () => {
     // Ben kazanırım, değer dengesi korunur (rakibin puanı şart değil)
     for (const s of r.items) {
       expect(s.gainMe).toBeGreaterThan(0)
-      // Değer dengesi: rakip en fazla 0.5 puan kaybeder (varsayılan)
-      expect(s.gainOpp).toBeGreaterThanOrEqual(-0.5 - 0.01)
+      // Değer dengesi: rakip en fazla 0.5 değer kaybeder (varsayılan); kategorilerde en fazla 1 + 0.5 puan
+      expect(s.valueDelta).toBeGreaterThanOrEqual(-0.5 - 0.05)
+      expect(s.gainOpp).toBeGreaterThanOrEqual(-1.5 - 0.01)
     }
     const strict = suggestTrades(players, 'Ben', { mode: 'ros', valueMargin: 0 })
-    for (const s of strict.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-0.01)
+    for (const s of strict.items) expect(s.valueDelta).toBeGreaterThanOrEqual(-0.05)
   })
 
   it('2-1: kadrosu azalan takım serbest oyuncu ekler, artan bırakır', () => {
@@ -203,7 +208,7 @@ describe('suggestTrades', () => {
 describe('pickDiverse', () => {
   const s = (give: Player[], get: Player[], gainMe: number): Suggestion => ({
     key: tradeKey(give, get), opponent: 'R', give, get, myDrops: [], myAdds: [], oppDrops: [], oppAdds: [],
-    gainMe, gainOpp: 0, balance: gainMe, valueGive: 0, valueGet: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
+    gainMe, gainOpp: 0, balance: gainMe, valueGive: 0, valueGet: 0, valueDelta: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
   })
   it('alt takas en az aynı kazancı veriyorsa büyük takas elenir', () => {
     nextId = 1
@@ -294,7 +299,7 @@ describe('pickDiverse karışım', () => {
     const ps = Array.from({ length: 30 }, () => pl('A', 'G'))
     const mk = (give: Player[], get: Player[], g: number): Suggestion => ({
       key: tradeKey(give, get), opponent: 'R', give, get, myDrops: [], myAdds: [], oppDrops: [], oppAdds: [],
-      gainMe: g, gainOpp: g, balance: g, valueGive: 0, valueGet: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
+      gainMe: g, gainOpp: g, balance: g, valueGive: 0, valueGet: 0, valueDelta: 0, playerValues: {}, acceptProb: 0.5, changesMe: {}, changesOpp: {}, why: [],
     })
     // 6 tane güçlü 2-1, bir zayıf 1-1 ve bir zayıf 2-2
     const list = [
@@ -355,3 +360,24 @@ describe('uzun süre sakat oyuncular takasa katılmaz', () => {
   })
 })
 
+
+describe('değer dengesi: yıldız iki orta oyuncuya verilmez', () => {
+  it('rakip yıldızını (yüksek Z) iki orta oyuncuya vermez; kabul ihtimali değer farkıyla', () => {
+    nextId = 1
+    const z = (v: number) => ({ PTS_Z: v } as Partial<Player>)
+    const me = [...['G', 'G', 'F', 'F', 'C'].map((p) => pl('Ben', p, { PTS: 12 }, z(3))), ...['G', 'F', 'C'].map((p) => pl('Ben', p, { PTS: 6 }, z(0)))]
+    const star = pl('Rakip', 'G', { PTS: 30 }, z(9))
+    const opp = [star, ...['G', 'F', 'F', 'C', 'C', 'G', 'F'].map((p) => pl('Rakip', p, { PTS: 8 }, z(1)))]
+    const others = ['C1', 'C2', 'C3'].flatMap((t, i) => ['G', 'G', 'F', 'F', 'C', 'C', 'G', 'F'].map((p) => pl(t, p, { PTS: 9 + i }, z(1.5))))
+    const fa = ['G', 'F', 'C', 'G', 'F', 'C'].map((p) => pl('Free Agent', p, { PTS: 5 }, z(0.5)))
+    const r = suggestTrades([...me, ...opp, ...others, ...fa], 'Ben', { mode: 'avg', limit: 200, sizes: ['2-1', '2-2'] })
+    // 2 × 3 Z (seviye 0.5 → 2.5 + 2.5) yıldıza (8.5) çok uzak: yıldız hiçbir öneride gelmez
+    for (const s of r.items) expect(s.get.some((p) => p.PLAYER_ID === star.PLAYER_ID)).toBe(false)
+    // Sınır gevşetilse bile kabul ihtimali düşük görünür
+    const loose = suggestTrades([...me, ...opp, ...others, ...fa], 'Ben', { mode: 'avg', limit: 200, sizes: ['2-1'], valueMargin: 100 })
+    const withStar = loose.items.find((s) => s.get.some((p) => p.PLAYER_ID === star.PLAYER_ID))
+    expect(withStar).toBeTruthy()
+    expect(withStar!.valueDelta).toBeLessThan(-3)
+    expect(withStar!.acceptProb).toBeLessThan(0.1)
+  })
+})

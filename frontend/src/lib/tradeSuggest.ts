@@ -8,7 +8,7 @@
 import type { Cat, Player } from '../api/types'
 import {
   catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
-  RATIO, statVal, type Inclusion,
+  RATIO, statVal, zOf, type Inclusion,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -21,11 +21,18 @@ export const SUGGEST_MODES: { id: SuggestMode; label: string }[] = [
 
 export type Weights = Partial<Record<Cat, number>>
 
-/** Değer dengesi: rakip takastan sonra kendi kategori ortalamalarında en fazla bu kadar puan kaybedebilir (kaydırıcı 0–3) */
+/**
+ * Değer dengesi: rakip takasta en fazla bu kadar oyuncu değeri kaybedebilir (kaydırıcı 0–3).
+ * Oyuncu değeri = ligin kategorilerinde Z toplamı (oyuncu sıralamalarındaki değer); pakette sadece serbest oyuncu seviyesinin üstü sayılır.
+ */
 export const DEFAULT_VALUE_MARGIN = 0.5
 export const MAX_VALUE_MARGIN = 3
-/** Paket değerinde her sonraki oyuncunun payı yarıya iner (1, 0.5, 0.25): iki vasat oyuncu bir yıldıza eşit sayılmaz */
-const NEXT_PLAYER_SHARE = 0.5
+/** Serbest oyuncu seviyesi: en iyi serbest oyuncuların bu sıradakinin değeri (5.) — bunun altı takasta değer taşımaz */
+const REPLACEMENT_RANK = 5
+/** Yıldız ağırlığı: seviye üstü değerin üssü (1 = düz toplam) */
+const STAR_POWER = 1.5
+/** Rakip kategori ortalamalarında en fazla bu kadar (+ değer dengesi sınırı) puan kaybedebilir (değer dengesi tutsa bile) */
+const OPP_CAT_GUARD = 1
 /** Bir tarafın takasta verebileceği en fazla oyuncu */
 export const MAX_SIDE = 3
 /** 3'lü kombinasyonlara girecek en değerli oyuncu sayısı (takım başına) */
@@ -50,11 +57,13 @@ const FA_POOL = 8
 const DROP_POOL = 6
 /** Bir oyuncu en fazla bu kadar öneride görünür */
 const MAX_PER_PLAYER = 3
-/** Kabul ihtimali rakibin puanından (kendi ortalamalarındaki değişim): 0 → ~%60, −0.5 → ~%38, +0.5 → ~%78; tahmin, %5–95 */
-const ACCEPT_GAIN_W = 1.8
-const ACCEPT_OFFSET = -0.4
-/** Ön eleme payı: bırakma/ekleme öncesi rakip puanı, sınırın bu kadar altındaysa aday hiç incelenmez */
-const PREFILTER_SLACK = 1.5
+/**
+ * Kabul ihtimali: asıl rakibin değer farkı (aldığı − verdiği), biraz da rakibin kategori puanı; tahmin, %5–95.
+ * Değer eşit, kategori 0 → ~%55; rakip 1 değer kaybediyor → ~%34; 2 → ~%17; 1 değer kazanıyor → ~%75.
+ */
+const ACCEPT_VALUE_W = 0.9
+const ACCEPT_GAIN_W = 0.3
+const ACCEPT_OFFSET = -0.2
 const MAX_AUTO_PUNTS = 2
 /** Bundan küçük puan öneri sayılmaz (ligin tipik takım farkının onda biri): ortalamadaki kırıntı iyileşmeler kazanç sayılmaz */
 const MIN_GAIN = 0.1
@@ -213,44 +222,35 @@ function needsOf(L: League, me: number): TeamNeeds {
   return { ranks, values, weights, punts }
 }
 
-// ---------- Oyuncu genel değeri ----------
+// ---------- Oyuncu değeri (takas dengesi) ----------
 
 /**
- * Oyuncunun genel değeri (0–100): ligin her kategorisinde, kadrolardaki oyuncular arasındaki yüzdelik yerinin ortalaması.
- * Sayaçlar görünümdeki değerle (TOV'da az olan iyi); oranlar hacimle: isabet − deneme × havuzun oranı
- * (az deneyen %60'lık şutçu, çok deneyen %50'likten iyi sayılmaz). Punt'a bakılmaz: rakibin gözünden genel değer.
+ * Oyuncunun takas değeri: ligin kategorilerinde Z toplamı (oyuncu sıralamalarındaki değer; son 15 gün görünümünde form Z'si).
+ * Kalan sezon görünümünde oynayacağı maç payıyla çarpılır (GP_ROS / kalan maç): çok maç kaçıracak oyuncu daha az değerlidir.
+ * Punt'a bakılmaz: rakibin gözünden genel değer.
  */
-export function playerValues(players: Player[], cats: Cat[], mode: SuggestMode): Map<number, number> {
-  const pool = players.filter((p) => p.FANTASY_TEAM !== FREE_AGENT)
-  const base = pool.length ? pool : players
-  const out = new Map<number, number>(players.map((p) => [p.PLAYER_ID, 0]))
-  if (!base.length || !cats.length) return out
-  for (const c of cats) {
-    const ratio = RATIO[c]
-    let val: (p: Player) => number
-    if (ratio) {
-      const made = base.reduce((s, p) => s + statVal(p, ratio[0], mode), 0)
-      const att = base.reduce((s, p) => s + statVal(p, ratio[1], mode), 0)
-      const rate = att > 0 ? made / att : 0
-      val = (p) => statVal(p, ratio[0], mode) - statVal(p, ratio[1], mode) * rate
-    } else {
-      const sign = lowerIsBetter(c) ? -1 : 1
-      val = (p) => sign * statVal(p, c, mode)
-    }
-    const sorted = base.map(val).sort((a, b) => a - b)
-    const n = sorted.length
-    for (const p of players) {
-      const v = val(p)
-      // Yüzdelik: kendisinden küçük + eşitlerin yarısı
-      let lo = 0, hi = n
-      while (lo < hi) { const m = (lo + hi) >> 1; if (sorted[m] < v - EPS) lo = m + 1; else hi = m }
-      let eq = lo
-      while (eq < n && Math.abs(sorted[eq] - v) <= EPS) eq++
-      out.set(p.PLAYER_ID, out.get(p.PLAYER_ID)! + ((lo + (eq - lo) / 2) / n) * 100 / cats.length)
-    }
-  }
-  return out
+export function tradeValue(p: Player, cats: Cat[], mode: SuggestMode): number {
+  const z = cats.reduce((s, c) => s + zOf(p, c, mode === 'l15' ? 'l15' : 'avg'), 0)
+  if (mode !== 'ros') return z
+  const rem = Number(p.GP_REMAINING) || 0
+  const share = rem > 0 ? Math.min(1, Math.max(0, (Number(p.GP_ROS) || 0) / rem)) : 1
+  return z * share
 }
+
+/** Serbest oyuncu seviyesi: en iyi serbest oyuncuların REPLACEMENT_RANK. sıradakinin değeri (serbest oyuncu yoksa 0) */
+export function replacementLevel(freeAgentValues: number[]): number {
+  if (!freeAgentValues.length) return 0
+  const sorted = [...freeAgentValues].sort((a, b) => b - a)
+  return sorted[Math.min(REPLACEMENT_RANK, sorted.length) - 1]
+}
+
+/**
+ * Paket değeri: her oyuncunun serbest oyuncu seviyesinin üstünde kalan değeri, yıldız ağırlığıyla (üs STAR_POWER) toplanır.
+ * Tek bir üst düzey oyuncu, toplamı aynı birkaç oyuncudan değerlidir (ör. 10 → 31.6, iki 5 → 22.4): yıldızın yeri doldurulamaz,
+ * çok oyuncu alan da kadrodan oyuncu bırakmak zorunda kalır.
+ */
+export const packageValueOf = (values: number[], replacement: number) =>
+  values.reduce((s, v) => s + Math.max(0, v - replacement) ** STAR_POWER, 0)
 
 // ---------- Öneriler ----------
 
@@ -260,7 +260,7 @@ export interface SuggestOptions {
   inclusion?: Inclusion
   /** Kullanıcının ağırlıkları (yoksa otomatik) */
   weights?: Weights
-  /** Değer dengesi: rakip takastan sonra kendi kategori ortalamalarında en fazla bu kadar puan kaybedebilir */
+  /** Değer dengesi: rakip takasta en fazla bu kadar oyuncu değeri (serbest oyuncu seviyesi üstü Z) kaybedebilir */
   valueMargin?: number
   /** Verilmeyecek oyuncular */
   untouchable?: number[]
@@ -296,10 +296,12 @@ export interface Suggestion {
   gainOpp: number
   /** Sıralama ölçütü (= benim puanım) */
   balance: number
-  /** Paketlerin genel değeri (0–100): verdiğim / aldığım */
+  /** Paket değerleri (serbest oyuncu seviyesi üstü Z toplamı): verdiğim / aldığım */
   valueGive: number
   valueGet: number
-  /** Oyuncuların genel değeri (0–100; takastaki, bırakılan ve eklenen oyuncular) */
+  /** Rakibin değer farkı: aldığı − verdiği paket değeri (serbest oyuncu eklemesi/bırakma sayılmaz); kabulü asıl bu belirler */
+  valueDelta: number
+  /** Oyuncuların takas değeri (Z toplamı; takastaki, bırakılan ve eklenen oyuncular) */
   playerValues: Record<number, number>
   acceptProb: number
   changesMe: Partial<Record<Cat, CatChange>>
@@ -321,6 +323,8 @@ export interface SuggestResult {
   injuredOut: Player[]
   /** Kapatılan önerilerden bu ayarlarla yine çıkacak olanların sayısı (gösterilmedi) */
   hiddenCount: number
+  /** Serbest oyuncu seviyesi (değer): paket değerinde bunun üstü sayılır */
+  replacement: number
 }
 
 /**
@@ -333,9 +337,9 @@ export function outForTrades(p: Player, inc: Inclusion = DEFAULT_INCLUSION): boo
   return (Number(p.GP_MISSED_INJ) || 0) > LONG_INJURY_GAMES
 }
 
-/** Tahmini kabul ihtimali: rakibin puanından (takastan sonra kendi kategori ortalamalarında ne kazanıp kaybettiği) */
-export const acceptProb = (gainOpp: number) => {
-  const p = 1 / (1 + Math.exp(-(ACCEPT_GAIN_W * gainOpp - ACCEPT_OFFSET)))
+/** Tahmini kabul ihtimali: rakibin değer farkı (aldığı − verdiği) ve kategori puanından */
+export const acceptProb = (valueDelta: number, gainOpp = 0) => {
+  const p = 1 / (1 + Math.exp(-(ACCEPT_VALUE_W * valueDelta + ACCEPT_GAIN_W * gainOpp - ACCEPT_OFFSET)))
   return Math.min(0.95, Math.max(0.05, p))
 }
 export const acceptLabel = (p: number) => (p >= 0.6 ? 'Yüksek' : p >= 0.4 ? 'Orta' : 'Düşük')
@@ -357,6 +361,7 @@ interface Score { gain: number; tie: number }
 const cmpScore = (a: Score, b: Score) => b.gain - a.gain || b.tie - a.tie
 
 const round2 = (v: number) => Math.round(v * 100) / 100
+const round1 = (v: number) => Math.round(v * 10) / 10
 
 export function suggestTrades(players: Player[], team: string, opts: SuggestOptions): SuggestResult {
   const cats = opts.cats ?? DEFAULT_CATS
@@ -382,12 +387,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return s
   }
   const sums = teams.map((t) => sumsOf(rosters.get(t)!))
-  const pValue = playerValues(players, cats, mode)
+  const pValue = new Map(players.map((p) => [p.PLAYER_ID, tradeValue(p, cats, mode)]))
   const valOf = (p: Player) => pValue.get(p.PLAYER_ID) ?? 0
-  const packageValue = (list: Player[]) => {
-    const vs = list.map(valOf).sort((a, b) => b - a)
-    return vs.reduce((sum, v, i) => sum + v * NEXT_PLAYER_SHARE ** i, 0)
-  }
+  const replacement = replacementLevel(players.filter((p) => p.FANTASY_TEAM === FREE_AGENT && !outForTrades(p, inc)).map(valOf))
+  const packageValue = (list: Player[]) => packageValueOf(list.map(valOf), replacement)
   const vals = sums.map((s) => catValues(s, catIdx))
   const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
   const mean: number[] = [], spread: number[] = []
@@ -403,7 +406,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const emptyNeeds: TeamNeeds = { ranks: {}, values: {}, weights: {}, punts: [] }
   const needs = meIdx >= 0 ? needsOf(L, meIdx) : emptyNeeds
   const weights: Weights = { ...needs.weights, ...(opts.weights ?? {}) }
-  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [], hiddenCount: 0 }
+  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [], hiddenCount: 0, replacement: 0 }
   const ok = (p: Player) => !outForTrades(p, inc)
   if (meIdx < 0) return result
 
@@ -560,7 +563,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   // Adaylar hafif tutulur; ayrıntılar (kategori değişimleri) sadece seçilen öneriler için hesaplanır
   interface Candidate extends Diversifiable {
     opp: TeamState; mine: Option; theirs: Option; myAfter: Float64Array; oppAfter: Float64Array; gainOpp: number; tie: number
-    balance: number; valueGive: number; valueGet: number
+    balance: number; valueGive: number; valueGet: number; valueDelta: number
   }
   const all: Candidate[] = []
   for (const oppName of opponents) {
@@ -572,18 +575,19 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       for (const get of getSets) {
         if (!sizeOk(give.length, get.length)) continue
         result.evaluated++
+        // Değer dengesi (ucuz, önce): rakip oyuncu değerinde (serbest oyuncu seviyesi üstü Z) en fazla `valueMargin` kaybedebilir.
+        // Eklenen serbest oyuncular ve bırakılanlar sayılmaz: serbest oyuncuyu herkes alabilir, açılan kadro yeri seviye farkında zaten var.
         const valueGive = packageValue(give), valueGet = packageValue(get)
+        const valueDelta = valueGive - valueGet
+        if (valueDelta < -valueMargin) continue
         const bareMe = valuesAfter(me, give, get)
         const bareOpp = valuesAfter(opp, get, give)
-        // Değer dengesi ön elemesi (ucuz): rakip, bırakma/ekleme öncesinde bile sınırın çok altında kaybediyorsa incelenmez
-        if (scoreOf(opp, bareOpp, me, bareMe).gain < -valueMargin - PREFILTER_SLACK) continue
         // Önce kazançlar, sonra sadece eşiği geçenlerde pozisyon kontrolü
         const myOpts = options(me, give, get, opp, bareOpp)
         if (myOpts[0].gain <= MIN_GAIN) continue
         const mine = settle(myOpts, me, MIN_GAIN)
         if (!mine) continue
-        // Değer dengesi: rakip kendi ortalamalarında en fazla `valueMargin` puan kaybedebilir (kazanması şart değil: aynı önceliklerle
-        // ortalama değişimi sıfır toplamlıdır). Rakip kendisi için en iyi bırakma/eklemeyi yapar, kadrosu pozisyonları doldurabilmeli.
+        // Rakip kendisi için en iyi bırakma/eklemeyi yapar, kadrosu pozisyonları doldurabilmeli. Kabulü değer dengesi belirler (aşağıda).
         const theirs = settle(options(opp, get, give, me, bareMe), opp, -Infinity)
         if (!theirs) continue
         // Son hesap: iki tarafın bırakma/ekleme sonrası değerleriyle
@@ -591,24 +595,26 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
         const oppAfter = valuesAfter(opp, theirs.outs, theirs.inns)
         const fMe = scoreOf(me, myAfter, opp, oppAfter)
         const fOpp = scoreOf(opp, oppAfter, me, myAfter)
-        if (fMe.gain <= MIN_GAIN || fOpp.gain < -valueMargin) continue
+        // Rakip kategorilerinde de çok kaybetmemeli (sınır değer dengesiyle birlikte gevşer)
+        if (fMe.gain <= MIN_GAIN || fOpp.gain < -OPP_CAT_GUARD - valueMargin) continue
         all.push({
           key: tradeKey(give, get), give, get, opp, mine, theirs, myAfter, oppAfter,
           gainMe: round2(fMe.gain), gainOpp: round2(fOpp.gain), tie: fMe.tie,
-          balance: round2(fMe.gain), valueGive, valueGet,
+          balance: round2(fMe.gain), valueGive, valueGet, valueDelta,
         })
       }
     }
   }
 
-  // En çok puan kazandıran üstte; eşitse rakibin puanı yüksek olan (kabul ihtimali yüksek), sonra lig sırası yükselişi.
+  // En çok puan kazandıran üstte; eşitse rakip için değeri daha iyi olan (kabul ihtimali yüksek), sonra lig sırası yükselişi.
   // Tip seçilmediyse liste tiplere dengeli dağıtılır (2-1'ler serbest oyuncu eklemesiyle kolay kazandığı için listeyi kaplamasın).
-  all.sort((a, b) => b.gainMe - a.gainMe || b.gainOpp - a.gainOpp || b.tie - a.tie)
+  all.sort((a, b) => b.gainMe - a.gainMe || b.valueDelta - a.valueDelta || b.tie - a.tie)
   const hidden = new Set(opts.hidden ?? [])
   const visible = hidden.size ? all.filter((c) => !hidden.has(c.key)) : all
   result.hiddenCount = all.length - visible.length
+  result.replacement = round1(replacement)
   result.items = pickDiverse(visible, limit, !sizes || sizes.size > 1).map((c): Suggestion => {
-    const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet } = c
+    const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet, valueDelta } = c
     const changesMe = changesOf(me, myAfter, opp, oppAfter)
     const why = cats
       .map((c) => [c, changesMe[c]!.score] as const)
@@ -616,10 +622,10 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return {
       key, opponent: opp.name, give, get,
       myDrops: mine.drops, myAdds: mine.adds, oppDrops: theirs.drops, oppAdds: theirs.adds,
-      gainMe, gainOpp, balance, valueGive: Math.round(valueGive), valueGet: Math.round(valueGet),
+      gainMe, gainOpp, balance, valueGive: round1(valueGive), valueGet: round1(valueGet), valueDelta: round1(valueDelta),
       playerValues: Object.fromEntries([...give, ...get, ...mine.drops, ...mine.adds, ...theirs.drops, ...theirs.adds]
-        .map((p) => [p.PLAYER_ID, Math.round(valOf(p))])),
-      acceptProb: acceptProb(gainOpp),
+        .map((p) => [p.PLAYER_ID, round1(valOf(p))])),
+      acceptProb: acceptProb(valueDelta, gainOpp),
       changesMe, changesOpp: changesOf(opp, oppAfter, me, myAfter), why,
     }
   })

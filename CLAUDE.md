@@ -73,7 +73,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestOppMargin`: rakibin en fazla kaybedebileceği puan, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
@@ -167,11 +167,16 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
   (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
   standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
-  **Şart:** benim puanım > 0.1 (`MIN_GAIN`) ve değer dengesi: rakibin puanı (aynı hesap, kendi otomatik öncelikleriyle) ≥ −`valueMargin`
-  (varsayılan 0.5, kaydırıcı 0–3; `fp.suggestOppMargin`). Rakibin kazanması şart değil: aynı önceliklerle ortalama değişimi sıfır toplamlıdır.
-  Önceki 0–100 yüzdelik değer dengesi kaldırıldı (yıldız ile iyi oyuncu arasındaki farkı küçük gösterdiği için rakibi çok kaybettiren takaslar
-  geçiyordu); `playerValues` (0–100) ve paket değeri (en iyi + ikincinin yarısı + üçüncünün çeyreği) kartta sadece bilgi.
-  Sıra: benim puanım, sonra rakibin puanı. Kabul ihtimali = `σ(1.8·rakip puanı + 0.4)`, %5–95 (0 → ~%60, −0.5 → ~%38).
+  **Şart:** benim puanım > 0.1 (`MIN_GAIN`) ve **değer dengesi (oyuncu değeriyle):** oyuncu takas değeri `tradeValue` = ligin kategorilerinde
+  Z toplamı (son 15 günde form Z'si; kalan sezonda × GP_ROS / kalan maç); paket değeri `packageValueOf` = Σ max(0, değer − serbest oyuncu
+  seviyesi)^1.5 (`STAR_POWER`; seviye `replacementLevel` = 5. en iyi serbest oyuncunun değeri; yıldız ağırlığı: 10 → 31.6, iki 5 → 22.4).
+  Rakibin değer farkı `valueDelta` = aldığı − verdiği paket değeri (eklediği serbest oyuncu / bıraktığı sayılmaz) ≥ −`valueMargin`
+  (varsayılan 0.5, kaydırıcı 0–3; `fp.suggestValueTol`); ayrıca rakibin kategori puanı ≥ −(1 + `valueMargin`) (`OPP_CAT_GUARD`).
+  Rakibin kategori puanında kazanması şart değil (aynı önceliklerle ortalama değişimi sıfır toplamlı). Önceki ölçüler kaldırıldı:
+  0–100 yüzdelik değer (kategorilerde yüzdelik ortalaması SGA'yı Christian Braun'la aynı gösteriyordu) ve sadece rakibin kategori
+  puanına bakan denge (SGA + Paul George ↔ Braun + Siakam'ı %66 "kabul" gösteriyordu).
+  Sıra: benim puanım, sonra rakibin değer farkı. Kabul ihtimali = `σ(0.9·valueDelta + 0.3·rakip puanı + 0.2)`, %5–95
+  (değer eşit → ~%55, −1 → ~%34, −2 → ~%17, +1 → ~%75).
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
   Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
