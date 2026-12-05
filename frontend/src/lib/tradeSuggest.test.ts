@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
+  tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -295,5 +295,27 @@ describe('pickDiverse karışım', () => {
     expect(mixed[0].gainMe).toBe(10)
     // Karışım kapalıyken sadece kazanç sırası
     expect(pickDiverse(list, 4).every((x) => sizeOf(x) === '2-1')).toBe(true)
+  })
+})
+
+describe('takastaki oyuncuların ortalamaları', () => {
+  it('oyuncu değerleri, paket toplamı ve benim açımdan fark (bırakılan ve eklenen dahil)', () => {
+    nextId = 1
+    const a = pl('Ben', 'G', { AST: 6, PTS: 10, TOV: 2, FGM: 4, FGA: 10 })
+    const drop = pl('Ben', 'F', { AST: 1, PTS: 4, TOV: 1, FGM: 2, FGA: 4 })
+    const b = pl('Rakip', 'G', { AST: 3, PTS: 20, TOV: 2.5, FGM: 9, FGA: 18 })
+    const t = tradeAverages({ give: [a], get: [b], myDrops: [drop], myAdds: [] }, ['PTS', 'AST', 'TOV', 'FG_PCT'], 'avg')
+    expect(t.out.map((r) => r.note)).toEqual([undefined, 'bırakılır'])
+    expect(t.in[0].values.PTS).toBe(20)
+    expect(t.outTotal.PTS).toBe(14)
+    expect(t.diff.PTS).toBe(6)
+    expect(t.good.PTS).toBe(true)
+    expect(t.diff.AST).toBe(-4)
+    expect(t.good.AST).toBe(false)
+    // TOV: 2.5 − 3 = −0.5 → azalış iyi
+    expect(t.good.TOV).toBe(true)
+    // FG%: birleşik isabet/deneme (6/14 → 9/18)
+    expect(t.outTotal.FG_PCT).toBeCloseTo(6 / 14)
+    expect(t.diff.FG_PCT).toBeCloseTo(0.5 - 6 / 14)
   })
 })

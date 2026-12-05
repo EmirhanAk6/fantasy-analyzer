@@ -8,7 +8,7 @@ import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../li
 import { useStoredState } from '../lib/storage'
 import { scoreHeat, stripValue } from '../lib/strip'
 import {
-  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES,
+  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES, tradeAverages, type AvgRow, type CatValues,
   type CatChange, type Priorities, type Priority, type SuggestMode, type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
 } from '../lib/tradeSuggest'
 import type { SuggestRequest, SuggestResponse } from '../lib/tradeSuggest.worker'
@@ -272,7 +272,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
       )}
       <div className="row g-3">
         {result?.items.map((s) => (
-          <div key={`${s.opponent}|${s.key}`} className="col-lg-6">
+          <div key={`${s.opponent}|${s.key}`} className="col-xxl-6">
             <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode}
               onOpen={() => loadTrade([...s.get, ...s.myAdds].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), team, s.opponent)} />
           </div>
@@ -339,9 +339,11 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
             {s.oppDrops.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} note="rakip bırakır" />)}
           </div>
         )}
+        <PlayerAverages s={s} cats={cats} mode={mode} />
         <MobileChanges s={s} cats={cats} weights={weights} mode={mode} />
-        <div className="table-responsive d-none d-lg-block">
-        <table className="table table-sm small text-center mt-2 mb-0">
+        <div className="table-responsive d-none d-lg-block mt-2">
+        <div className="small text-secondary mb-1">Takımının kategori değerleri: takastan önce → sonra</div>
+        <table className="table table-sm small text-center mb-0">
           <thead>
             <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th><th title="Ortalama değişimi / ligdeki takımlar arası tipik fark × öncelik (öncelikli 2, normal 1, punt 0)">Puan</th></tr>
           </thead>
@@ -378,6 +380,81 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
       </div>
       <div className="card-footer text-end">
         <button className="btn btn-sm btn-accent" onClick={onOpen}>⚖️ Takas Analizörü'nde aç</button>
+      </div>
+    </div>
+  )
+}
+
+const MODE_NOTE: Record<SuggestMode, string> = { avg: 'maç başı', l15: 'son 15 gün, maç başı', ros: 'kalan sezon toplamı (tahmin)' }
+
+/**
+ * Takastaki oyuncuların kategori değerleri (seçili görünümde): verdiklerim (+ bıraktığım), aldıklarım (+ eklediğim serbest oyuncu),
+ * paket toplamları ve fark. Masaüstünde tablo, telefonda oyuncu başına ısı şeridi (sadece fark satırı renkli).
+ */
+function PlayerAverages({ s, cats, mode }: { s: Suggestion; cats: Cat[]; mode: SuggestMode }) {
+  const t = tradeAverages(s, cats, mode)
+  const diffText = (c: Cat) => {
+    const d = t.diff[c]
+    if (d === null || d === undefined) return '-'
+    const sign = d > 0 ? '+' : d < 0 ? '−' : ''
+    if (isPct(c)) return `${sign}${Math.abs(d * 100).toFixed(1)}`
+    if (c === 'ATO') return `${sign}${Math.abs(d).toFixed(2)}`
+    return `${sign}${fmtVal(Math.abs(d), mode)}`
+  }
+  const diffCls = (c: Cat) => (t.good[c] === true ? 'text-success fw-bold' : t.good[c] === false ? 'text-danger' : 'text-secondary')
+  const playerRows = (rows: AvgRow[], side: 'out' | 'in') => rows.map((r) => (
+    <tr key={`${side}${r.player.PLAYER_ID}`}>
+      <td className="text-start text-truncate" style={{ maxWidth: 150 }} title={r.player.PLAYER_NAME}>
+        <span className={side === 'out' ? 'text-danger' : 'text-success'}>{side === 'out' ? '−' : '+'}</span> {r.player.PLAYER_NAME}
+        {r.note && <span className="text-secondary"> ({r.note})</span>}
+      </td>
+      {cats.map((c) => <td key={c}>{fmtCat(r.values[c] ?? null, c, mode)}</td>)}
+    </tr>
+  ))
+  const totalRow = (label: string, v: CatValues) => (
+    <tr className="fw-semibold">
+      <td className="text-start">{label}</td>
+      {cats.map((c) => <td key={c}>{fmtCat(v[c] ?? null, c, mode)}</td>)}
+    </tr>
+  )
+  return (
+    <div className="mt-2">
+      <div className="small text-secondary mb-1">Oyuncuların ortalamaları ({MODE_NOTE[mode]})</div>
+      <div className="table-responsive d-none d-lg-block">
+        <table className="table table-sm small text-center mb-0 tabular">
+          <thead>
+            <tr><th className="text-start">Oyuncu</th>{cats.map((c) => <th key={c} title={CAT_TITLE[c]}>{CAT_LABEL[c]}</th>)}</tr>
+          </thead>
+          <tbody>
+            {playerRows(t.out, 'out')}
+            {t.out.length > 1 && totalRow('Giden toplam', t.outTotal)}
+            {playerRows(t.in, 'in')}
+            {t.in.length > 1 && totalRow('Gelen toplam', t.inTotal)}
+            <tr>
+              <td className="text-start fw-bold" title="Gelen − giden (oranlarda birleşik isabet/denemeden, yüzde puanı)">Fark</td>
+              {cats.map((c) => <td key={c} className={diffCls(c)}>{diffText(c)}</td>)}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="d-lg-none d-flex flex-column gap-2">
+        {[...t.out.map((r) => ['out', r] as const), ...t.in.map((r) => ['in', r] as const)].map(([side, r]) => (
+          <div key={`${side}${r.player.PLAYER_ID}`}>
+            <div className="small text-truncate mb-1">
+              <span className={side === 'out' ? 'text-danger' : 'text-success'}>{side === 'out' ? '− Ver' : '+ Al'}</span>{' '}
+              <span className="fw-semibold">{r.player.PLAYER_NAME}</span>{r.note && <span className="text-secondary"> ({r.note})</span>}
+            </div>
+            <HeatStrip labels={cats.map((c) => CAT_LABEL[c])}
+              cells={cats.map((c) => ({ key: c, value: stripValue(r.values[c] ?? null, c), title: `${CAT_LABEL[c]}: ${fmtCat(r.values[c] ?? null, c, mode)}` }))} />
+          </div>
+        ))}
+        <div>
+          <div className="small fw-semibold mb-1">Fark (gelen − giden)</div>
+          <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => ({
+            key: c, value: diffText(c),
+            cls: t.good[c] === true ? 'fp-heat-p1' : t.good[c] === false ? 'fp-heat-n1' : '',
+          }))} />
+        </div>
       </div>
     </div>
   )

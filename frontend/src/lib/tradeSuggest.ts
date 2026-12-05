@@ -7,7 +7,7 @@
 // Tasarım: proje dokümanı "Takas Öneri Sistemi".
 import type { Cat, Player } from '../api/types'
 import {
-  countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, lowerIsBetter, RATIO, statVal, type Inclusion,
+  catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, lowerIsBetter, RATIO, statVal, type Inclusion,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -675,4 +675,42 @@ export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number,
   }
   // Tipler karışık seçildiyse yine dengeli kazanca göre sırala
   return mix ? out.sort((a, b) => (b.balance ?? b.gainMe) - (a.balance ?? a.gainMe) || b.gainMe - a.gainMe) : out
+}
+
+// ---------- Takastaki oyuncuların ortalamaları (kart tablosu) ----------
+
+export type CatValues = Partial<Record<Cat, number | null>>
+export interface AvgRow { player: Player; note?: string; values: CatValues }
+export interface TradeAverages {
+  /** Benden çıkanlar: verdiklerim + bıraktıklarım */
+  out: AvgRow[]
+  /** Bana gelenler: aldıklarım + eklediğim serbest oyuncular */
+  in: AvgRow[]
+  outTotal: CatValues
+  inTotal: CatValues
+  /** Gelen − giden (oranlarda birleşik isabet/denemeden); `good`: benim için iyi mi (TOV'da azalış iyi), küçük farkta null */
+  diff: CatValues
+  good: Partial<Record<Cat, boolean | null>>
+}
+
+/** Takasa giren oyuncuların seçili görünümdeki kategori değerleri, paket toplamları ve fark (benim açımdan). */
+export function tradeAverages(s: Pick<Suggestion, 'give' | 'get' | 'myDrops' | 'myAdds'>, cats: Cat[], mode: SuggestMode): TradeAverages {
+  const row = (p: Player, note?: string): AvgRow => ({ player: p, note, values: Object.fromEntries(cats.map((c) => [c, catVal(p, c, mode)])) })
+  const outPlayers = [...s.give, ...s.myDrops], inPlayers = [...s.get, ...s.myAdds]
+  const total = (ps: Player[]): CatValues => Object.fromEntries(cats.map((c) => [c, ps.length ? groupVal(ps, c, mode) : null]))
+  const outTotal = total(outPlayers), inTotal = total(inPlayers)
+  const diff: CatValues = {}, good: TradeAverages['good'] = {}
+  for (const c of cats) {
+    const a = inTotal[c], b = outTotal[c]
+    // Oranda bir taraf boşsa (ör. hiç atış yok) fark yok sayılır
+    const d = a === null || a === undefined || b === null || b === undefined ? null : a - b
+    diff[c] = d
+    const eps = isPct(c) ? 0.0005 : c === 'ATO' ? 0.005 : 0.05
+    good[c] = d === null || Math.abs(d) < eps ? null : lowerIsBetter(c) ? d < 0 : d > 0
+  }
+  return {
+    out: [...s.give.map((p) => row(p)), ...s.myDrops.map((p) => row(p, 'bırakılır'))],
+    in: [...s.get.map((p) => row(p)), ...s.myAdds.map((p) => row(p, 'serbest'))],
+    outTotal, inTotal, diff, good,
+  }
 }
