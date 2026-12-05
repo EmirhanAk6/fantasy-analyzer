@@ -73,7 +73,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueMargin`, `fp.suggestSize`: takas tipi, '' = hepsi),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestOppMargin`: rakibin en fazla kaybedebileceği puan, `fp.suggestSize`: takas tipi, '' = hepsi),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
@@ -155,21 +155,23 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
-  Kazanç = Σ ağırlık × lig sırasındaki yükseliş (diğer takımlar takas öncesi, karşı takım takas sonrası değerleriyle); sıra kazancı eşitse
-  ortalamadaki ağırlıklı göreli iyileşme (lig ortalamasına oranla) büyük olan önde. Ağırlık = kategori önceliği, 3 seviye (`Priority`,
+  **Puan ortalamalardan (lig sırasından değil):** kategori puanı = (takas sonrası − önce) takım değeri / ligdeki takımların o kategorideki
+  std'si × ağırlık (TOV'da azalış artı; `CatChange.score`); puan = toplamı. 1 puan = takımlar arası tipik fark kadar iyileşme. Eşitlikte
+  ağırlıklı lig sırası yükselişi (diğer takımlar takas öncesi, karşı takım takas sonrası değerleriyle); lig sırası kartta bilgi olarak. Ağırlık = kategori önceliği, 3 seviye (`Priority`,
   `PRIORITY_WEIGHT`): Öncelikli 2, Normal 1, Punt 0 (küsurat yok). Seçili takımda kullanıcı seçer (düğmeler, `resolvePriorities`/`priorityWeights`);
   seçilmeyen kategori otomatik: otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin std'sinin 1 katından fazla geride
-  (en fazla 2) → Punt, diğerleri Normal. Rakibin öncelikleri hep otomatik (punt'ları 0, diğerleri 1). Kartta kategori başına puan = sıra değişimi × ağırlık.
+  (en fazla 2) → Punt, diğerleri Normal. Rakibin öncelikleri hep otomatik (punt'ları 0, diğerleri 1). Kartta kategori başına puan (`score`).
   Adaylar: her taraf 1–3 oyuncu (`MAX_SIDE`, tipler `TRADE_SIZES` 1-1 … 3-3; 2'liler takımın en değerli 8, 3'lüler en değerli 6 oyuncusundan;
   dokunulmazlar verilmez). Kadro artan takım fark kadar en zayıf 6 oyuncusundan bırakır, azalan en iyi 8 serbest oyuncudan fark kadar ekler
   (2 eklenecekse en iyi 5'in ikilileri; en yüksek kazançlı ve pozisyonu geçen; `Suggestion.myDrops/myAdds/oppDrops/oppAdds`).
   Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
   (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
   standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
-  **İki taraf da kazanmalı:** benim ve rakibin sıra kazancı > 0, ayrıca değer dengesi: oyuncu genel değeri (`playerValues`, 0–100: her kategoride
-  kadrolardaki oyuncular arasındaki yüzdelik yerin ortalaması; oranlar hacimle, isabet − deneme × havuz oranı; punt'a bakılmaz), paket değeri =
-  en iyi + ikincinin yarısı + üçüncünün çeyreği; rakibin aldığı paket verdiğinden en fazla `valueMargin` (varsayılan 5) puan düşük olabilir.
-  Sıra: dengeli kazanç (iki kazançtan küçüğü), sonra benim kazancım. Kabul ihtimali = `σ(0.5·rakip kazancı + değer farkı/10 − 1)`, %5–95.
+  **Şart:** benim puanım > 0.1 (`MIN_GAIN`) ve değer dengesi: rakibin puanı (aynı hesap, kendi otomatik öncelikleriyle) ≥ −`valueMargin`
+  (varsayılan 0.5, kaydırıcı 0–3; `fp.suggestOppMargin`). Rakibin kazanması şart değil: aynı önceliklerle ortalama değişimi sıfır toplamlıdır.
+  Önceki 0–100 yüzdelik değer dengesi kaldırıldı (yıldız ile iyi oyuncu arasındaki farkı küçük gösterdiği için rakibi çok kaybettiren takaslar
+  geçiyordu); `playerValues` (0–100) ve paket değeri (en iyi + ikincinin yarısı + üçüncünün çeyreği) kartta sadece bilgi.
+  Sıra: benim puanım, sonra rakibin puanı. Kabul ihtimali = `σ(1.8·rakip puanı + 0.4)`, %5–95 (0 → ~%60, −0.5 → ~%38).
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.

@@ -29,12 +29,11 @@ export function rankHeat(rank: number, n: number): string {
   return ''
 }
 
-/** Lig sırası değişimine göre ton (takas öneri kartı): 2+ sıra yükseliş en koyu yeşil, düşüş kırmızı, değişmezse renksiz */
-export function rankMoveHeat(before: number, after: number): string {
-  const d = before - after
-  if (d >= 2) return 'fp-heat-p2'
-  if (d === 1) return 'fp-heat-p1'
-  if (d === -1) return 'fp-heat-n1'
-  if (d <= -2) return 'fp-heat-n2'
+/** Takas öneri kartı: kategori puanına göre ton (ortalama değişimi / takımlar arası tipik fark); ±0.5 ve üstü koyu, çok küçükse renksiz */
+export function scoreHeat(score: number): string {
+  if (score >= 0.5) return 'fp-heat-p2'
+  if (score >= 0.05) return 'fp-heat-p1'
+  if (score <= -0.5) return 'fp-heat-n2'
+  if (score <= -0.05) return 'fp-heat-n1'
   return ''
 }

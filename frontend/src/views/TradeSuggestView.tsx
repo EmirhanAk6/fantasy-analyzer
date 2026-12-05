@@ -6,7 +6,7 @@ import { HeatStrip } from '../components/HeatStrip'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
-import { rankMoveHeat, stripValue } from '../lib/strip'
+import { scoreHeat, stripValue } from '../lib/strip'
 import {
   acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES,
   type CatChange, type Priorities, type Priority, type SuggestMode, type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
@@ -75,7 +75,8 @@ function useSuggestions(players: Player[], team: string, opts: SuggestOptions | 
   return { result: state.result, error: state.error, busy: state.id !== pending }
 }
 
-const fmtGain = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(Number.isInteger(v) ? 0 : 1)}`
+/** Puan: 1 ondalık; ±0.05'ten küçükse 0 */
+const fmtGain = (v: number) => (Math.abs(v) < 0.05 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}`)
 
 /** Kategori değeri farkı: yüzdelerde puan, A/T 2 basamak, diğerleri görünüme göre */
 function fmtDiff(ch: CatChange, cat: Cat, mode: SuggestMode): string {
@@ -97,7 +98,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   // Seçimler tarayıcıda hatırlanır (lig başına; kategori öncelikleri lig + takım başına)
   const [savedTeam, setSavedTeam] = useStoredState<Record<string, string>>('fp.suggestTeam', {})
   const [mode, setMode] = useStoredState<SuggestMode>('fp.suggestMode', 'avg')
-  const [valueMargin, setValueMargin] = useStoredState('fp.suggestValueMargin', DEFAULT_VALUE_MARGIN)
+  // Değer dengesi: rakip kendi ortalamalarında en fazla bu kadar puan kaybedebilir (eski fp.suggestValueMargin 0–100 ölçeğindeydi)
+  const [valueMargin, setValueMargin] = useStoredState('fp.suggestOppMargin', DEFAULT_VALUE_MARGIN)
   const [savedPriorities, setSavedPriorities] = useStoredState<Record<string, Priorities>>('fp.suggestPriority', {})
   const [untouchables, setUntouchables] = useStoredState<Record<string, number[]>>('fp.untouchable', {})
   const [opponents, setOpponents] = useStoredState<Record<string, string>>('fp.suggestOpp', {})
@@ -226,9 +228,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           <div className="row g-3 mt-1 align-items-center">
             <div className="col-md-6">
               <label className="form-label small mb-0" htmlFor="sgTol">
-                Değer dengesi: rakibin aldığı oyuncular, verdiklerinden en fazla <strong>{valueMargin}</strong> puan düşük olabilir
+                Değer dengesi: rakip kendi kategori ortalamalarında en fazla <strong>{valueMargin.toFixed(1)}</strong> puan kaybedebilir
               </label>
-              <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={1} value={valueMargin}
+              <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={0.1} value={valueMargin}
                 style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
                 onChange={(e) => setValueMargin(Number(e.target.value))} />
             </div>
@@ -250,15 +252,16 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           )}
           <details className="small text-secondary mt-2">
             <summary>Nasıl hesaplanıyor?</summary>
-            Her kategoride takımının ligdeki sırasına bakılır. Takasla kazandığın her sıra <strong>Normal</strong> kategoride 1 puan,
-            <strong>Öncelikli</strong> kategoride 2 puan; kaybettiğin sıra aynı miktarda eksi. <strong>Punt</strong> kategoriler sayılmaz.
-            Örnek: AST öncelikli ve 8.'likten 5.'liğe çıkıyorsun → +6; PTS'de 11.'den 12.'ye düşüyorsun → −1; toplam +5 puan.
-            Rakibin puanı aynı şekilde, onun bütün kategorileri Normal sayılarak (otomatik punt'ları hariç) hesaplanır; takas
-            <strong>iki taraf için de</strong> artıda olmalı. Ayrıca oyuncuların genel değeri (0–100) dengeli olmalı; pakette ikinci oyuncu
-            yarım, üçüncüsü çeyrek sayılır. Öneriler iki tarafın puanından küçük olana göre sıralanır. Takaslar 1 ile 3 oyuncu arası;
-            oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları ekler.
-            "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır (aksi hâlde serbest oyuncu eklemesi yüzünden 2-1'ler listeyi kaplar). Takas sonrası iki kadro da standart slotları doldurabilmeli.
-            Ortalamaya katılmayan (Σ ✗) oyuncular değer taşımaz.
+            Her kategoride takımının <strong>ortalaması</strong> (oyuncuların maç başı / son 15 gün / kalan sezon değerlerinin toplamı) takastan
+            önce ve sonra karşılaştırılır. Değişim, o kategoride ligdeki takımlar arasındaki tipik farka bölünür: <strong>1 puan</strong> = takımlar
+            arasındaki tipik fark kadar iyileşme. Böylece AST'deki +2 ile FG%'deki +0.5 puan aynı ölçüye gelir. <strong>Öncelikli</strong> kategori
+            2 katı sayılır, <strong>Punt</strong> sayılmaz, TOV'da azalış artıdır. Örnek: takımların AST'leri arasında tipik fark 2.5, takas AST'ni
+            2.0 artırıyor → +0.8; öncelikliyse +1.6. Kartta "Sen" bu puanların toplamıdır; öneriler buna göre sıralanır. <strong>Değer dengesi:</strong>
+            rakibin puanı aynı şekilde (bütün kategorileri Normal, kendi otomatik punt'ları hariç) hesaplanır; rakip en fazla kaydırıcıdaki kadar
+            kaybedebilir. Kabul ihtimali rakibin puanından tahmin edilir. Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
+            arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
+            ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
+            Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. Oyuncu yanındaki 0–100 değer genel bilgi içindir.
           </details>
         </div>
       </div>
@@ -308,8 +311,8 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
       <div className="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
         <span>↔ <strong>{s.opponent}</strong> <span className="text-secondary small">({s.give.length} ver · {s.get.length} al)</span></span>
         <span className="d-flex gap-1 flex-wrap">
-          <span className="fp-win small" title="Senin puanın: kazandığın sıralar (öncelikli kategoride ×2, punt sayılmaz)">Sen {fmtGain(s.gainMe)} puan</span>
-          <span className="badge text-bg-info" title="Rakibin puanı: kazandığı sıralar (kendi otomatik punt'ları hariç)">
+          <span className="fp-win small" title="Senin puanın: kategori ortalamalarındaki değişim, takımlar arası tipik farka göre (öncelikli ×2, punt sayılmaz)">Sen {fmtGain(s.gainMe)} puan</span>
+          <span className="badge text-bg-info" title="Rakibin puanı: kendi kategori ortalamalarındaki değişim (otomatik punt'ları hariç); değer dengesi bunu sınırlar">
             Rakip {fmtGain(s.gainOpp)} puan
           </span>
           <span className={`badge ${acceptCls}`} title="Tahmini kabul ihtimali: rakibin sıra kazancı ve değer dengesinden">
@@ -340,7 +343,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
         <div className="table-responsive d-none d-lg-block">
         <table className="table table-sm small text-center mt-2 mb-0">
           <thead>
-            <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th><th title="Sıra değişimi × öncelik (öncelikli 2, normal 1, punt 0)">Puan</th></tr>
+            <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th><th title="Ortalama değişimi / ligdeki takımlar arası tipik fark × öncelik (öncelikli 2, normal 1, punt 0)">Puan</th></tr>
           </thead>
           <tbody>
             {cats.map((c) => {
@@ -349,7 +352,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
               const w = weights[c] ?? 1
               const off = w === 0
               const up = ch.rankAfter < ch.rankBefore, down = ch.rankAfter > ch.rankBefore
-              const pts = w * (ch.rankBefore - ch.rankAfter)
+              const pts = ch.score
               return (
                 <tr key={c} className={off ? 'opacity-50' : ''}>
                   <td className="text-start fw-bold" title={off ? 'Punt: hesaba katılmıyor' : CAT_TITLE[c]}>{w > 1 ? '★ ' : ''}{CAT_LABEL[c]}{off ? ' (punt)' : ''}</td>
@@ -359,7 +362,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
                   <td className={up ? 'text-success fw-bold' : down ? 'text-danger' : 'text-secondary'}>
                     {ch.rankBefore}. → {ch.rankAfter}.{up ? ' ▲' : down ? ' ▼' : ''}
                   </td>
-                  <td className={pts > 0 ? 'text-success fw-bold' : pts < 0 ? 'text-danger' : 'text-secondary'}>{pts ? fmtGain(pts) : '–'}</td>
+                  <td className={pts >= 0.05 ? 'text-success fw-bold' : pts <= -0.05 ? 'text-danger' : 'text-secondary'}>{off ? '–' : fmtGain(pts)}</td>
                 </tr>
               )
             })}
@@ -369,7 +372,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen }: {
         <OpponentGains s={s} cats={cats} />
         {s.why.length > 0 && (
           <div className="small text-secondary mt-2">
-            Neden? <strong className="text-body">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> sıralaması yükseliyor.
+            Neden? En çok <strong className="text-body">{s.why.map((c) => CAT_LABEL[c]).join(' ve ')}</strong> ortalaması iyileşiyor.
           </div>
         )}
       </div>
@@ -385,15 +388,15 @@ function MobileChanges({ s, cats, weights, mode }: { s: Suggestion; cats: Cat[];
   const shown = cats.filter((c) => s.changesMe[c])
   return (
     <div className="d-lg-none mt-2">
-      <div className="small text-secondary mb-1">Takas sonrası ortalama ve lig sırası</div>
+      <div className="small text-secondary mb-1">Takas sonrası ortalama ve lig sırası (renk: puan)</div>
       <HeatStrip labels={shown.map((c) => `${(weights[c] ?? 1) > 1 ? '★' : ''}${CAT_LABEL[c]}`)} cells={shown.map((c) => {
         const ch = s.changesMe[c]!
         return {
           key: c,
           value: <>{stripValue(ch.after, c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{ch.rankBefore}→{ch.rankAfter}</span></>,
-          cls: rankMoveHeat(ch.rankBefore, ch.rankAfter),
+          cls: scoreHeat(ch.score),
           dim: (weights[c] ?? 1) === 0,
-          title: `${CAT_LABEL[c]}: ${fmtCat(ch.before, c, mode)} → ${fmtCat(ch.after, c, mode)} (${fmtDiff(ch, c, mode)}), sıra ${ch.rankBefore}. → ${ch.rankAfter}.`,
+          title: `${CAT_LABEL[c]}: ${fmtCat(ch.before, c, mode)} → ${fmtCat(ch.after, c, mode)} (${fmtDiff(ch, c, mode)}), puan ${fmtGain(ch.score)}, sıra ${ch.rankBefore}. → ${ch.rankAfter}.`,
         }
       })} />
     </div>

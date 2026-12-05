@@ -58,13 +58,13 @@ describe('ağırlık ve kabul', () => {
   })
 
 
-  it('kabul ihtimali rakibin sıra kazancı ve değer farkıyla', () => {
-    // Rakip 2 sıra kazanıyor, değer eşit → yarı yarıya; uçlar %5–95
-    expect(acceptProb(2)).toBeCloseTo(0.5)
-    expect(acceptLabel(acceptProb(4))).toBe('Yüksek')
-    expect(acceptLabel(acceptProb(0.5))).toBe('Düşük')
-    expect(acceptProb(50, 50)).toBe(0.95)
-    expect(acceptProb(0, -50)).toBe(0.05)
+  it('kabul ihtimali rakibin puanından', () => {
+    // Rakip bir şey kaybetmiyor → orta-yüksek; 0.5 puan kaybı düşük, 0.5 kazanç yüksek; uçlar %5–95
+    expect(acceptProb(0)).toBeCloseTo(0.6, 1)
+    expect(acceptLabel(acceptProb(-0.5))).toBe('Düşük')
+    expect(acceptLabel(acceptProb(0.5))).toBe('Yüksek')
+    expect(acceptProb(50)).toBe(0.95)
+    expect(acceptProb(-50)).toBe(0.05)
   })
 })
 
@@ -82,10 +82,6 @@ describe('genel değer', () => {
     expect(v2.get(highVol.PLAYER_ID)!).toBeGreaterThan(v2.get(lowVol.PLAYER_ID)!)
   })
 
-  it('kabul ihtimali değer farkıyla değişir', () => {
-    expect(acceptProb(1, 10)).toBeGreaterThan(acceptProb(1, 0))
-    expect(acceptProb(1, -10)).toBeLessThan(acceptProb(1, 0))
-  })
 })
 
 describe('suggestTrades', () => {
@@ -107,18 +103,17 @@ describe('suggestTrades', () => {
     for (const c of r.cats) expect([0, 1]).toContain(r.needs.weights[c])
   })
 
-  it('iki tarafın da kazandığı ribaund ↔ asist takası öne çıkar', () => {
+  it('asist ihtiyacını kapatan ribaund ↔ asist takası öne çıkar', () => {
     const players = league()
     const r = suggestTrades(players, 'Ben', { mode: 'ros', opponent: 'Rakip' })
     expect(r.items.length).toBeGreaterThan(0)
     const top = r.items[0]
     expect(top.opponent).toBe('Rakip')
     expect(top.gainMe).toBeGreaterThan(0)
-    expect(top.gainOpp).toBeGreaterThanOrEqual(-0.5)
     expect(top.changesMe.AST!.after!).toBeGreaterThan(top.changesMe.AST!.before!)
-    // Kazanç = Σ ağırlık × sıra yükselişi
-    const expected = r.cats.reduce((s, c) => s + (r.weights[c] ?? 1) * (top.changesMe[c]!.rankBefore - top.changesMe[c]!.rankAfter), 0)
-    expect(top.gainMe).toBeCloseTo(expected, 2)
+    // Puan = kategori puanlarının toplamı (ortalama değişimi / takımlar arası tipik fark × öncelik)
+    const expected = r.cats.reduce((s, c) => s + top.changesMe[c]!.score, 0)
+    expect(top.gainMe).toBeCloseTo(expected, 1)
     // Sıralama kazanca göre
     for (let i = 1; i < r.items.length; i++) expect(r.items[i - 1].gainMe).toBeGreaterThanOrEqual(r.items[i].gainMe)
   })
@@ -149,13 +144,14 @@ describe('suggestTrades', () => {
     const mine = players.filter((p) => p.FANTASY_TEAM === 'Ben').map((p) => p.PLAYER_ID)
     const r = suggestTrades(players, 'Ben', { mode: 'ros', untouchable: mine.slice(0, 5) })
     for (const s of r.items) for (const p of s.give) expect(mine.slice(0, 5)).not.toContain(p.PLAYER_ID)
-    // İki taraf da kazanır, değer dengesi korunur
+    // Ben kazanırım, değer dengesi korunur (rakibin puanı şart değil)
     for (const s of r.items) {
-      expect(s.gainOpp).toBeGreaterThan(0)
-      expect(s.valueGive).toBeGreaterThanOrEqual(s.valueGet - 5 - 1)
+      expect(s.gainMe).toBeGreaterThan(0)
+      // Değer dengesi: rakip en fazla 0.5 puan kaybeder (varsayılan)
+      expect(s.gainOpp).toBeGreaterThanOrEqual(-0.5 - 0.01)
     }
     const strict = suggestTrades(players, 'Ben', { mode: 'ros', valueMargin: 0 })
-    for (const s of strict.items) expect(s.valueGive).toBeGreaterThanOrEqual(s.valueGet - 1)
+    for (const s of strict.items) expect(s.gainOpp).toBeGreaterThanOrEqual(-0.01)
   })
 
   it('2-1: kadrosu azalan takım serbest oyuncu ekler, artan bırakır', () => {
