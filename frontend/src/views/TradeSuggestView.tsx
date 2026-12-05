@@ -190,12 +190,15 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
                 <div key={c} className="col-6 col-md-4 col-xl-2">
                   <div className="border rounded p-2 h-100">
                     <div className="d-flex justify-content-between align-items-center small">
-                      <span className="fw-bold" title={CAT_TITLE[c]}>{CAT_LABEL[c]}</span>
-                      {rank !== undefined && <span className="text-secondary" title="Ligdeki sıra (takas öncesi)">#{rank}</span>}
+                      <span>
+                        <span className="fw-bold" title={CAT_TITLE[c]}>{CAT_LABEL[c]}</span>
+                        {rank !== undefined && <span className="text-secondary ms-2" title="Ligdeki sıra (takas öncesi)">{rank}. sıra</span>}
+                      </span>
                       <button className={`btn btn-sm py-0 px-1 btn-outline-danger ${punted ? 'active' : ''}`} onClick={() => togglePunt(c)}
                         title="Punt: bu kategori hesaba katılmaz">Punt</button>
                     </div>
-                    <input type="range" className="form-range" min={0} max={MAX_WEIGHT} step={0.1} value={w}
+                    <input type="range" className={`form-range ${punted ? 'fp-range-off' : ''}`} min={0} max={MAX_WEIGHT} step={0.1} value={w}
+                      style={{ '--p': `${(w / MAX_WEIGHT) * 100}%` } as React.CSSProperties}
                       aria-label={`${CAT_LABEL[c]} ağırlığı`} onChange={(e) => setWeight(c, Number(e.target.value))} />
                     <div className="d-flex justify-content-between small">
                       <span className={punted ? 'text-danger' : ''}>{punted ? 'punt' : `× ${w.toFixed(1)}`}</span>
@@ -213,6 +216,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
                 Değer dengesi: rakibin aldığı oyuncular, verdiklerinden en fazla <strong>{valueMargin}</strong> puan düşük olabilir
               </label>
               <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={1} value={valueMargin}
+                style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
                 onChange={(e) => setValueMargin(Number(e.target.value))} />
             </div>
             <div className="col-md-6 text-md-end">

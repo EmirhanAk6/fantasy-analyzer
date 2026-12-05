@@ -44,6 +44,7 @@
   --fp-heat-p1-bg: #134e4a; --fp-heat-p1: #ccfbf1;
   --fp-heat-n1-bg: #3b1722; --fp-heat-n1: #fecdd3;
   --fp-heat-n2-bg: #5b1d2e; --fp-heat-n2: #ffe4e6;
+  --fp-track: #2f4243;
 }
 
 [data-bs-theme='light'] {
@@ -71,6 +72,7 @@
   --fp-heat-p1-bg: #d5f5f0; --fp-heat-p1: #0f5f57;
   --fp-heat-n1-bg: #ffe4e9; --fp-heat-n1: #9f1239;
   --fp-heat-n2-bg: #fecdd6; --fp-heat-n2: #881337;
+  --fp-track: #cfdbd9;
 }
 
 body { font-family: var(--fp-font); background: var(--bs-body-bg); color: var(--bs-body-color); }
@@ -78,6 +80,22 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .table { --bs-table-bg: transparent; }
 .table > :not(caption) > * > * { border-color: var(--bs-border-color); }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/* ---------- Kaydırıcı: Bootstrap'in izi kart zeminiyle aynı renkteydi (görünmüyordu); iz belirgin, dolu kısım ve tutamaç vurgu renginde.
+   --p: doluluk yüzdesi (bileşen verir; yoksa iz düz) ---------- */
+.form-range { --p: 0%; }
+.form-range::-webkit-slider-runnable-track { height: 6px; border-radius: 999px;
+  background: linear-gradient(to right, var(--fp-accent) var(--p), var(--fp-track) var(--p)); }
+.form-range::-moz-range-track { height: 6px; border-radius: 999px; background: var(--fp-track); }
+.form-range::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--fp-accent); }
+.form-range::-webkit-slider-thumb { margin-top: -5px; background: var(--fp-accent); border: 2px solid var(--fp-surface); }
+.form-range::-moz-range-thumb { background: var(--fp-accent); border: 2px solid var(--fp-surface); }
+.form-range::-webkit-slider-thumb:active, .form-range::-moz-range-thumb:active { background: var(--fp-accent-text); }
+.form-range:focus::-webkit-slider-thumb, .form-range:focus::-moz-range-thumb { box-shadow: 0 0 0 0.2rem var(--fp-accent-soft); }
+.form-range.fp-range-off::-webkit-slider-runnable-track { background: var(--fp-track); }
+.form-range.fp-range-off::-moz-range-progress { background: transparent; }
+.form-range.fp-range-off::-webkit-slider-thumb { background: var(--bs-secondary-color); }
+.form-range.fp-range-off::-moz-range-thumb { background: var(--bs-secondary-color); }
 
 /* ---------- Kartlar ---------- */
 .fp-card { background: var(--fp-surface); border: 1px solid var(--bs-border-color); border-radius: var(--fp-radius); }
