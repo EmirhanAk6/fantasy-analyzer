@@ -25,7 +25,13 @@ export const DEFAULT_VALUE_MARGIN = 5
 export const MAX_VALUE_MARGIN = 20
 /** Paket değerinde ikinci oyuncunun payı: iki vasat oyuncu bir yıldıza eşit sayılmaz */
 const SECOND_PLAYER_SHARE = 0.5
-export const MAX_WEIGHT = 2
+/** Kategori önceliği (3 seviye): öncelikli kategorideki bir sıra 2 puan, normalde 1, punt'ta 0 */
+export type Priority = 'high' | 'normal' | 'punt'
+export const PRIORITY_WEIGHT: Record<Priority, number> = { high: 2, normal: 1, punt: 0 }
+export const PRIORITIES: { id: Priority; label: string }[] = [
+  { id: 'high', label: 'Öncelikli' }, { id: 'normal', label: 'Normal' }, { id: 'punt', label: 'Punt' },
+]
+export type Priorities = Partial<Record<Cat, Priority>>
 /** 2'li kombinasyonlara girecek en değerli oyuncu sayısı (takım başına) */
 export const PAIR_POOL = 8
 /** 2-1 takaslarda denenecek en iyi serbest oyuncu sayısı */
@@ -127,10 +133,18 @@ function rankAmong(v: number, i: number, others: Float64Array[], sign: number): 
 
 // ---------- Otomatik ağırlık ve punt ----------
 
-/** Kategori sırasından ağırlık: ortadakiler (kazanılabilir) 1, en üst ve en alt 0.5'e yakın. */
-export function rankWeight(rank: number, n: number): number {
-  const mid = (n + 1) / 2
-  return Math.round((1 - 0.5 * Math.abs(rank - mid) / mid) * 100) / 100
+/** Kategorilerin öncelik seviyesi: kullanıcının seçimi, yoksa otomatik (otomatik punt'lar punt, diğerleri normal) */
+export function resolvePriorities(cats: Cat[], autoPuntCats: Cat[], chosen?: Priorities): Record<string, Priority> {
+  const out: Record<string, Priority> = {}
+  for (const c of cats) out[c] = chosen?.[c] ?? (autoPuntCats.includes(c) ? 'punt' : 'normal')
+  return out
+}
+
+/** Öncelik seviyelerinden hesapta kullanılan ağırlıklar (2 / 1 / 0) */
+export function priorityWeights(priorities: Record<string, Priority>): Weights {
+  const w: Weights = {}
+  for (const [c, p] of Object.entries(priorities)) w[c as Cat] = PRIORITY_WEIGHT[p]
+  return w
 }
 
 export interface TeamNeeds {
@@ -138,7 +152,7 @@ export interface TeamNeeds {
   ranks: Partial<Record<Cat, number>>
   /** Kategori → takımın değeri (ortalama / oran / kalan sezon toplamı) */
   values: Partial<Record<Cat, number | null>>
-  /** Otomatik ağırlıklar (punt'lar 0) */
+  /** Otomatik ağırlıklar: punt'lar 0, diğerleri 1 */
   weights: Weights
   punts: Cat[]
 }
@@ -175,7 +189,6 @@ function autoPunts(L: League, me: number): Cat[] {
 }
 
 function needsOf(L: League, me: number): TeamNeeds {
-  const n = L.vals.length
   const punts = autoPunts(L, me)
   const ranks: TeamNeeds['ranks'] = {}, values: TeamNeeds['values'] = {}, weights: Weights = {}
   const others = L.vals.filter((_, t) => t !== me)
@@ -184,7 +197,7 @@ function needsOf(L: League, me: number): TeamNeeds {
     const r = rankAmong(v, i, others, L.sign[i])
     ranks[c] = r
     values[c] = Number.isNaN(v) ? null : v
-    weights[c] = punts.includes(c) ? 0 : rankWeight(r, n)
+    weights[c] = punts.includes(c) ? 0 : 1
   })
   return { ranks, values, weights, punts }
 }

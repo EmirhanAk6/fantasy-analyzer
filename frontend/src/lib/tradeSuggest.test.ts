@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, rankWeight, suggestTrades, tradeKey, type Suggestion,
+  acceptLabel, acceptProb, filledSlots, pickDiverse, playerValues, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -49,11 +49,14 @@ describe('pozisyon', () => {
 })
 
 describe('ağırlık ve kabul', () => {
-  it('ortadaki sıra 1, uçlar 0.5 civarı', () => {
-    expect(rankWeight(6.5, 12)).toBe(1)
-    expect(rankWeight(1, 12)).toBeCloseTo(0.58, 2)
-    expect(rankWeight(12, 12)).toBeCloseTo(0.58, 2)
+  it('3 seviye öncelik: seçilmeyen kategori normal, otomatik punt punt; ağırlıklar 2 / 1 / 0', () => {
+    const p = resolvePriorities(['PTS', 'REB', 'AST', 'STL'], ['REB'], { AST: 'high', STL: 'punt' })
+    expect(p).toEqual({ PTS: 'normal', REB: 'punt', AST: 'high', STL: 'punt' })
+    expect(priorityWeights(p)).toEqual({ PTS: 1, REB: 0, AST: 2, STL: 0 })
+    // Kullanıcı otomatik punt'u geri açabilir
+    expect(resolvePriorities(['REB'], ['REB'], { REB: 'normal' })).toEqual({ REB: 'normal' })
   })
+
 
   it('kabul ihtimali rakibin sıra kazancı ve değer farkıyla', () => {
     // Rakip 2 sıra kazanıyor, değer eşit → yarı yarıya; uçlar %5–95
@@ -98,6 +101,11 @@ describe('suggestTrades', () => {
     const fa = [pl('Free Agent', 'G', { PTS: 12, AST: 8 }), pl('Free Agent', 'C', { REB: 9 })]
     return [...me, ...opp, ...others, ...fa]
   }
+
+  it('otomatik ağırlıklar küsuratsız: punt dışı her kategori 1', () => {
+    const r = suggestTrades(league(), 'Ben', { mode: 'avg' })
+    for (const c of r.cats) expect([0, 1]).toContain(r.needs.weights[c])
+  })
 
   it('iki tarafın da kazandığı ribaund ↔ asist takası öne çıkar', () => {
     const players = league()

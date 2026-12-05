@@ -73,7 +73,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestValueMargin`),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueMargin`),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
@@ -156,9 +156,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
   Kazanç = Σ ağırlık × lig sırasındaki yükseliş (diğer takımlar takas öncesi, karşı takım takas sonrası değerleriyle); sıra kazancı eşitse
-  ortalamadaki ağırlıklı göreli iyileşme (lig ortalamasına oranla) büyük olan önde. Seçili takımın ağırlıkları kullanıcıdan (kaydırıcı, 0–2),
-  açılışta otomatik: sıra r, N takım → `1 − 0.5·|r − (N+1)/2| / ((N+1)/2)`; otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin
-  std'sinin 1 katından fazla geride (en fazla 2), ağırlık 0. Rakibin ağırlıkları hep otomatik.
+  ortalamadaki ağırlıklı göreli iyileşme (lig ortalamasına oranla) büyük olan önde. Ağırlık = kategori önceliği, 3 seviye (`Priority`,
+  `PRIORITY_WEIGHT`): Öncelikli 2, Normal 1, Punt 0 (küsurat yok). Seçili takımda kullanıcı seçer (düğmeler, `resolvePriorities`/`priorityWeights`);
+  seçilmeyen kategori otomatik: otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin std'sinin 1 katından fazla geride
+  (en fazla 2) → Punt, diğerleri Normal. Rakibin öncelikleri hep otomatik (punt'ları 0, diğerleri 1). Kartta kategori başına puan = sıra değişimi × ağırlık.
   Adaylar: 1-1, 1-2, 2-1, 2-2 (2'liler takımın en değerli 8 oyuncusundan; dokunulmazlar verilmez). Kadro artan takım en zayıf 6 oyuncusundan
   birini bırakır, azalan en iyi 8 serbest oyuncudan birini ekler (en yüksek kazançlı ve pozisyonu geçen). Pozisyon: NBA pozisyonu (G/F/C)
   standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
