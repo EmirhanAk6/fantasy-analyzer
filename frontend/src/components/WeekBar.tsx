@@ -24,7 +24,7 @@ export function WeekBar({ leagueName, week, setWeek, currentWeek, updatedAt, onR
   }
 
   return (
-    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+    <div className="card fp-card mb-4">
       <div className="card-body py-2 d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div className="fw-bold">
           📅 {leagueName}{' '}
@@ -32,13 +32,13 @@ export function WeekBar({ leagueName, week, setWeek, currentWeek, updatedAt, onR
         </div>
         <form className="d-flex flex-wrap align-items-center gap-2" onSubmit={submit}>
           <div className="input-group input-group-sm" style={{ width: 150 }}>
-            <button className="btn btn-outline-light" type="button" title="Önceki hafta" onClick={() => shift(-1)}>‹</button>
-            <input className="form-control bg-dark text-white text-center" placeholder="Bu hafta" inputMode="numeric"
+            <button className="btn btn-outline-secondary" type="button" title="Önceki hafta" onClick={() => shift(-1)}>‹</button>
+            <input className="form-control text-center" placeholder="Bu hafta" inputMode="numeric"
               value={input} onChange={(e) => setInput(e.target.value)} aria-label="Hafta" />
-            <button className="btn btn-outline-light" type="button" title="Sonraki hafta" onClick={() => shift(1)}>›</button>
+            <button className="btn btn-outline-secondary" type="button" title="Sonraki hafta" onClick={() => shift(1)}>›</button>
           </div>
           <button className="btn btn-sm btn-primary" type="submit">Yenile</button>
-          {week && <button className="btn btn-sm btn-outline-light" type="button" onClick={() => setWeek('')}>Bu hafta</button>}
+          {week && <button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => setWeek('')}>Bu hafta</button>}
           {updatedAt > 0 && <small className="text-secondary">Güncellendi: {new Date(updatedAt).toLocaleTimeString('tr-TR')}</small>}
         </form>
       </div>

@@ -7,6 +7,7 @@ import { InjuryBadge, TrendBadge } from './Badges'
 import { ModeToggle } from './Filters'
 import { InclusionSwitch, InclusionToggle, RosterLimitSwitch } from './Inclusion'
 import { Modal } from './Modal'
+import { OpenPollButton } from './OpenPollButton'
 import { PlayerPhoto } from './PlayerPhoto'
 import { TradeImpact } from './TradeImpact'
 
@@ -121,7 +122,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
         {side('B', 'Takım B (Senin Verdiklerin)', 'text-danger', selB, teamB, zB)}
       </div>
       <div className="d-flex flex-wrap justify-content-center align-items-center gap-3 mt-3">
-        <ModeToggle variant="light" />
+        <ModeToggle />
         <InclusionSwitch id="incTrade" />
         <RosterLimitSwitch id="limitTrade" />
       </div>
@@ -177,6 +178,7 @@ export function TradeModal({ players, myTeamName }: { players: Player[]; myTeamN
           </div>
           <TradeImpact players={players} receive={tradeA} give={tradeB} myTeam={selB} otherTeam={selA} giveTo={giveTo}
             myTeamName={myTeamName} punts={punts} mode={mode} />
+          <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />
         </>
       )}
     </Modal>

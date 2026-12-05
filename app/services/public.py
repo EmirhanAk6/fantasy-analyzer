@@ -13,6 +13,7 @@ from datetime import date, timedelta
 import pandas as pd
 
 from app.config import (
+    GAME_LOG_LIMIT,
     PUBLIC_CHECK_SECONDS,
     PUBLISH_SHARED_ID,
     REQUEST_MAX_PENDING,
@@ -231,6 +232,22 @@ def player_injuries(player_id, days):
     data = _shared("history:injuries", required=False) or {}
     since = _since(days)
     return [r for r in data.get(str(player_id), []) if r["date"] >= since]
+
+
+def player_games(player_id, limit, league_id=None):
+    """Yayındaki maç kayıtları: ortak kayıt (herkes); eski yayıncı sadece oylama liginin kadrosunu lig altına yazıyordu."""
+    from app.services.game_logs import expand_season, limit_rows
+
+    if limit > GAME_LOG_LIMIT:  # tüm sezon (oyuncu penceresi); eski yayıncıda yoksa son maçlara düşer
+        season = get("season_games", PUBLISH_SHARED_ID, required=False)
+        if season is not None:
+            return limit_rows(expand_season(season, player_id), limit)
+    data = get("game_logs", PUBLISH_SHARED_ID, required=False)
+    if data is None and league_id:
+        data = get("game_logs", league_id, required=False)
+    if data is None:
+        raise NotPublished("Maç kayıtları henüz yayınlanmadı.")
+    return limit_rows(data.get(str(player_id)) or [], limit)
 
 
 def last_published():

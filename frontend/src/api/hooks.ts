@@ -1,9 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 
+import { readStorage, writeStorage } from '../lib/storage'
+import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
-  AppConfig, League, LeagueRequestStatus, MatchupList, PlayerHistory, PlayerInjuryHistory, PlayerList, TeamList,
+  AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
+  PlayerList, Poll, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -91,3 +94,92 @@ export const usePlayerInjuries = (playerId: number | null) =>
     enabled: playerId !== null,
     retry: false,
   })
+
+// ---------- Maç kayıtları ----------
+/** Son maçlar; `season` ile tüm sezon (oyuncu penceresi, limit = oynadığı maç). */
+export const usePlayerGames = (playerId: number | null, leagueId: string, enabled = true, season = false) =>
+  useQuery({
+    queryKey: ['playerGames', playerId, leagueId, season],
+    queryFn: () => apiGet<PlayerGames>(`/players/${playerId}/games`, { league_id: leagueId || null, limit: season ? 100 : null }),
+    enabled: enabled && playerId !== null,
+    staleTime: 10 * 60_000,
+    retry: false,
+  })
+
+// ---------- Takas oylaması ----------
+/** Cihaz kimliği: ilk istekte üretilip tarayıcıda saklanır (silinirse link bu cihazda çalışmaz; yönetici sıfırlar). */
+export function deviceId(): string {
+  let id = readStorage<string>('fp.deviceId', '')
+  if (!/^[A-Za-z0-9_-]{16,100}$/.test(id)) {
+    id = newDeviceId()
+    writeStorage('fp.deviceId', id)
+  }
+  return id
+}
+const voteHeaders = (token: string) => ({ 'X-Vote-Token': token, 'X-Device-Id': deviceId() })
+export const adminHeaders = (key: string) => ({ 'X-Admin-Key': key })
+const POLL_REFRESH_MS = 60_000
+
+export const useVoterMe = (token: string | null) =>
+  useQuery({
+    queryKey: ['voterMe', token],
+    queryFn: () => apiGet<VoterMe>('/vote/me', {}, voteHeaders(token!)),
+    enabled: !!token,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const usePoll = (pollId: number | null, token: string | null) =>
+  useQuery({
+    queryKey: ['poll', pollId, token],
+    queryFn: () => apiGet<Poll>(`/polls/${pollId}`, {}, voteHeaders(token!)),
+    enabled: pollId !== null && !!token,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const castVote = (pollId: number, token: string, vote: VoteChoice, reason: string) =>
+  apiPost<Poll>(`/polls/${pollId}/vote`, { vote, reason: reason.trim() || null }, voteHeaders(token))
+
+export const useManagers = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['managers', leagueId, adminKey],
+    queryFn: () => apiGet<{ items: Manager[] }>('/admin/managers', { league_id: leagueId }, adminHeaders(adminKey)).then((r) => r.items),
+    enabled: !!leagueId && !!adminKey,
+    retry: false,
+  })
+
+export const useAdminPolls = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['adminPolls', leagueId, adminKey],
+    queryFn: () => apiGet<{ items: Poll[] }>('/admin/polls', { league_id: leagueId }, adminHeaders(adminKey)).then((r) => r.items),
+    enabled: !!leagueId && !!adminKey,
+    refetchInterval: POLL_REFRESH_MS,
+    retry: false,
+  })
+
+export const saveManager = (adminKey: string, body: {
+  league_id: string; team_key: string; display_name: string | null; rotate?: boolean; reset_device?: boolean
+}) =>
+  apiPost<ManagerSaved>('/admin/managers', body, adminHeaders(adminKey))
+
+export const createPoll = (adminKey: string, body: {
+  league_id: string; team_a: string; team_b: string
+  players_a: { id: number; name: string }[]; players_b: { id: number; name: string }[]; snapshot: unknown
+  duration_hours: number
+}) => apiPost<Poll>('/admin/polls', body, adminHeaders(adminKey))
+
+export const cancelPoll = (adminKey: string, leagueId: string, pollId: number) =>
+  apiPost<Poll>(`/admin/polls/${pollId}/cancel?league_id=${encodeURIComponent(leagueId)}`, {}, adminHeaders(adminKey))
+
+export const useVoteRule = (leagueId: string, adminKey: string) =>
+  useQuery({
+    queryKey: ['voteRule', leagueId, adminKey],
+    queryFn: () => apiGet<VoteRule>('/admin/vote-rule', { league_id: leagueId }, adminHeaders(adminKey)),
+    enabled: !!leagueId && !!adminKey,
+    retry: false,
+  })
+
+/** rule null → varsayılana dön */
+export const saveVoteRule = (adminKey: string, leagueId: string, rule: RuleTier[] | null) =>
+  apiPost<VoteRule>('/admin/vote-rule', { league_id: leagueId, rule }, adminHeaders(adminKey))

@@ -3,15 +3,17 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 
 import { ApiError } from './api/client'
 import type { League } from './api/types'
-import { useConfig, useLeague, useLeagues, useMatchups, usePlayers } from './api/hooks'
+import { useConfig, useLeague, useLeagues, useMatchups, usePlayers, useVoterMe } from './api/hooks'
 import { Alert } from './components/Badges'
-import { NavBar, VIEW_HASH, type View } from './components/NavBar'
+import { BASE_VIEWS, NavBar, VIEW_HASH, VIEW_TEXT, type View } from './components/NavBar'
 import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
 import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
-import { useStoredState } from './lib/storage'
+import { readStorage, useStoredState, writeStorage } from './lib/storage'
+import { parseVoteHash, VOTE_HASH } from './lib/vote'
 import { useAppState } from './state'
 import { useUrlLeague } from './urlLeague'
+import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
 import { StartView } from './views/StartView'
@@ -21,6 +23,17 @@ import { TradeSuggestView } from './views/TradeSuggestView'
 const PlayerModal = lazy(() => import('./components/PlayerModal').then((m) => ({ default: m.PlayerModal })))
 import { MatchupsView } from './views/MatchupsView'
 import { PlayersView } from './views/PlayersView'
+import { VoteView } from './views/VoteView'
+
+// Kişisel oylama linki (#oylama/ANAHTAR): anahtar tarayıcıya kaydedilir, adresten silinir (ekran görüntüsüyle sızmasın)
+const captured = parseVoteHash(window.location.hash)
+if (captured) {
+  // Önceki link saklanır: yeni link bu cihazda reddedilirse (cihaz başka takıma bağlı) kendi linkine dönülebilsin
+  const previous = readStorage<string | null>('fp.voteToken', null)
+  if (previous && previous !== captured) writeStorage('fp.voteTokenPrev', previous)
+  writeStorage('fp.voteToken', captured)
+  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#${VOTE_HASH}`)
+}
 
 function viewFromHash(): View {
   const h = window.location.hash.slice(1)
@@ -47,7 +60,17 @@ export default function App() {
   const players = usePlayers(leagueId, ready)
   // Ligin kategorileri (ör. 3P% ve DD'li lig) tüm tablolara ve takas hesabına uygulanır
   useEffect(() => { if (players.data) setLeagueCats(players.data.categories) }, [players.data, setLeagueCats])
-  const matchups = useMatchups(ready ? leagueId : '', week, view === 'matchups' || view === 'compare')
+  const weekly = view === 'matchups' || view === 'compare'
+  const matchups = useMatchups(ready ? leagueId : '', week, weekly)
+  // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde
+  const voteEnabled = !!leagueId && !!config.data?.vote_league_ids?.includes(leagueId)
+  const [voteToken, setVoteToken] = useStoredState<string | null>('fp.voteToken', null)
+  const views: View[] = voteEnabled
+    ? [...BASE_VIEWS, 'vote', ...(readStorage('fp.adminKey', '') || view === 'admin' ? ['admin' as View] : [])]
+    : BASE_VIEWS
+  // Oyunu bekleyen oylama sayısı (menüde rozet)
+  const voter = useVoterMe(voteEnabled ? voteToken : null)
+  const waitingVotes = voter.data?.league_id === leagueId ? voter.data.polls.filter((p) => p.can_vote).length : 0
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
   const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
@@ -135,9 +158,10 @@ export default function App() {
 
   return (
     <>
-      <NavBar view={view} leagues={navLeagues} isPublic={isPublic} leagueName={leagueName}
-        onSelectLeague={isPublic ? openLeague : undefined} showViews={!gate} />
-      <div className="container-fluid px-4 pb-4">
+      <div className="fp-shell">
+      <NavBar view={view} views={views} leagues={navLeagues} isPublic={isPublic} leagueName={leagueName}
+        onSelectLeague={isPublic ? openLeague : undefined} showViews={!gate} badges={{ vote: waitingVotes }} />
+      <main className="fp-main">
         {gate}
         {!gate && <>
         {leagues.error && !isPublic && (
@@ -148,6 +172,7 @@ export default function App() {
           </Alert>
         )}
 
+        {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
         {view === 'suggest' && (
@@ -155,7 +180,13 @@ export default function App() {
             myTeamName={league?.my_team_name ?? null} />
         )}
 
-        {(view === 'matchups' || view === 'compare') && (
+        {(view === 'vote' || view === 'admin') && (
+          !voteEnabled ? <Alert kind="info">Bu ligde takas oylaması kapalı.</Alert>
+            : view === 'vote' ? <VoteView token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
+            : <AdminView leagueId={leagueId} />
+        )}
+
+        {weekly && (
           leagueId ? (
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}
@@ -166,6 +197,7 @@ export default function App() {
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}
         </>}
+      </main>
       </div>
 
       {tradeOpen && !gate && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}

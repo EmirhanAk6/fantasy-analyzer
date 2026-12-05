@@ -117,6 +117,33 @@ REQUEST_PER_IP_HOUR = 10               # bir adresten saatte en fazla yeni istek
 REQUEST_MAX_PENDING = 30               # kuyrukta en fazla bekleyen istek
 REQUEST_MAX_TOTAL = 300                # toplam istek sınırı (Supabase ücretsiz plan alanı için)
 
+# ---------- Maç kayıtları ----------
+GAME_LOG_CACHE_SECONDS = STATS_CACHE_SECONDS  # bu sezonun maç kayıtları (oynama oranı da kullanır)
+GAME_LOG_LIMIT = 10                    # oyuncu başına yayına giden / gösterilen en fazla maç
+GAME_LOG_SEASON_LIMIT = 100            # oyuncu penceresinde tüm sezon (oynadığı maç; ayrı, sıkıştırılmış yayın kaydı)
+
+# ---------- Takas oylaması (sadece VOTE_LEAGUE_ID'deki liglerde) ----------
+# VOTE_LEAGUE_ID: virgülle ayrılmış lig ID'leri (ör. 37808). Hem bilgisayardaki .env'de (maç kayıtları yayına gitsin)
+# hem Render'da (oylama açılsın) ayarlanır. ADMIN_KEY: sadece Render'da; oylama açma ve link yönetimi için.
+# Geçme kuralı (kademeli): 24 saat dolunca ya da herkes oy verince KULLANILAN oy sayısına göre gereken onay.
+# Kullanılan oy ≥ min_votes olan ilk kademe geçerli (büyükten küçüğe). Yönetim sayfasından lig başına değiştirilebilir
+# (vote_settings tablosu); oylama açılırken o anki kural oylamaya sabitlenir.
+VOTE_DEFAULT_RULE = [
+    {"min_votes": 9, "approvals": 4},   # 9-10 oy → en az 4 onay
+    {"min_votes": 6, "approvals": 3},   # 6-8 oy → en az 3 onay
+    {"min_votes": 0, "approvals": 2},   # 5 ve altı → en az 2 onay
+]
+VOTE_RULE_MAX_TIERS = 6
+VOTE_RULE_MAX_VALUE = 30
+VOTE_DURATION_SECONDS = 24 * 3600      # varsayılan oylama süresi (yönetici açarken değiştirebilir)
+VOTE_DURATION_MIN_HOURS = 1
+VOTE_DURATION_MAX_HOURS = 168          # en fazla 7 gün
+VOTE_REASON_MAX = 280                  # gerekçe uzunluğu
+VOTE_TOKEN_BYTES = 24                  # kişisel link anahtarı (base64url ~32 karakter)
+VOTE_MAX_OPEN_POLLS = 20               # aynı anda en fazla açık oylama
+VOTE_SNAPSHOT_MAX_BYTES = 200_000      # oylama açılırken gönderilen anlık görüntü sınırı
+VOTE_ADMIN_FAIL_LIMIT = 10             # bir adresten saatte en fazla hatalı yönetici anahtarı
+
 
 def get_env(key, default=None):
     """Önce ortam değişkeni, sonra .env dosyası."""
@@ -132,6 +159,27 @@ def get_env(key, default=None):
     except FileNotFoundError:
         pass
     return default
+
+
+def _id_list(value):
+    out = []
+    for x in (value or "").split(","):
+        x = x.strip()
+        if x.isdigit() and x not in out:
+            out.append(x)
+    return out
+
+
+@cache
+def vote_league_ids():
+    """Takas oylamasının açık olduğu ligler (VOTE_LEAGUE_ID, virgülle ayrılmış)."""
+    return tuple(_id_list(get_env("VOTE_LEAGUE_ID")))
+
+
+@cache
+def admin_key():
+    """Oylama yöneticisi anahtarı (ADMIN_KEY). Boşsa yönetici uçları kapalıdır."""
+    return (get_env("ADMIN_KEY") or "").strip()
 
 
 @cache  # her istekte .env okunmasın; değişiklik sunucu yeniden başlatılınca geçerli olur

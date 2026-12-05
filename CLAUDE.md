@@ -12,7 +12,7 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
 - Veri kaynakları:
-  - `nba_api` → oyuncu/takım istatistikleri, pozisyonlar (`PlayerIndex`: G, F, C, G-F ...), maç kayıtları ve sezon takvimi (stats.nba.com)
+  - `nba_api` → oyuncu/takım istatistikleri, pozisyonlar (`PlayerIndex`: G, F, C, G-F ...), maç kayıtları (kutu skorlar) ve sezon takvimi (stats.nba.com)
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Yahoo "redzone" JSON'u (`pub-api.fantasysports.yahoo.com/fantasy/v3/redzone/nba`) + canlı maç akışı
@@ -20,6 +20,9 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
 - Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
+  Tema `frontend/src/theme.css`: açık/koyu (`html[data-bs-theme]`, `lib/theme.ts`, `fp.theme`; yoksa sistem tercihi), teal vurgu (`--fp-accent`,
+  `.btn-accent`), Z ısı tonları (`.fp-heat-*`, `stats.heatClass`), yazı tipleri Inter + Barlow Condensed (`@fontsource`, npm; CSP yüzünden CDN yok).
+  Sabit koyu sınıflar (`bg-dark`, `table-dark`, `text-white`, `btn-outline-light`) kullanılmaz: renkler tema değişkenlerinden.
   Derleme çıktısı `frontend/dist` FastAPI tarafından sunulur; CDN kullanılmaz.
 
 ## Mimari
@@ -33,11 +36,16 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/services/` – `players` (Z-skor, ROS, form tablosu; `apply_categories` lige göre toplam Z), `availability` (oynama oranı, kalan sezon maç tahmini), `categories` (ligin kategorileri), `injuries`, `rosters` (kaynak sırası + varsayılan lig + DB yedeği),
   `teams` (takım toplamları), `matchups`, `leagues`, `season`, `names` (isim eşleştirme), `cache` (TTLCache)
 - `app/db/` – `session` (bağlantı, `DATABASE_URL`), `models` (tablolar), `queries` (okuma), `upsert`, `migrate` (CLI)
+- `app/services/game_logs.py` – bu sezonun kutu skorları (`nba_stats.player_box_scores`, tek çağrı; oynama oranı da kullanır), oyuncu başına son maçlar
+  (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
+  her takım kendi döneminde; `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir (`limit_rows`); arayüzde art arda
+  oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
+- `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
 - Yayın: `app/services/publish.py` (yayıncı: bilgisayardaki panel `PUBLISH_LEAGUE_ID`'deki ligleri (virgülle ayrılmış) `PUBLISH_DATABASE_URL`'e 15 dk'da bir,
   sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
-  her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
+  ortak kayıtta oyuncu tablosundaki herkesin son 10 maçı `game_logs` ve tüm sezonu `season_games` (sıkıştırılmış: `cols` + satır dizileri); her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
   veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar (`PUBLISH_FEATURED_LEAGUE_ID`) başlangıç sayfasında/menüde listelenir,
   `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
@@ -50,14 +58,27 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `tradeSuggest.ts` takas önerileri, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-onerileri`
+  - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
+    (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
+    `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
+    dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
+  - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
+    ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
+    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") ve oylama ekranında da aynı bileşen
+  - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
+    (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestValueMargin`)
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestWeights`: `lig|takım` → ağırlıklar; `fp.suggestMode`, `fp.suggestValueMargin`),
+    tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
+    yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
 - `baslat.bat` – Windows'ta sunucuyu başlatır
+- `frontend/public/` – kökten sunulan simgeler ve manifest (iOS `apple-touch-icon.png`); sunucu sadece `main.ROOT_FILES` listesini verir
 
 ## Komutlar
 - Kurulum: `pip install -r requirements.txt` (test için ayrıca `requirements-dev.txt`)
@@ -86,6 +107,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/leagues/{league_id}/rosters | /teams | /matchups?week=`
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
+- `GET /api/v1/players/{id}/games?league_id=&limit=` → son maçlar, yeniden eskiye; `limit` oynadığı maç (en fazla 100 = tüm sezon,
+  `GAME_LOG_SEASON_LIMIT`). Yayında 10'a kadar `game_logs`, üstü `season_games` kaydından (yoksa `game_logs`'a düşer)
+- Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
+  `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
+  yönetici (`POST /admin/polls` gövdesinde `duration_hours`; yönetici yanıtlarında `turnout`): `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
+  `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan)
 
 
 ## Önemli Mantık
@@ -120,6 +147,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   sezonun son 15 maçı (sadece geçmiş sezonlar; pencerede başlayan kapatma serileri sayılır), diğer maçlar. Geçmiş iki sezon gözlenen maça göre
   havuzlanır, lig ortalamasına 20 maçlık ağırlıkla çekilir; bu sezon geçmişi öncül alır (payı ≈ gözlenen / (gözlenen + 20)).
   Kalan takvim (`nba_stats.season_schedule`) maç maç dolaşılır: türün oranı uygulanır. Döküm sütunları `AV_*`.
+  Sakatın dönüşüne kalan maç `INJ_GAMES_LEFT`: takvimden, bugünden ESPN dönüş tarihine kadar takımın maçları (tarih yoksa / sezonu
+  kapattıysa / takvim yoksa null; arayüz o zaman yuvarlanmış `GP_MISSED_INJ`'e düşer, `lib/vote.ts gamesLeft`).
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
@@ -152,6 +181,21 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
 - **Kayıt (snapshot):** Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
   Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
+- **Takas oylaması (`services/votes.py`):** Kişisel link anahtarının sadece SHA-256 özeti saklanır. Oylamayı yönetici (`ADMIN_KEY`) açar;
+  seçmenler açılışta sabitlenir (ligdeki takımlar, takasın iki tarafı hariç). Takım kimliği Yahoo takım numarası (`team_id` ya da
+  `team_key`'in `.t.N` kısmı). Cihaz kilidi: link ilk açıldığı cihaza (`X-Device-Id` özeti, `league_managers.device_hash`) bağlanır, başka
+  cihazda 403; bir cihaz ligde tek takıma bağlı olabilir (`(league_id, device_hash)` benzersiz); yeni link ve "Cihazı sıfırla" bağı kaldırır.
+  Oyun geldiği adresin HMAC özeti (`poll_votes.ip_hash`, anahtar `ADMIN_KEY`) saklanır; aynı ağdan birden fazla takım oy verdiyse sonuçta
+  `same_network` işaretlenir, engellenmez (mobil operatör / aynı ev). Her takım bir kez oy verir (`poll_votes` birincil anahtar `(poll_id, team_key)`). Açıkken kimseye
+  (yöneticiye de) onay/veto sayıları ve kimin ne oy verdiği gösterilmez, sadece kullanılan oy sayısı ve kişinin kendi oyu.
+  Yönetici yanıtında (`admin=True`: `/admin/polls`, yönetici anahtarıyla `/polls/{id}`) ayrıca `turnout`: her seçmen için
+  oy kullandı mı + ne zaman (oyun içeriği yok); seçmenlere gitmez. Arayüzde `AdminView` → `Turnout`, `lib/vote.ts turnoutSplit`.
+  Bitiş: herkes oy verince ya da süre dolunca (yönetici açarken `duration_hours`, 1-168 saat, varsayılan 24; `OpenPollButton`) (istek geldiğinde kontrol edilir, zamanlayıcı yok). Geçme kuralı kademeli: bitişte
+  kullanılan oy sayısı ≥ `min_votes` olan ilk kademenin onayı gerekir (varsayılan `config.VOTE_DEFAULT_RULE`: 9+ → 4, 6+ → 3, 0+ → 2);
+  lig başına yönetimden değişir (`vote_settings`), açılışta `trade_polls.approval_rule`'a sabitlenir (kural yoksa eski sabit
+  `required_approvals`). Bitince `required_approvals` kesin değerle yazılır; açıkken yanıtta şu anki oy sayısıyla gereken onay.
+  Arayüz hesapları `lib/vote.ts` (`requiredFor`, `ruleText`, `ruleError`), düzenleyici `AdminView` → `RuleEditor`.
+  Anlık görüntü (oyuncu istatistikleri, son maçlar, sakatlıklar, lig sırası) oylama açılırken arayüzde (`lib/vote.ts buildSnapshot`) üretilir.
 - **Sezon:** Ekim ve sonrası yeni sezon sayılır (ör. Kasım 2026 → "2026-27"). Normal sezon bitişi ~12 Nisan.
 
 ## Kurallar
@@ -159,9 +203,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
   `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma. Tek istisna `Dockerfile` (Render konteyneri, yayın modu).
-- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET (tek istisna `POST /api/v1/league-requests`), adres başına istek sınırı,
-  `/api/docs` kapalı, yayında olmayan lig 404. Yahoo/NBA/ESPN'e bağlanan hiçbir kod yayın modunda çalışmamalı; yazma sadece
-  `league_requests` tablosuna (lig isteği). Buluta Yahoo dosyaları/çerezleri asla gitmez.
+- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET (istisnalar `POST /api/v1/league-requests` ve takas oylaması POST'ları,
+  `security.PUBLIC_POST_RE`), adres başına istek sınırı, `/api/docs` kapalı, yayında olmayan lig 404. Yahoo/NBA/ESPN'e bağlanan hiçbir
+  kod yayın modunda çalışmamalı; yazma sadece `league_requests` (lig isteği) ve oylama tablolarına (`league_managers`, `trade_polls`,
+  `poll_votes`; sadece `VOTE_LEAGUE_ID` liglerinde, kişisel link ya da `ADMIN_KEY` ile). Buluta Yahoo dosyaları/çerezleri asla gitmez.
   Yeni bir canlı veri ucu eklenirse yayın modu karşılığı (`public.py` + yayıncıda gönderilen kayıt) da eklenir.
 - CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).
 - Arayüz hesapları (`lib/`) saf fonksiyon olarak yazılır ve test edilir; bileşenler sadece gösterir.
@@ -186,6 +231,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 3. ✅ React + Vite + TypeScript arayüzü (eski `index.html` ve `/api/*` eski uçları kaldırıldı)
 4. ✅ Liglerin herkese açık yayını (Render + Supabase, veri bilgisayardan gönderilir, sitede lig menüsü)
 5. ✅ Başlangıç sayfası + ziyaretçinin ID ile açtığı herkese açık ligler (istek kuyruğu, bilgisayar işler)
+6. ✅ Takas oylaması (DÜZGÜN LİG): kişisel linkler, gizli oy, maç kayıtları ve sakatlık bilgisiyle
 
 ## Bilinen Eksikler / Notlar
 - `requirements.txt` sürüm sabitlemiyor.

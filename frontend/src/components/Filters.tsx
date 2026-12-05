@@ -64,16 +64,16 @@ export function CatThresholdFilters({ conditions, onChange }: { conditions: CatC
       ))}
       {chosen && (
         <form className="d-inline-flex align-items-center gap-1" onSubmit={(e) => { e.preventDefault(); add() }}>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={chosen} aria-label="Kategori"
+          <select className="form-select form-select-sm w-auto" value={chosen} aria-label="Kategori"
             onChange={(e) => { setCat(e.target.value as Cat); setOp('') }}>
             {cats.map((c) => <option key={c} value={c}>{CAT_LABEL[c]}</option>)}
           </select>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={chosenOp} aria-label="Yön"
+          <select className="form-select form-select-sm w-auto" value={chosenOp} aria-label="Yön"
             onChange={(e) => setOp(e.target.value as CatOp)}>
             <option value=">=">≥ en az</option>
             <option value="<=">≤ en fazla</option>
           </select>
-          <input type="text" inputMode="decimal" className="form-control form-control-sm bg-dark text-white" style={{ width: '5.5rem' }}
+          <input type="text" inputMode="decimal" className="form-control form-control-sm" style={{ width: '5.5rem' }}
             placeholder={isPct(chosen) ? 'ör. 48' : 'ör. 1.5'} value={value} onChange={(e) => setValue(e.target.value)}
             aria-label="Maç başı eşik" />
           <button type="submit" className="btn btn-sm btn-outline-info" disabled={value.trim() === ''}>+ Ekle</button>

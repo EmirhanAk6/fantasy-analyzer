@@ -4,8 +4,10 @@ import { useTeams } from '../api/hooks'
 import type { Cat, Player, TeamSummary } from '../api/types'
 import { bridgeText, CAT_LABEL, CAT_TITLE, fmtCat, leagueRows, rankColor, type TeamTotals } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
+import { rankHeat, stripValue } from '../lib/strip'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
+import { HeatStrip } from './HeatStrip'
 import { InclusionSwitch, RosterLimitSwitch } from './Inclusion'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
@@ -61,8 +63,8 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
   const n = rows.length
 
   return (
-    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
-      <button className="btn btn-link text-white text-decoration-none w-100 d-flex justify-content-between align-items-center px-3 py-3"
+    <div className="card fp-card mb-4">
+      <button className="btn btn-link text-body text-decoration-none w-100 d-flex justify-content-between align-items-center px-3 py-3"
         aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
         <h4 className="mb-0">
           🏆 Lig Karşılaştırması{' '}
@@ -98,8 +100,37 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
             <Alert small>NBA verisiyle eşleşmeyen {teams.data.unmatched.length} oyuncu: {teams.data.unmatched.join(', ')}</Alert>
           )}
           {leagueId && (
-            <div className="table-responsive">
-              <table className="table table-dark table-sm table-hover text-center align-middle mb-0">
+            <div className="d-lg-none">
+              <div className="d-flex flex-column gap-2">
+                {rows.map((r, i) => {
+                  const t = r.team
+                  return (
+                    <div key={t.TEAM} className="fp-strip-card">
+                      <div className="d-flex align-items-center gap-2 mb-2">
+                        <span className="fp-display fs-5 text-secondary" style={{ width: 22 }}>{i + 1}</span>
+                        <div className="flex-grow-1" style={{ minWidth: 0 }}>
+                          <div className="fw-semibold text-truncate">{t.TEAM}<TeamInjuryBadge injured={t.INJURED} /></div>
+                          <div className="small text-secondary">
+                            {t.RECORD ? `${t.RECORD} · ` : ''}{mode === 'ros' ? `~${Math.round(r.gpRos)} maç` : `${r.players} oyuncu`}
+                            {r.dropped.length > 0 && ` · ✂ ${r.dropped.length}`}
+                          </div>
+                        </div>
+                        <span className="fp-display fs-4 tabular" style={{ color: r.z >= 0 ? 'var(--fp-accent-text)' : 'var(--fp-bad)' }}>{r.z.toFixed(1)}</span>
+                      </div>
+                      <HeatStrip labels={cats.map((c) => CAT_LABEL[c])} cells={cats.map((c) => {
+                        const rank = num(r.ranks[c])
+                        return { key: c, value: <>{stripValue(r.values[c] ?? null, c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>#{rank}</span></>,
+                          cls: rankHeat(rank, n), dim: punts.includes(c), title: `${CAT_LABEL[c]}: ${cellValue(r.values[c], c, mode)} (#${rank})` }
+                      })} />
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+          {leagueId && (
+            <div className="table-responsive d-none d-lg-block">
+              <table className="table table-sm table-hover text-center align-middle mb-0">
                 <thead>
                   <tr>
                     <th>#</th><th className="text-start">Takım</th><th>Yahoo Sıra</th><th>W-L-T</th><th>Z</th>

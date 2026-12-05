@@ -22,6 +22,7 @@ from app.config import (
 )
 from app.services.cache import TTLCache
 from app.services.season import previous_season
+from app.services import game_logs
 from app.sources import nba_stats
 
 BUCKETS = ("b2b", "other", "end")
@@ -180,6 +181,17 @@ def remaining_types(full_schedule, played_dates, today):
     return [t for d, t in zip(full_schedule, types) if d >= today and d not in played_dates]
 
 
+def games_until_return(full_schedule, played_dates, today, return_date):
+    """Dönüş tarihine kadar takımın oynayacağı maç sayısı (bugün dahil, dönüş günü hariç). Tarih yoksa / okunamazsa None."""
+    if not isinstance(return_date, str) or not return_date:
+        return None
+    try:
+        ret = pd.Timestamp(return_date[:10]).date()
+    except ValueError:
+        return None
+    return sum(1 for d in full_schedule if today <= d < ret and d not in played_dates)
+
+
 def expected_games(types, missed, rates):
     """Kalan maçlarda beklenen maç: ilk `missed` maç (kesirli) sakatlıkla kaçar, kalanlara türün oranı uygulanır."""
     total = 0.0
@@ -226,7 +238,12 @@ def _current(season):
     if cached is not None:
         return cached
     played = team_schedules(nba_stats.team_game_logs(season))
-    obs = season_observations(nba_stats.player_game_logs(season), played, complete=False, ongoing=True)
+    try:  # takas oylamasının maç kayıtlarıyla aynı çağrı (önbellekte tek kopya)
+        logs = game_logs.season_box_scores(season)
+    except Exception as e:
+        print(f"{season} kutu skorları alınamadı, kısa maç kaydı deneniyor: {e}")
+        logs = nba_stats.player_game_logs(season)
+    obs = season_observations(logs, played, complete=False, ongoing=True)
     data = {"obs": obs, "played": played}
     _current_cache.set(data, season)
     return data
@@ -251,9 +268,12 @@ def apply_history_availability(df, season, today=None):
     b2b_share = all_obs["obs"]["b2b"] / seen if seen else 0.18
 
     cols = {k: [] for k in ("AVAILABILITY", "GP_ROS", "AV_B2B", "AV_OTHER", "AV_END",
-                            "AV_HIST_GP", "AV_HIST_TEAM_GP", "AV_SERIOUS_N", "AV_SERIOUS_GP")}
+                            "AV_HIST_GP", "AV_HIST_TEAM_GP", "AV_SERIOUS_N", "AV_SERIOUS_GP", "INJ_GAMES_LEFT")}
     empty = _empty_obs()
-    for pid, team, rem, missed in zip(df["PLAYER_ID"], df["TEAM_ID"], df["GP_REMAINING"], df["GP_MISSED_INJ"].fillna(0)):
+    statuses = df["INJ_STATUS"] if "INJ_STATUS" in df else pd.Series("", index=df.index)
+    returns = df["INJ_RETURN"] if "INJ_RETURN" in df else pd.Series(None, index=df.index, dtype=object)
+    for pid, team, rem, missed, status, ret in zip(df["PLAYER_ID"], df["TEAM_ID"], df["GP_REMAINING"],
+                                                   df["GP_MISSED_INJ"].fillna(0), statuses, returns):
         pid, team = int(pid), int(team) if pd.notna(team) else None
         past = merge_obs([s.get(pid, empty) for s in hist["past"]])
         rates = player_rates(past, cur["obs"].get(pid), avg, b2b_share)
@@ -277,6 +297,11 @@ def apply_history_availability(df, season, today=None):
         cols["AV_HIST_TEAM_GP"].append(past["team_games"])
         cols["AV_SERIOUS_N"].append(len(past["serious"]))
         cols["AV_SERIOUS_GP"].append(sum(past["serious"]))
+        # Sakatın dönüşüne kalan maç: takvimden kesin sayı (GP_MISSED_INJ gün × maç hızı tahminidir)
+        left = None
+        if status and status != "Out For Season" and full:
+            left = games_until_return(full, set(cur["played"].get(team, [])), today, ret)
+        cols["INJ_GAMES_LEFT"].append(left)
     for k, v in cols.items():
         df[k] = v
     return df

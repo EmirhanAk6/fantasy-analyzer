@@ -3,6 +3,11 @@ import { useMemo } from 'react'
 import type { MatchupList, MatchupTeam } from '../api/types'
 import { categoryRank, flip, headToHead, powerRanking, weekData, type HeadToHead, type Result } from '../lib/matchups'
 import { useStoredState } from '../lib/storage'
+import { stripValue } from '../lib/strip'
+import { HeatStrip } from '../components/HeatStrip'
+
+/** Şeritte sonuç rengi: kazanır teal, kaybeder gül, berabere nötr. */
+const resultHeat = (r: Result) => (r === 'W' ? 'fp-heat-p1' : r === 'L' ? 'fp-heat-n1' : '')
 
 const resultCls = (r: Result) =>
   r === 'W' ? 'text-success fw-bold' : r === 'L' ? 'text-danger' : r === 'T' ? 'text-warning' : 'text-secondary'
@@ -28,7 +33,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
 
   if (!me || teams.length < 2 || !cats.length) {
     return (
-      <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+      <div className="card fp-card mb-4">
         <div className="card-body text-secondary">Bu hafta için karşılaştırılacak eşleşme verisi yok. Üstteki çubuktan haftayı değiştirebilirsin.</div>
       </div>
     )
@@ -47,7 +52,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           {h.w > h.l ? <><strong>{me.name}</strong> kazanırdı</> : h.w < h.l ? <><strong>{opp.name}</strong> kazanırdı</> : 'Berabere biterdi'}
           {meTeam.opp === opp.team_key && <span className="badge bg-info text-dark ms-2">Gerçek rakip</span>}
         </div>
-        <table className="table table-dark table-sm text-center mb-0">
+        <table className="table table-sm text-center mb-0">
           <tbody>
             {cats.map((cat) => (
               <tr key={cat}>
@@ -76,8 +81,26 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           Herkese karşı: <span className="fs-6"><ScoreBadge h={{ w: mw, l: ml, t: mt }} /></span>
           <small className="text-secondary ms-2">(kategori bazında {W}-{L}-{T})</small>
         </div>
-        <div className="table-responsive">
-          <table className="table table-dark table-sm table-hover text-center align-middle mb-0 small">
+        {/* Telefon: rakip başına ısı şeridi (yatay kaydırma yok) */}
+        <div className="d-lg-none mb-2">
+          <div className="small fw-semibold mb-1">{me.name} <span className="text-secondary fw-normal">(senin değerlerin)</span></div>
+          <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: <>{stripValue(me.stats[c] ?? null)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span></> }))} />
+          <div className="d-flex flex-column gap-2 mt-3">
+            {rows.map(({ o, h }) => (
+              <div key={o.team_key} className="fp-strip-card">
+                <div className="d-flex align-items-center gap-2 mb-2 small">
+                  <strong className="text-truncate">{o.name}</strong>
+                  {meTeam.opp === o.team_key && <span className="badge bg-info text-dark">gerçek</span>}
+                  <span className="ms-auto"><ScoreBadge h={h} /></span>
+                </div>
+                <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: stripValue(o.stats[c] ?? null), cls: resultHeat(h.res[c]),
+                  title: `${me.name}: ${me.stats[c] ?? '-'} / ${o.name}: ${o.stats[c] ?? '-'}` }))} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="table-responsive d-none d-lg-block">
+          <table className="table table-sm table-hover text-center align-middle mb-0 small">
             <thead>
               <tr><th className="text-start">Rakip</th><th>Skor</th>{cats.map((c) => <th key={c}>{c}</th>)}</tr>
               <tr className="table-active">
@@ -107,18 +130,18 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
           </table>
         </div>
         <small className="text-secondary">
-          Renk {me.name} açısından: yeşil = kazanır, kırmızı = kaybeder, sarı = berabere. Hücrenin üzerine gelince iki değer görünür.
+          Renk {me.name} açısından: yeşil (teal) = kazanır, kırmızı = kaybeder, sarı/renksiz = berabere. Rakibin değerleri gösterilir.
         </small>
       </>
     )
   }
 
   return (
-    <div className="card bg-secondary bg-opacity-25 border-secondary text-white mb-4">
+    <div className="card fp-card mb-4">
       <div className="card-body">
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
           <h4 className="mb-0 me-2">🔍 Bu Haftanın Sonuçlarıyla Karşılaştır</h4>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={me.team_key} aria-label="Takımın"
+          <select className="form-select form-select-sm w-auto" value={me.team_key} aria-label="Takımın"
             onChange={(e) => {
               const t = teams.find((x) => x.team_key === e.target.value)
               if (t) setSavedName((s) => ({ ...s, [leagueId]: t.name }))
@@ -127,7 +150,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
             {teams.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
           </select>
           <span className="text-secondary">vs</span>
-          <select className="form-select form-select-sm bg-dark text-white w-auto" value={opp ? opp.team_key : '__ALL__'}
+          <select className="form-select form-select-sm w-auto" value={opp ? opp.team_key : '__ALL__'}
             onChange={(e) => setOppKey(e.target.value)} aria-label="Rakip">
             <option value="__ALL__">Tüm lig</option>
             {others.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
@@ -139,7 +162,7 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
             <div className="border border-secondary rounded p-2">
               <div className="fw-bold mb-1">📊 Haftanın güç sıralaması</div>
               <small className="text-secondary d-block mb-2">Herkes herkesle oynasaydı (maç W-L-T, kategori kazanma %)</small>
-              <table className="table table-dark table-sm mb-0 small align-middle">
+              <table className="table table-sm mb-0 small align-middle">
                 <tbody>
                   {ranking.map((r, i) => (
                     <tr key={r.team.team_key} className={r.team.team_key === me.team_key ? 'table-active fw-bold' : ''}>

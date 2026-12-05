@@ -4,6 +4,7 @@ Veri burada (Yahoo girişin ve nba_api ile) hesaplanır; bulut sadece okur. Böy
 buluta hiç çıkmaz ve stats.nba.com'un bulut sunucularını engellemesi sorun olmaz.
 Sadece içeriği değişen kayıtlar gönderilir. Oyuncu tablosu ve geçmiş liglerden bağımsızdır, bir kez
 PUBLISH_SHARED_ID altında gönderilir; her lig için sadece kadro, lig adı ve eşleşmeler gönderilir.
+Ortak kayıtlarda ayrıca oyuncu tablosundaki herkesin son maçları ("game_logs") gönderilir.
 
 .env:  PUBLISH_DATABASE_URL=<Supabase bağlantı adresi>   PUBLISH_LEAGUE_ID=37808,12345
 Elle:  python -m app.publish        (ilk kurulumda: python -m app.publish --migrate)
@@ -30,7 +31,7 @@ from app.config import (
 from app.db import published, queries
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import leagues, matchups
+from app.services import game_logs, leagues, matchups
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -84,10 +85,21 @@ def build_shared_payloads(include_history=False):
     """Liglerden bağımsız kayıtlar (oyuncu tablosu, geçmiş): {key: data}, {bölüm: hata}.
     Sahip takım (FANTASY_TEAM) burada yok; site her ligin kadrosuyla kendisi ekler."""
     payloads, errors = {}, {}
+    table = None
     try:
-        payloads["players"] = to_records(build_player_table().drop(columns=["NORM", "SHORT"]))
+        table = build_player_table()
+        payloads["players"] = to_records(table.drop(columns=["NORM", "SHORT"]))
     except Exception as e:
         errors["players"] = str(e)
+    if table is not None:
+        try:  # oyuncu tablosundaki herkesin son maçları (Oyuncular sekmesi ve takas oylaması)
+            payloads["game_logs"] = game_logs.recent_games(game_logs.season_box_scores(), table["PLAYER_ID"])
+        except Exception as e:
+            errors["game_logs"] = str(e)
+        try:  # oyuncu penceresi için tüm sezon (ayrı kayıt: Oyuncular sekmesi küçük kaydı indirir)
+            payloads["season_games"] = game_logs.season_games(game_logs.season_box_scores(), table["PLAYER_ID"])
+        except Exception as e:
+            errors["season_games"] = str(e)
     if include_history and db.enabled():
         try:
             payloads["history:players"] = queries.all_player_history(PUBLISH_HISTORY_DAYS)
@@ -118,6 +130,7 @@ def build_payloads(league_id, existing_keys=(), featured=False):
         payloads["rosters"] = {"rosters": rosters, "source": source}
     except Exception as e:
         errors["rosters"] = str(e)
+
 
     try:
         payloads["league"] = {"name": _league_name(league_id), "featured": featured}

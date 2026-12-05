@@ -83,7 +83,7 @@ SCOREBOARD = {
 def client(monkeypatch, tmp_path):
     import copy
 
-    from app.services import availability, injuries, leagues, matchups, players, rosters
+    from app.services import availability, game_logs, injuries, leagues, matchups, players, rosters
     from app.sources import espn, nba_stats, yahoo_redzone, yahoo_web
 
     def fake_player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
@@ -99,6 +99,8 @@ def client(monkeypatch, tmp_path):
 
     for name in ("player_game_logs", "team_game_logs", "season_schedule"):
         monkeypatch.setattr(nba_stats, name, no_game_logs)
+    # Kutu skorlar varsayılan olarak boş (yayında "game_logs" boş gider); test_game_logs.py kendi verisini verir
+    monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: pd.DataFrame(columns=nba_stats.BOX_COLS))
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
@@ -123,7 +125,7 @@ def client(monkeypatch, tmp_path):
     db.set_engine(None)
 
     from app.services import categories
-    for cache in (players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache):
+    for cache in (players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 
@@ -154,3 +156,49 @@ def db_client(client):
     yield client
     db.set_engine(None)
     engine.dispose()
+
+
+# ---------- Yayın (test_public.py, test_game_logs.py, test_votes.py) ----------
+@pytest.fixture
+def target(client, monkeypatch):
+    """Yayın veritabanı (bellek içi SQLite) ve 123 numaralı ligi gönderen yayıncı (leagues ile değiştirilebilir)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.db.models import Base
+    from app.services import publish
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Base.metadata.create_all(engine)
+    monkeypatch.setattr(publish, "target_url", lambda: "sqlite://")
+    leagues = ["123"]
+    monkeypatch.setattr(publish, "target_leagues", lambda: leagues)
+    featured = set()
+    monkeypatch.setattr(publish, "featured_leagues", lambda: featured)
+    publish.set_target_engine(engine)
+    publish._state["history_at"] = 0
+    engine.leagues, engine.featured = leagues, featured
+    yield engine
+    publish.set_target_engine(None)
+    engine.dispose()
+
+
+@pytest.fixture
+def go_public(target, monkeypatch):
+    """Yayın moduna geçen fonksiyon: veri sadece yayın veritabanından, şifresiz istemci döner.
+    Gerçekte yayıncı ve site ayrı makinelerde çalışır; testte önce gönderilir, sonra moda geçilir."""
+    from app import security
+    from app.db import session as db
+    from app.services import public
+
+    def enter():
+        monkeypatch.setattr(public, "public_league_id", lambda: "123")
+        monkeypatch.setattr(security, "public_league_id", lambda: "123")
+        db.set_engine(target)
+        public.clear_cache()
+        from app.main import app
+        return TestClient(app)  # şifre yok
+
+    yield enter
+    public.clear_cache()
+    db.set_engine(None)

@@ -133,6 +133,7 @@ def test_players_endpoint_uses_history(client, monkeypatch):
 
     monkeypatch.setattr(nba_stats, "team_game_logs", tl)
     monkeypatch.setattr(nba_stats, "player_game_logs", pl)
+    monkeypatch.setattr(nba_stats, "player_box_scores", pl)  # bu sezonun maçları kutu skorlardan okunur
     monkeypatch.setattr(nba_stats, "season_schedule", sched)
     monkeypatch.setattr(av, "date", type("D", (), {"today": staticmethod(lambda: date(2026, 11, 30))}))
     items = {p["PLAYER_NAME"]: p for p in client.get("/api/v1/players", params={"min_minutes": 0}).json()["items"]}
@@ -141,3 +142,15 @@ def test_players_endpoint_uses_history(client, monkeypatch):
     assert healthy["AVAILABILITY"] > 0.9 and healthy["GP_ROS"] > 0
     # Player1: Out, dönüş 2099 -> kalan maçların hepsini kaçırır
     assert items["Player1 Name"]["GP_ROS"] == 0
+    # Dönüşe kalan maç takvimden: 2099'a kadar takımın kalan bütün maçları; sağlamda ve tarihsiz sakatta yok
+    assert items["Player1 Name"]["INJ_GAMES_LEFT"] > 0
+    assert healthy["INJ_GAMES_LEFT"] is None and items["Player2 Name"]["INJ_GAMES_LEFT"] is None
+
+
+def test_games_until_return():
+    days = [date(2026, 12, d) for d in (1, 3, 4, 6, 8, 10)]
+    played = {date(2026, 12, 1)}
+    assert av.games_until_return(days, played, date(2026, 12, 3), "2026-12-08") == 3  # 3, 4, 6 (8'inde döner)
+    assert av.games_until_return(days, played, date(2026, 12, 3), "2026-12-03T00:00Z") == 0
+    assert av.games_until_return(days, played, date(2026, 12, 3), None) is None
+    assert av.games_until_return(days, played, date(2026, 12, 3), "belirsiz") is None

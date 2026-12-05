@@ -1,4 +1,4 @@
-"""/api/v1: JSON GET uçları. Tam liste ve örnek yanıtlar: /api/docs
+"""/api/v1: JSON uçları (takas oylaması dışında hepsi GET). Tam liste ve örnek yanıtlar: /api/docs
 
 Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
   400 geçersiz istek, 422 parametre biçimi hatalı, 404 bulunamadı, 502 dış kaynak (Yahoo/NBA/ESPN) hatası,
@@ -6,13 +6,22 @@ Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
 """
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Path, Query, Request
+from fastapi import APIRouter, Header, HTTPException, Path, Query, Request
 
 from app import schemas
-from app.config import CATS, MIN_MINUTES
+from app.config import (
+    CATS,
+    GAME_LOG_LIMIT,
+    GAME_LOG_SEASON_LIMIT,
+    MIN_MINUTES,
+    VOTE_ADMIN_FAIL_LIMIT,
+    VOTE_SNAPSHOT_MAX_BYTES,
+    admin_key,
+    vote_league_ids,
+)
 from app.db import queries
 from app.db import session as db
-from app.services import leagues, matchups, public
+from app.services import game_logs, leagues, matchups, public, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
@@ -101,6 +110,7 @@ def config():
         "categories": CATS,
         "min_minutes": MIN_MINUTES,
         "public": public.enabled(),
+        "vote_league_ids": list(vote_league_ids()),
     }
 
 
@@ -159,6 +169,26 @@ def get_player(player_id: int, league_id: str | None = LEAGUE_ID_Q):
     if row.empty:
         raise HTTPException(404, "Oyuncu bulunamadı.")
     return to_records(row.drop(columns=["NORM", "SHORT"]))[0]
+
+
+@router.get("/players/{player_id}/games", response_model=schemas.PlayerGames, tags=["oyuncular"])
+def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
+                 limit: int = Query(GAME_LOG_LIMIT, ge=1, le=GAME_LOG_SEASON_LIMIT)):
+    """Oyuncunun bu sezonki son maçları (kutu skor), yeniden eskiye. `limit` oynadığı maç sayısı; tüm sezon için 100."""
+    if public.enabled():
+        _check_league(league_id)
+        try:
+            items = public.player_games(player_id, limit, league_id)
+        except public.NotPublished as e:
+            raise HTTPException(503, str(e))
+        except Exception as e:
+            raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+    else:
+        try:
+            items = game_logs.player_games(player_id, limit)
+        except Exception as e:
+            raise HTTPException(502, f"Maç kayıtları alınamadı: {e}")
+    return {"player_id": player_id, "items": items}
 
 
 # ---------- Ligler ----------
@@ -313,3 +343,137 @@ def league_matchup_history(league_id: str = LEAGUE_ID):
     """Kaydedilmiş tüm haftaların eşleşme sonuçları (yeniden eskiye)."""
     _check_league(league_id)
     return {"league_id": league_id, "items": _db_call(queries.matchup_history, league_id)}
+
+
+# ---------- Takas oylaması (VOTE_LEAGUE_ID) ----------
+# Kişisel link anahtarı X-Vote-Token, yönetici anahtarı X-Admin-Key başlığıyla gelir (adreste değil: sunucu kayıtlarına düşmesin).
+def _vote_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except votes.VoteError as e:
+        raise HTTPException(e.status, str(e))
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"⚠️  Oylama hatası: {e}")
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+
+
+def _voter(token, device):
+    return _vote_call(votes.identify, token, device)
+
+
+_admin_fails = {}  # adres -> [hatalı deneme zamanları]
+
+
+def _admin(request: Request, key: str | None):
+    """Yönetici anahtarı kontrolü; bir adresten saatte VOTE_ADMIN_FAIL_LIMIT hatalı denemeden sonra kilit."""
+    import secrets
+    import time
+
+    from app.security import client_key
+
+    expected = admin_key()
+    if not expected:
+        raise HTTPException(404, "Yönetici işlemleri kapalı (ADMIN_KEY ayarlı değil).")
+    ip, now = client_key(request), time.time()
+    recent = [t for t in _admin_fails.get(ip, []) if now - t < 3600]
+    if len(recent) >= VOTE_ADMIN_FAIL_LIMIT:
+        raise HTTPException(429, "Çok fazla hatalı deneme. Bir saat sonra tekrar dene.")
+    if not key or not secrets.compare_digest(key.encode(), expected.encode()):
+        _admin_fails[ip] = recent + [now]
+        if len(_admin_fails) > 10000:
+            _admin_fails.clear()
+        raise HTTPException(403, "Yönetici anahtarı hatalı.")
+    _admin_fails.pop(ip, None)
+
+
+@router.get("/vote/me", response_model=schemas.VoterMe, tags=["oylama"])
+def vote_me(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Kişisel linkin sahibi ve ligin oylamaları (açıkken sonuçlar gizli). İlk açılışta link bu cihaza bağlanır."""
+    me = _voter(x_vote_token, x_device_id)
+    return {**me, "polls": _vote_call(votes.list_polls, me["league_id"], me)}
+
+
+@router.get("/polls/{poll_id}", response_model=schemas.Poll, tags=["oylama"])
+def get_poll(poll_id: int, request: Request, x_vote_token: str | None = Header(None),
+             x_device_id: str | None = Header(None), x_admin_key: str | None = Header(None)):
+    """Oylamanın ayrıntısı (anlık görüntü dahil). Kişisel link (+ cihaz) ya da yönetici anahtarı gerekir."""
+    if x_vote_token:
+        return _vote_call(votes.get_poll, poll_id, _voter(x_vote_token, x_device_id))
+    _admin(request, x_admin_key)
+    return _vote_call(votes.get_poll, poll_id, admin=True)
+
+
+@router.post("/polls/{poll_id}/vote", response_model=schemas.Poll, status_code=201, tags=["oylama"])
+def post_vote(poll_id: int, body: schemas.VoteIn, request: Request, x_vote_token: str | None = Header(None),
+              x_device_id: str | None = Header(None)):
+    """Tek seferlik oy: verildikten sonra değiştirilemez (ikinci deneme 409)."""
+    from app.security import client_key
+
+    me = _voter(x_vote_token, x_device_id)
+    return _vote_call(votes.cast_vote, poll_id, me, body.vote, body.reason, client_key(request))
+
+
+@router.get("/admin/polls", response_model=schemas.PollList, tags=["oylama"])
+def admin_polls(request: Request, league_id: str = Query(pattern=r"^\d+$"), x_admin_key: str | None = Header(None)):
+    """Ligin oylamaları. Yönetici kimin oy kullandığını görür, açık oylamada kimin ne oy verdiğini ve sonucu göremez."""
+    _admin(request, x_admin_key)
+    return {"items": _vote_call(votes.list_polls, league_id, admin=True)}
+
+
+@router.post("/admin/polls", response_model=schemas.Poll, status_code=201, tags=["oylama"])
+def admin_create_poll(body: schemas.PollIn, request: Request, x_admin_key: str | None = Header(None)):
+    """Takası oylamaya açar (süre `duration_hours`, varsayılan 24 saat). Anlık görüntü arayüzden gelir: oyuncu istatistikleri, maçlar, sakatlıklar."""
+    _admin(request, x_admin_key)
+    import json
+
+    if len(json.dumps(body.snapshot)) > VOTE_SNAPSHOT_MAX_BYTES:
+        raise HTTPException(413, "Anlık görüntü çok büyük.")
+    _check_league(body.league_id)
+    poll_id = _vote_call(votes.create_poll, body.league_id, body.team_a, body.team_b,
+                         [p.model_dump() for p in body.players_a], [p.model_dump() for p in body.players_b], body.snapshot, body.duration_hours)
+    return _vote_call(votes.get_poll, poll_id, admin=True)
+
+
+@router.post("/admin/polls/{poll_id}/cancel", response_model=schemas.Poll, tags=["oylama"])
+def admin_cancel_poll(poll_id: int, request: Request, league_id: str = Query(pattern=r"^\d+$"),
+                      x_admin_key: str | None = Header(None)):
+    _admin(request, x_admin_key)
+    return _vote_call(votes.cancel_poll, poll_id, league_id)
+
+
+@router.get("/admin/managers", response_model=schemas.ManagerList, tags=["oylama"])
+def admin_managers(request: Request, league_id: str = Query(pattern=r"^\d+$"), x_admin_key: str | None = Header(None)):
+    """Takımlar ve kişisel link durumları."""
+    _admin(request, x_admin_key)
+    _check_league(league_id)
+    return {"items": _vote_call(votes.managers, league_id)}
+
+
+@router.post("/admin/managers", response_model=schemas.ManagerSaved, tags=["oylama"])
+def admin_save_manager(body: schemas.ManagerIn, request: Request, x_admin_key: str | None = Header(None)):
+    """Görünen adı kaydeder; ilk kez ya da rotate=true ise yeni link anahtarı üretir (yanıtta bir kez görünür).
+    reset_device=true: link yeni cihazda açılabilsin (telefon değişti, tarayıcı verisi silindi)."""
+    _admin(request, x_admin_key)
+    _check_league(body.league_id)
+    return _vote_call(votes.save_manager, body.league_id, body.team_key, body.display_name, body.rotate, body.reset_device)
+
+
+@router.get("/admin/vote-rule", response_model=schemas.VoteRule, tags=["oylama"])
+def admin_vote_rule(request: Request, league_id: str = Query(pattern=r"^\d+$"), x_admin_key: str | None = Header(None)):
+    """Kademeli geçme kuralı: kullanılan oy sayısına göre gereken onay."""
+    _admin(request, x_admin_key)
+    _check_league(league_id)
+    return _vote_call(votes.get_rule, league_id)
+
+
+@router.post("/admin/vote-rule", response_model=schemas.VoteRule, tags=["oylama"])
+def admin_save_vote_rule(body: schemas.VoteRuleIn, request: Request, x_admin_key: str | None = Header(None)):
+    """Kuralı kaydeder (rule=null → varsayılan). Sadece bundan sonra açılan oylamalar etkilenir."""
+    _admin(request, x_admin_key)
+    _check_league(body.league_id)
+    rule = None if body.rule is None else [t.model_dump() for t in body.rule]
+    return _vote_call(votes.save_rule, body.league_id, rule)
