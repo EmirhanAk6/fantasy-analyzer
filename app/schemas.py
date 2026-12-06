@@ -313,6 +313,18 @@ class Poll(BaseModel):
     snapshot: dict | None = Field(None, description="Açılış anındaki istatistikler, maçlar ve sakatlıklar")
 
 
+class PollCheck(BaseModel):
+    """Yöneticiye anlık sonuç: oylama şimdi bitse geçer mi (onay/veto sayısı yok)."""
+    poll_id: int
+    passes: bool = Field(description="Oylamanın kendi kuralıyla, şu ana kadar kullanılan oylarla")
+    votes_cast: int
+    voter_count: int
+    required_approvals: int = Field(description="Şu anki oy sayısıyla gereken onay")
+    checked_at: datetime
+    league_rule_differs: bool = Field(False, description="Ligin şu anki kuralı oylamaya sabitlenenden farklı")
+    passes_league_rule: bool | None = Field(None, description="Farklıysa: ligin şu anki kuralıyla geçer mi")
+
+
 class PollList(BaseModel):
     items: list[Poll]
 

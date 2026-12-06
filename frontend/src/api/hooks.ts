@@ -6,7 +6,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
+  PlayerList, Poll, PollCheck, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -171,6 +171,10 @@ export const createPoll = (adminKey: string, body: {
 
 export const cancelPoll = (adminKey: string, leagueId: string, pollId: number) =>
   apiPost<Poll>(`/admin/polls/${pollId}/cancel?league_id=${encodeURIComponent(leagueId)}`, {}, adminHeaders(adminKey))
+
+/** Açık oylama şimdi bitse geçer mi (sadece yönetici; istek üzerine, otomatik yenilenmez) */
+export const checkPoll = (adminKey: string, leagueId: string, pollId: number) =>
+  apiGet<PollCheck>(`/admin/polls/${pollId}/check`, { league_id: leagueId }, adminHeaders(adminKey))
 
 export const useVoteRule = (leagueId: string, adminKey: string) =>
   useQuery({

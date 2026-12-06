@@ -1,13 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 
-import { cancelPoll, saveManager, saveVoteRule, useAdminPolls, useManagers, useVoteRule } from '../api/hooks'
-import type { Manager, PollTurnout, RuleTier } from '../api/types'
+import { cancelPoll, checkPoll, saveManager, saveVoteRule, useAdminPolls, useManagers, useVoteRule } from '../api/hooks'
+import type { Manager, PollCheck, PollTurnout, RuleTier } from '../api/types'
 import { Alert } from '../components/Badges'
 import { PollStatusBadge } from '../components/PollCard'
 import { useStoredState } from '../lib/storage'
 import {
-  inviteMessage, personalLink, pollAnnouncement, turnoutName, turnoutSplit, RULE_MAX_TIERS, ruleError, ruleRanges, sortRule, timeLeft,
+  checkText, inviteMessage, personalLink, pollAnnouncement, turnoutName, turnoutSplit, RULE_MAX_TIERS, ruleError, ruleRanges, sortRule, timeLeft,
 } from '../lib/vote'
 
 /** Yöneticinin ürettiği linkler bu tarayıcıda saklanır (sunucu sadece özetini tutar, linki bir daha veremez). */
@@ -201,7 +201,8 @@ export function AdminView({ leagueId }: { leagueId: string }) {
       <h5>Oylamalar</h5>
       <p className="small text-secondary">
         Yeni oylama: <strong>⚖️ Takas Analizi</strong> penceresinde iki takımı ve oyuncuları seç, <strong>🗳️ Oylamaya aç</strong>.
-        Süreyi açarken sen belirlersin. Açık oylamada kimin oy kullandığını görürsün; kimin ne oy verdiğini ve sonucu göremezsin.
+        Süreyi açarken sen belirlersin. Açık oylamada kimin oy kullandığını görürsün; kimin ne oy verdiğini göremezsin.
+        <strong>Şu an geçer mi?</strong> ile oylama o anda bitse geçip geçmeyeceğini öğrenirsin (sadece sen; onay/veto sayısı gösterilmez).
       </p>
       <div className="list-group">
         {(polls.data ?? []).map((p) => (
@@ -226,11 +227,42 @@ export function AdminView({ leagueId }: { leagueId: string }) {
               )}
             </span>
           </div>
+          {p.status === 'open' && <CheckNow leagueId={leagueId} adminKey={adminKey} pollId={p.id} />}
           {p.status === 'open' && p.turnout && <Turnout turnout={p.turnout} />}
           </div>
         ))}
         {polls.data?.length === 0 && <div className="text-secondary small">Henüz oylama yok.</div>}
       </div>
+    </div>
+  )
+}
+
+/** İstek üzerine anlık sonuç: oylama şimdi bitse geçer mi. Sayılar gösterilmez; kendiliğinden yenilenmez. */
+function CheckNow({ leagueId, adminKey, pollId }: { leagueId: string; adminKey: string; pollId: number }) {
+  const [res, setRes] = useState<PollCheck | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true); setError('')
+    try { setRes(await checkPoll(adminKey, leagueId, pollId)) } catch (e) { setRes(null); setError(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+  }
+  const t = res && checkText(res)
+  return (
+    <div className="small mt-2 d-flex flex-wrap align-items-center gap-2">
+      <button className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={run}>
+        {busy ? 'Bakılıyor…' : res ? '↻ Tekrar bak' : '🔍 Şu an geçer mi?'}
+      </button>
+      {t && res && (
+        <>
+          <span className={`fw-semibold ${res.passes ? 'text-success' : 'text-danger'}`}>{t.verdict}</span>
+          <span className="text-secondary">
+            {t.detail} · {new Date(res.checked_at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+          {t.league && <span className="text-secondary">· {t.league}</span>}
+          <button className="btn btn-sm btn-link p-0" onClick={() => setRes(null)}>Gizle</button>
+        </>
+      )}
+      {error && <span className="text-danger">{error}</span>}
     </div>
   )
 }

@@ -320,3 +320,32 @@ def test_admin_sees_who_voted_not_what(site):
     # Seçmenler kimin oy kullandığını görmez
     assert site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()["turnout"] is None
     assert site.get("/api/v1/vote/me", headers=_tok(t4)).json()["polls"][0]["turnout"] is None
+
+
+def test_admin_checks_result_now(site):
+    """Yönetici istediği an 'şimdi bitse geçer mi' sorar: sadece geçer/geçmez, onay/veto sayıları yok."""
+    t3, t4 = _link(site, "3"), _link(site, "4")
+    pid = _open(site)["id"]
+    url = f"/api/v1/admin/polls/{pid}/check?league_id=123"
+
+    r = site.get(url, headers=ADMIN).json()
+    assert (r["passes"], r["votes_cast"], r["voter_count"], r["required_approvals"]) == (False, 0, 2, 2)
+    assert r["league_rule_differs"] is False and r["passes_league_rule"] is None
+    assert not {"approvals", "vetoes", "votes"} & set(r)
+
+    # 1 onay: oylamanın kuralıyla (0-5 oy → 2 onay) geçmez; ligin kuralı sonradan 1 onaya inerse ona göre geçer
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
+    assert site.get(url, headers=ADMIN).json()["passes"] is False
+    site.post("/api/v1/admin/vote-rule", headers=ADMIN, json={"league_id": "123", "rule": [{"min_votes": 0, "approvals": 1}]})
+    r = site.get(url, headers=ADMIN).json()
+    assert r["passes"] is False and r["league_rule_differs"] is True and r["passes_league_rule"] is True
+    # Kontrol oylamayı bitirmez, seçmenler hâlâ sonucu göremez
+    p = site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()
+    assert p["status"] == "open" and p["approvals"] is None
+
+    # Sadece yönetici; başka lig 404; bitmiş oylama 409
+    assert site.get(url).status_code == 403
+    assert site.get(url, headers=_tok(t4)).status_code == 403
+    assert site.get(f"/api/v1/admin/polls/{pid}/check?league_id=999", headers=ADMIN).status_code == 404
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "approve"})
+    assert site.get(url, headers=ADMIN).status_code == 409

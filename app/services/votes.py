@@ -8,7 +8,8 @@
   sonuçta işaretlenir; engellenmez (mobil operatörlerde ve aynı evde farklı kişiler aynı adresi paylaşabilir).
 - Oylamayı sadece yönetici (ADMIN_KEY) açar. Seçmenler açılışta sabitlenir: ligdeki takımlar, takasın iki tarafı hariç.
 - Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
-  onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu.
+  onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu. Yönetici istediği an "şimdi bitse geçer mi"
+  sonucunu sorabilir (check_poll): sadece geçer/geçmez, sayılar yok.
 - Bitiş: bütün seçmenler oy verince ya da süre (yönetici açarken belirler, varsayılan VOTE_DURATION_SECONDS) dolunca. Süre kontrolü istek geldiğinde yapılır.
   Sonuç kademeli: kullanılan oy sayısına göre gereken onay (varsayılan 9+ oy → 4, 6-8 → 3, 0-5 → 2; VOTE_DEFAULT_RULE).
   Kural lig başına yönetim sayfasından değişir (vote_settings), açılışta oylamaya sabitlenir: açık oylama etkilenmez.
@@ -428,6 +429,26 @@ def cast_vote(poll_id, me, vote, reason=None, ip=None):
         _settle(s, poll, votes)
         s.commit()
         return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id))
+
+
+def check_poll(poll_id, league_id):
+    """Yönetici isteğiyle anlık sonuç: oylama şimdi bitse geçer mi? Onay/veto sayısı ve kimin ne oy verdiği verilmez.
+    Oylamanın kendi (açılışta sabitlenen) kuralıyla; ligin şu anki kuralı farklıysa ona göre sonuç da döner."""
+    with Session(_engine()) as s:
+        poll, votes = _load(s, poll_id, league_id)
+        if poll.status != OPEN:
+            raise VoteError(409, "Oylama bitti; sonuç listede.")
+        voter_keys = {v["team_key"] for v in poll.voters}
+        counted = [v for v in votes if v.team_key in voter_keys]
+        cast, approvals = len(counted), sum(1 for v in counted if v.vote == "approve")
+        rule, league_rule = _poll_rule(poll), _rule(s, poll.league_id)
+        required = required_for(rule, cast)
+        out = {"poll_id": poll.id, "passes": approvals >= required, "votes_cast": cast, "voter_count": len(voter_keys),
+               "required_approvals": required, "checked_at": _now(),
+               "league_rule_differs": league_rule != rule, "passes_league_rule": None}
+        if out["league_rule_differs"]:
+            out["passes_league_rule"] = approvals >= required_for(league_rule, cast)
+        return out
 
 
 def cancel_poll(poll_id, league_id):
