@@ -438,6 +438,14 @@ def admin_create_poll(body: schemas.PollIn, request: Request, x_admin_key: str |
     return _vote_call(votes.get_poll, poll_id, admin=True)
 
 
+@router.get("/admin/polls/{poll_id}/check", response_model=schemas.PollCheck, tags=["oylama"])
+def admin_check_poll(poll_id: int, request: Request, league_id: str = Query(pattern=r"^\d+$"),
+                     x_admin_key: str | None = Header(None)):
+    """Açık oylama şimdi bitse geçer mi? Sadece geçer/geçmez; onay/veto sayıları ve kimin ne oy verdiği verilmez."""
+    _admin(request, x_admin_key)
+    return _vote_call(votes.check_poll, poll_id, league_id)
+
+
 @router.post("/admin/polls/{poll_id}/cancel", response_model=schemas.Poll, tags=["oylama"])
 def admin_cancel_poll(poll_id: int, request: Request, league_id: str = Query(pattern=r"^\d+$"),
                       x_admin_key: str | None = Header(None)):

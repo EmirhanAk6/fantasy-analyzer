@@ -112,7 +112,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
   yönetici (`POST /admin/polls` gövdesinde `duration_hours`; yönetici yanıtlarında `turnout`): `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
-  `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan)
+  `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan),
+  `GET /api/v1/admin/polls/{id}/check?league_id=` → şimdi bitse geçer mi (`passes`, sayılar yok; açık değilse 409)
 
 
 ## Önemli Mantık
@@ -208,6 +209,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (yöneticiye de) onay/veto sayıları ve kimin ne oy verdiği gösterilmez, sadece kullanılan oy sayısı ve kişinin kendi oyu.
   Yönetici yanıtında (`admin=True`: `/admin/polls`, yönetici anahtarıyla `/polls/{id}`) ayrıca `turnout`: her seçmen için
   oy kullandı mı + ne zaman (oyun içeriği yok); seçmenlere gitmez. Arayüzde `AdminView` → `Turnout`, `lib/vote.ts turnoutSplit`.
+  Yönetici istediği an "Şu an geçer mi?" (`check_poll`, `GET /admin/polls/{id}/check`): o ana kadarki oylarla, oylamanın kendi
+  kuralıyla geçer/geçmez (ligin şu anki kuralı farklıysa ona göre de); onay/veto sayısı ve kimin ne oy verdiği dönmez, oylamayı
+  bitirmez, kendiliğinden yenilenmez (`AdminView` → `CheckNow`, `lib/vote.ts checkText`).
   Bitiş: herkes oy verince ya da süre dolunca (yönetici açarken `duration_hours`, 1-168 saat, varsayılan 24; `OpenPollButton`) (istek geldiğinde kontrol edilir, zamanlayıcı yok). Geçme kuralı kademeli: bitişte
   kullanılan oy sayısı ≥ `min_votes` olan ilk kademenin onayı gerekir (varsayılan `config.VOTE_DEFAULT_RULE`: 9+ → 4, 6+ → 3, 0+ → 2);
   lig başına yönetimden değişir (`vote_settings`), açılışta `trade_polls.approval_rule`'a sabitlenir (kural yoksa eski sabit

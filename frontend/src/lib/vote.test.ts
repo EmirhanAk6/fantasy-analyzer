@@ -4,7 +4,7 @@ import type { GameLog, Player } from '../api/types'
 import {
   better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, returnText, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
   snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft, requiredFor, ruleError, ruleRanges, ruleText,
-  durationError, durationText, turnoutSplit, turnoutName,
+  durationError, durationText, turnoutSplit, turnoutName, checkText,
 } from './vote'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -207,5 +207,23 @@ describe('oylama süresi ve katılım', () => {
     expect(voted.map((x) => x.team_key)).toEqual(['3', '1'])
     expect(waiting.map(turnoutName)).toEqual(['T2'])
     expect(turnoutName(voted[0])).toBe('Ahmet (T3)')
+  })
+})
+
+describe('checkText', () => {
+  const base = {
+    poll_id: 1, passes: true, votes_cast: 5, voter_count: 8, required_approvals: 2,
+    checked_at: '2026-12-06T20:00:00Z', league_rule_differs: false, passes_league_rule: null,
+  }
+  it('geçer/geçmez ve oy durumu, onay sayısı yok', () => {
+    const t = checkText(base)
+    expect(t.verdict).toContain('GEÇER')
+    expect(t.detail).toBe('5/8 oy kullanıldı · bu oy sayısıyla gereken 2 onay')
+    expect(t.league).toBeNull()
+    expect(checkText({ ...base, passes: false }).verdict).toContain('GEÇMEZ')
+  })
+  it('ligin kuralı farklıysa ayrıca söyler', () => {
+    expect(checkText({ ...base, passes: false, league_rule_differs: true, passes_league_rule: true }).league)
+      .toBe('Ligin şu anki kuralıyla: geçer (bu oylama açıldığı kuralla biter)')
   })
 })

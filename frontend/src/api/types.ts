@@ -244,6 +244,21 @@ export interface Poll {
   snapshot?: unknown
 }
 
+/** Yöneticiye anlık sonuç: oylama şimdi bitse geçer mi (onay/veto sayısı yok) */
+export interface PollCheck {
+  poll_id: number
+  /** Oylamanın kendi kuralıyla, şu ana kadarki oylarla */
+  passes: boolean
+  votes_cast: number
+  voter_count: number
+  /** Şu anki oy sayısıyla gereken onay */
+  required_approvals: number
+  checked_at: string
+  /** Ligin şu anki kuralı oylamaya sabitlenenden farklı */
+  league_rule_differs: boolean
+  passes_league_rule: boolean | null
+}
+
 export interface PollTurnout {
   team_key: string; team_name: string; display_name: string | null; voted: boolean; voted_at: string | null
 }

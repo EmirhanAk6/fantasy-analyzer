@@ -1,5 +1,5 @@
 // Takas oylaması: kişisel link, anlık görüntü (oylama açıldığı andaki istatistikler) ve gösterim hesapları.
-import type { Cat, GameLog, Player, PollTurnout, RuleTier } from '../api/types'
+import type { Cat, GameLog, Player, PollCheck, PollTurnout, RuleTier } from '../api/types'
 import {
   DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type StatMode, type TeamImpact,
 } from './stats'
@@ -273,6 +273,17 @@ export function durationText(hours: number): string {
   const min = Math.round(hours * 60)
   const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60
   return [d && `${d} gün`, h && `${h} saat`, m && `${m} dk`].filter(Boolean).join(' ') || '0 dk'
+}
+
+/** Anlık sonuç metni (yönetici): "Şu an bitse GEÇER" + oy durumu; onay sayısı yok. */
+export function checkText(c: PollCheck): { verdict: string; detail: string; league: string | null } {
+  return {
+    verdict: c.passes ? '✅ Şu an bitse GEÇER' : '❌ Şu an bitse GEÇMEZ',
+    detail: `${c.votes_cast}/${c.voter_count} oy kullanıldı · bu oy sayısıyla gereken ${c.required_approvals} onay`,
+    league: c.league_rule_differs && c.passes_league_rule !== null
+      ? `Ligin şu anki kuralıyla: ${c.passes_league_rule ? 'geçer' : 'geçmez'} (bu oylama açıldığı kuralla biter)`
+      : null,
+  }
 }
 
 /** Yöneticiye katılım: oy kullananlar (önce kullanan önde) ve bekleyenler. Oyun içeriği yok. */
