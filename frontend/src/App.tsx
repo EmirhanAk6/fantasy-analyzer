@@ -17,6 +17,7 @@ import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
 import { StartView } from './views/StartView'
+import { TradeSuggestView } from './views/TradeSuggestView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
 const PlayerModal = lazy(() => import('./components/PlayerModal').then((m) => ({ default: m.PlayerModal })))
@@ -171,8 +172,13 @@ export default function App() {
           </Alert>
         )}
 
-        {(view === 'players' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
+
+        {view === 'suggest' && (
+          <TradeSuggestView data={players.data} loading={players.isLoading} error={players.error}
+            myTeamName={league?.my_team_name ?? null} />
+        )}
 
         {(view === 'vote' || view === 'admin') && (
           !voteEnabled ? <Alert kind="info">Bu ligde takas oylaması kapalı.</Alert>

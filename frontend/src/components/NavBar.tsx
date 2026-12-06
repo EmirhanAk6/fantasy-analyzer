@@ -5,16 +5,17 @@ import { useStoredState } from '../lib/storage'
 import { useTheme } from '../lib/theme'
 import { useAppState } from '../state'
 
-export type View = 'players' | 'matchups' | 'compare' | 'vote' | 'admin'
+export type View = 'players' | 'matchups' | 'compare' | 'suggest' | 'vote' | 'admin'
 export const VIEW_HASH: Record<View, string> = {
-  players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', vote: 'oylama', admin: 'yonetim',
+  players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', suggest: 'takas-onerileri', vote: 'oylama', admin: 'yonetim',
 }
-export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare']
+export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare', 'suggest']
 
 const ICONS: Record<View | 'trade' | 'theme' | 'menu' | 'collapse', string> = {
   players: 'M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0',
   matchups: 'M4 5h16v14H4zM12 5v14',
   compare: 'M7 4v16M17 4v16M3 8h8M13 16h8',
+  suggest: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
   vote: 'M4 12l5 5L20 6',
   admin: 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
   trade: 'M7 7h13l-3-3M17 17H4l3 3',
@@ -30,8 +31,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: num
   )
 }
 
-const VIEW_ICON: Record<View, keyof typeof ICONS> = { players: 'players', matchups: 'matchups', compare: 'compare', vote: 'vote', admin: 'admin' }
-export const VIEW_TEXT: Record<View, string> = { players: 'Oyuncular', matchups: 'Eşleşmeler', compare: 'Karşılaştır', vote: 'Oylama', admin: 'Yönetim' }
+const VIEW_ICON: Record<View, keyof typeof ICONS> = { players: 'players', matchups: 'matchups', compare: 'compare', suggest: 'suggest', vote: 'vote', admin: 'admin' }
+export const VIEW_TEXT: Record<View, string> = { players: 'Oyuncular', matchups: 'Eşleşmeler', compare: 'Karşılaştır', suggest: 'Takas Önerileri', vote: 'Oylama', admin: 'Yönetim' }
 
 /** Kenar menüsü: masaüstünde solda, açılır kapanır (fp.sidebarOpen); telefonda üst çubuktaki ☰ ile açılan çekmece. */
 export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true, badges = {} }: {

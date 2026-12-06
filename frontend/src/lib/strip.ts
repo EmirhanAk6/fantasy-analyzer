@@ -28,3 +28,12 @@ export function rankHeat(rank: number, n: number): string {
   if (rank > n - third) return 'fp-heat-n1'
   return ''
 }
+
+/** Takas öneri kartı: kategori puanına göre ton (ortalama değişimi / takımlar arası tipik fark); ±0.5 ve üstü koyu, çok küçükse renksiz */
+export function scoreHeat(score: number): string {
+  if (score >= 0.5) return 'fp-heat-p2'
+  if (score >= 0.05) return 'fp-heat-p1'
+  if (score <= -0.5) return 'fp-heat-n2'
+  if (score <= -0.05) return 'fp-heat-n1'
+  return ''
+}

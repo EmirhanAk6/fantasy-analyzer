@@ -56,14 +56,14 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `yahoo_web` (çerezle sayfa okuma), `yahoo_redzone` (bu haftanın eşleşmeleri, maç sürerken de), `yahoo_bot` (Selenium girişi, CLI)
 - `frontend/src/` – React arayüzü:
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
-  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
-  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır), `state.tsx` (lig, görünüm, punt, takas)
+  - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `tradeSuggest.ts` takas önerileri, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
+  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
   - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`; oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
-    dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı.
+    dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
     altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") ve oylama ekranında da aynı bileşen
@@ -73,6 +73,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
@@ -151,6 +152,39 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
+  hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
+  (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
+  **Puan ortalamalardan (lig sırasından değil):** kategori puanı = (takas sonrası − önce) takım değeri / ligdeki takımların o kategorideki
+  std'si × ağırlık (TOV'da azalış artı; `CatChange.score`); puan = toplamı. 1 puan = takımlar arası tipik fark kadar iyileşme. Eşitlikte
+  ağırlıklı lig sırası yükselişi (diğer takımlar takas öncesi, karşı takım takas sonrası değerleriyle); lig sırası kartta bilgi olarak. Ağırlık = kategori önceliği, 3 seviye (`Priority`,
+  `PRIORITY_WEIGHT`): Öncelikli 2, Normal 1, Punt 0 (küsurat yok). Seçili takımda kullanıcı seçer (düğmeler, `resolvePriorities`/`priorityWeights`);
+  seçilmeyen kategori otomatik: otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin std'sinin 1 katından fazla geride
+  (en fazla 2) → Punt, diğerleri Normal. Rakibin öncelikleri hep otomatik (punt'ları 0, diğerleri 1). Kartta kategori başına puan (`score`).
+  Adaylar: her taraf 1–3 oyuncu (`MAX_SIDE`, tipler `TRADE_SIZES` 1-1 … 3-3; 2'liler takımın en değerli 8, 3'lüler en değerli 6 oyuncusundan;
+  dokunulmazlar verilmez). Kadro artan takım fark kadar en zayıf 6 oyuncusundan bırakır, azalan en iyi 8 serbest oyuncudan fark kadar ekler
+  (2 eklenecekse en iyi 5'in ikilileri; en yüksek kazançlı ve pozisyonu geçen; `Suggestion.myDrops/myAdds/oppDrops/oppAdds`).
+  Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
+  (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
+  standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
+  **Şart:** benim puanım > 0.1 (`MIN_GAIN`) ve **değer dengesi (oyuncu değeriyle):** oyuncu takas değeri `tradeValue` = ligin kategorilerinde
+  Z toplamı (son 15 günde form Z'si; kalan sezonda × GP_ROS / kalan maç); paket değeri `packageValueOf` = Σ max(0, değer − serbest oyuncu
+  seviyesi)^1.5 (`STAR_POWER`; seviye `replacementLevel` = 5. en iyi serbest oyuncunun değeri; yıldız ağırlığı: 10 → 31.6, iki 5 → 22.4).
+  Rakibin değer farkı `valueDelta` = aldığı − verdiği paket değeri (eklediği serbest oyuncu / bıraktığı sayılmaz) ≥ −`valueMargin`
+  (varsayılan 0.5, kaydırıcı 0–3; `fp.suggestValueTol`); ayrıca rakibin kategori puanı ≥ −(1 + `valueMargin`) (`OPP_CAT_GUARD`).
+  Rakibin kategori puanında kazanması şart değil (aynı önceliklerle ortalama değişimi sıfır toplamlı). Önceki ölçüler kaldırıldı:
+  0–100 yüzdelik değer (kategorilerde yüzdelik ortalaması SGA'yı Christian Braun'la aynı gösteriyordu) ve sadece rakibin kategori
+  puanına bakan denge (SGA + Paul George ↔ Braun + Siakam'ı %66 "kabul" gösteriyordu).
+  Sıra: benim puanım, sonra rakibin değer farkı. Kabul ihtimali = `σ(0.9·valueDelta + 0.3·rakip puanı + 0.2)`, %5–95
+  (değer eşit → ~%55, −1 → ~%34, −2 → ~%17, +1 → ~%75).
+  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
+  Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
+  bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
+  elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.
+  Kapatılan öneriler (kartta ✕): `opts.hidden` (`tradeKey` listesi) listeye girmez, yerine sıradaki gelir; `SuggestResult.hiddenCount`.
+  Kartta takastaki oyuncuların seçili görünümdeki kategori değerleri (`tradeAverages`: giden = verilen + bırakılan, gelen = alınan + eklenen
+  serbest oyuncu; paket toplamları oranlarda birleşik isabet/denemeden; fark benim açımdan, TOV'da azalış iyi): masaüstünde tablo, telefonda
+  oyuncu başına ısı şeridi (sadece fark renkli). Kartlar ≥1400 px'te iki sütun (`col-xxl-6`), altında tek sütun.
 - **Kadro kaynağı sırası:** Yahoo API → Yahoo sayfaları (çerez) → `league_rosters.json` (sadece varsayılan lig) → veritabanındaki son kayıt.
   API hata verirse 10 dk devre dışı kalır.
 - **İsim eşleştirme (Yahoo ↔ NBA):** `norm()` (aksan, nokta, Jr./III temizliği) ve `short_key()` (baş harf kısaltması).
