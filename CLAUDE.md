@@ -73,7 +73,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`: lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`, `fp.suggestWant` (takaslamak istediklerim): lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
 - `tests/` – pytest; dış kaynaklar `conftest.py`'de sahte verilerle değiştirilir (internet gerekmez)
@@ -183,6 +183,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
   elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.
   Kapatılan öneriler (kartta ✕): `opts.hidden` (`tradeKey` listesi) listeye girmez, yerine sıradaki gelir; `SuggestResult.hiddenCount`.
+  Takaslamak istediğim oyuncular (🎯): `opts.mustGive` seçiliyse her öneride en az biri verilir; ikili/üçlü havuzlarına öncelikle girer
+  (değeri düşük olsa da), bırakılacaklar arasına girmez, oyuncu başına 3 öneri sınırına takılmaz (`pickDiverse` `uncapped`).
+  Dokunulmazla çakışırsa dokunulmaz geçerli; arayüzde bir oyuncu ikisinden yalnız birinde olabilir. Geçerli olanlar `SuggestResult.mustGive`.
   Kartta takastaki oyuncuların seçili görünümdeki kategori değerleri (`tradeAverages`: giden = verilen + bırakılan, gelen = alınan + eklenen
   serbest oyuncu; paket toplamları oranlarda birleşik isabet/denemeden; fark benim açımdan, TOV'da azalış iyi): masaüstünde tablo, telefonda
   oyuncu başına ısı şeridi (sadece fark renkli). Kartlar ≥1400 px'te iki sütun (`col-xxl-6`), altında tek sütun.

@@ -291,6 +291,24 @@ describe('takas tipleri', () => {
     expect(again.items.length).toBe(5)
     expect(again.hiddenCount).toBe(1)
   })
+
+  it('takaslamak istediğim oyuncu: her öneride verilir, bırakılmaz, 3 öneri sınırına takılmaz', () => {
+    const players = big()
+    const mine = players.filter((p) => p.FANTASY_TEAM === 'T0')
+    // Kadronun ortasından bir oyuncu (en değerli 8'in dışında kalabilecek biri de olabilir)
+    const target = mine[9]
+    const r = suggestTrades(players, 'T0', { mode: 'avg', limit: 10, valueMargin: 3, mustGive: [target.PLAYER_ID] })
+    expect(r.mustGive.map((p) => p.PLAYER_ID)).toEqual([target.PLAYER_ID])
+    expect(r.items.length).toBeGreaterThan(3)
+    for (const s of r.items) {
+      expect(s.give.map((p) => p.PLAYER_ID)).toContain(target.PLAYER_ID)
+      expect(s.myDrops.map((p) => p.PLAYER_ID)).not.toContain(target.PLAYER_ID)
+    }
+    // Dokunulmaz da seçilmişse dokunulmaz geçerli: istenen yok sayılır
+    const both = suggestTrades(players, 'T0', { mode: 'avg', limit: 5, mustGive: [target.PLAYER_ID], untouchable: [target.PLAYER_ID] })
+    expect(both.mustGive).toEqual([])
+    for (const s of both.items) expect(s.give.map((p) => p.PLAYER_ID)).not.toContain(target.PLAYER_ID)
+  })
 })
 
 describe('pickDiverse karışım', () => {

@@ -108,12 +108,16 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   // Kapatılan öneriler (lig başına, `tradeKey`): listeden çıkar, yerine sıradaki öneri gelir
   const [hiddenMap, setHiddenMap] = useStoredState<Record<string, string[]>>('fp.suggestHidden', {})
   const [showUntouchable, setShowUntouchable] = useState(false)
+  // Takaslamak istediğim oyuncular (lig başına): seçildiyse her öneride en az biri verilir
+  const [wants, setWants] = useStoredState<Record<string, number[]>>('fp.suggestWant', {})
+  const [showWant, setShowWant] = useState(false)
 
   const team = teams.includes(savedTeam[leagueId]) ? savedTeam[leagueId]
     : myTeamName && teams.includes(myTeamName) ? myTeamName : teams[0] ?? ''
   const wKey = `${leagueId}|${team}`
   const chosen = savedPriorities[wKey]
   const untouchable = untouchables[leagueId] ?? []
+  const want = wants[leagueId] ?? []
   const opponent = teams.includes(opponents[leagueId]) && opponents[leagueId] !== team ? opponents[leagueId] : ''
 
   const hidden = hiddenMap[leagueId] ?? []
@@ -123,7 +127,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     delete next[leagueId]
     return next
   })
-  const current = { chosen, valueMargin, untouchable, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden }
+  const current = { chosen, valueMargin, untouchable, want, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden }
   const currentKey = JSON.stringify(current)
   // Anahtar değişmedikçe aynı nesne: hesap sadece ayarlar gerçekten değişince yeniden yapılır
   const stable = useMemo(() => current, [currentKey])
@@ -132,7 +136,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
-    untouchable: input.untouchable, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, limit: 20,
+    untouchable: input.untouchable, mustGive: input.want, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, limit: 20,
   }), [teams.length, cats, inclusion, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
@@ -154,10 +158,17 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     return next
   })
   const myRoster = players.filter((p) => p.FANTASY_TEAM === team).sort((a, b) => b.TOTAL_Z - a.TOTAL_Z)
-  const toggleUntouchable = (id: number) => setUntouchables((m) => {
-    const list = m[leagueId] ?? []
-    return { ...m, [leagueId]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] }
-  })
+  // Bir oyuncu ya dokunulmazdır ya takaslamak istenen: birine eklenince diğerinden çıkar
+  const toggleIn = (set: typeof setUntouchables, other: typeof setUntouchables) => (id: number) => {
+    set((m) => {
+      const list = m[leagueId] ?? []
+      return { ...m, [leagueId]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] }
+    })
+    other((m) => ((m[leagueId] ?? []).includes(id) ? { ...m, [leagueId]: m[leagueId].filter((x) => x !== id) } : m))
+  }
+  const toggleUntouchable = toggleIn(setUntouchables, setWants)
+  const toggleWant = toggleIn(setWants, setUntouchables)
+  const myIds = (ids: number[]) => ids.filter((id) => myRoster.some((p) => p.PLAYER_ID === id))
 
   return (
     <>
@@ -244,12 +255,32 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
                 style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
                 onChange={(e) => setValueMargin(Number(e.target.value))} />
             </div>
-            <div className="col-md-6 text-md-end">
-              <button className="btn btn-sm btn-outline-warning" onClick={() => setShowUntouchable((v) => !v)}>
-                🔒 Dokunulmaz oyuncular ({untouchable.filter((id) => myRoster.some((p) => p.PLAYER_ID === id)).length})
+            <div className="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
+              <button className={`btn btn-sm ${myIds(want).length ? 'btn-accent' : 'btn-outline-secondary'}`}
+                title="Seçtiğin oyunculardan en az biri her öneride verilir"
+                onClick={() => { setShowWant((v) => !v); setShowUntouchable(false) }}>
+                🎯 Takaslamak istediklerim ({myIds(want).length})
+              </button>
+              <button className="btn btn-sm btn-outline-warning" onClick={() => { setShowUntouchable((v) => !v); setShowWant(false) }}>
+                🔒 Dokunulmaz oyuncular ({myIds(untouchable).length})
               </button>
             </div>
           </div>
+          {showWant && (
+            <div className="mt-2">
+              <div className="small text-secondary mb-1">
+                Seçtiğin oyunculardan en az biri her öneride verilir; birden fazla seçersen biri ya da birkaçı birlikte. Seçim yoksa bütün kadro.
+              </div>
+              <div className="d-flex flex-wrap gap-2">
+                {myRoster.map((p) => (
+                  <label key={p.PLAYER_ID} className={`btn btn-sm ${want.includes(p.PLAYER_ID) ? 'btn-accent' : 'btn-outline-secondary'}`}>
+                    <input type="checkbox" className="d-none" checked={want.includes(p.PLAYER_ID)} onChange={() => toggleWant(p.PLAYER_ID)} />
+                    {want.includes(p.PLAYER_ID) ? '🎯 ' : ''}{p.PLAYER_NAME}
+                  </label>
+                ))}
+              </div>
+            </div>
+          )}
           {showUntouchable && (
             <div className="d-flex flex-wrap gap-2 mt-2">
               {myRoster.map((p) => (
@@ -276,7 +307,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
             ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
-            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç).
+            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç). <strong>Takaslamak istediklerin</strong> seçiliyse her öneride
+            en az biri verilir (bırakılmaz, değeri düşük olsa da ikili/üçlü paketlere girer).
             Beğenmediğin öneriyi kartın sağ üstündeki ✕ ile kapatırsan listeden çıkar, yerine sıradaki öneri gelir (bu tarayıcıda hatırlanır). Oyuncu yanındaki sayı takas değeridir (Z toplamı).
           </details>
         </div>
@@ -291,9 +323,16 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           ))}
         </div>
       )}
+      {result && result.mustGive.length > 0 && (
+        <div className="small mb-2">
+          🎯 Sadece <strong>{result.mustGive.map((p) => p.PLAYER_NAME).join(', ')}</strong>
+          {result.mustGive.length > 1 ? ' oyuncularından en az birini' : ' oyuncusunu'} veren takaslar gösteriliyor.{' '}
+          <button className="btn btn-sm btn-link p-0 align-baseline" onClick={() => setWants((m) => ({ ...m, [leagueId]: [] }))}>Seçimi kaldır</button>
+        </div>
+      )}
       {busy && <div className="text-secondary small mb-2">Hesaplanıyor…</div>}
       {result && result.items.length === 0 && !busy && (
-        <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı veya öncelikleri değiştirmeyi dene.</Alert>
+        <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı, takaslamak istediğin oyunculara başkalarını eklemeyi veya öncelikleri değiştirmeyi dene.</Alert>
       )}
       {hidden.length > 0 && (
         <div className="small text-secondary mb-2 d-flex align-items-center gap-2 flex-wrap">
@@ -305,7 +344,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
         {/* Yeni hesap gelene kadar kapatılan kart hemen gizlenir */}
         {result?.items.filter((s) => !hidden.includes(s.key)).map((s) => (
           <div key={`${s.opponent}|${s.key}`} className="col-xxl-6">
-            <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode} onHide={() => hideTrade(s.key)}
+            <SuggestionCard s={s} cats={cats} weights={weights} mode={input.mode} onHide={() => hideTrade(s.key)} wanted={input.want}
               onOpen={() => loadTrade([...s.get, ...s.myAdds].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), team, s.opponent)} />
           </div>
         ))}
@@ -333,8 +372,8 @@ function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: numb
   )
 }
 
-function SuggestionCard({ s, cats, weights, mode, onOpen, onHide }: {
-  s: Suggestion; cats: Cat[]; weights: Weights; mode: SuggestMode; onOpen: () => void; onHide: () => void
+function SuggestionCard({ s, cats, weights, mode, onOpen, onHide, wanted }: {
+  s: Suggestion; cats: Cat[]; weights: Weights; mode: SuggestMode; onOpen: () => void; onHide: () => void; wanted: number[]
 }) {
   const label = acceptLabel(s.acceptProb)
   const acceptCls = label === 'Yüksek' ? 'text-bg-success' : label === 'Orta' ? 'text-bg-warning' : 'text-bg-danger'
@@ -358,7 +397,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide }: {
         <div className="row">
           <div className="col-sm-6">
             <div className="text-danger small fw-bold mb-1">Ver <span className="text-secondary fw-normal" title="Paket değeri: serbest oyuncu seviyesinin üstü, yıldız ağırlıklı">(değer {s.valueGive.toFixed(1)})</span></div>
-            {s.give.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} />)}
+            {s.give.map((p) => <PlayerLine key={p.PLAYER_ID} p={p} value={s.playerValues[p.PLAYER_ID]} note={wanted.includes(p.PLAYER_ID) ? '🎯 takaslamak istediğin' : undefined} />)}
           </div>
           <div className="col-sm-6">
             <div className="text-success small fw-bold mb-1">Al <span className="text-secondary fw-normal" title="Paket değeri: serbest oyuncu seviyesinin üstü, yıldız ağırlıklı">(değer {s.valueGet.toFixed(1)})</span></div>
