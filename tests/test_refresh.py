@@ -164,3 +164,21 @@ def test_limits_and_access(client, go_public, target, monkeypatch):
     monkeypatch.setattr(public, "REFRESH_PER_IP_HOUR", 30)
     monkeypatch.setattr(public, "REFRESH_MAX_PENDING", 1)
     assert c.post("/api/v1/leagues/456/refresh").status_code == 429
+
+
+def test_league_without_refresh_record(go_public, target, as_publisher):
+    """Düğmeden önce yayına girmiş, yeni yayıncının henüz göndermediği lig: kaydı yok ama durum okunur, güncellenebilir."""
+    from app.db import refreshes
+    from app.services import publish
+
+    _publish()
+    refreshes.delete(target, "123")
+    c = go_public()
+    r = c.get(URL)
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert s["status"] == "idle" and s["retry_in"] == 0 and s["refreshed_at"]  # zaman yayın kaydından
+    r = c.post(URL)
+    assert r.status_code == 200 and r.json()["status"] == "pending"
+    assert as_publisher(publish.process_refreshes) == [("123", True)]
+    assert c.get(URL).json()["status"] == "idle"
