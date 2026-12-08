@@ -228,7 +228,7 @@ def refresh_status(league_id):
         "status": r.get("status") or refreshes.IDLE,
         "error": None if pending else r.get("error"),
         "refreshed_at": shown,
-        "retry_in": 0 if pending else max(0, math.ceil(wait)),
+        "retry_in": 0 if pending else math.ceil(max(0.0, wait)),  # hiç güncellenmemiş ligde wait = -sonsuz
         "publisher_online": _age(refreshes.publisher_seen_at(engine)) < PUBLISHER_OFFLINE_SECONDS,
     }
 
