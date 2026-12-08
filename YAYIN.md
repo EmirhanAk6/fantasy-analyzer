@@ -76,6 +76,17 @@ Bu adres = **SUPABASE ADRESİ** (aşağıda iki yerde kullanılacak). Kimseyle p
 - Sınırlar (kötüye kullanıma karşı, `app/config.py`): bir adresten saatte 10 yeni lig, sırada en fazla 30, toplam 300 lig.
 - İlk kurulumda (bu sürüme geçerken) bir kez `python -m app.publish --migrate` çalıştır: istek tablosunu Supabase'de kurar.
 
+## Güncelle düğmesi
+
+Yayındaki her ligin sayfasında "Son güncelleme: 12 dk önce" ve **Güncelle** düğmesi vardır. Basılınca istek Supabase'e yazılır,
+bilgisayarın (20 sn'de bir bakar) ligin kadro ve eşleşmelerini Yahoo'dan yeniden okuyup gönderir; sayfa kendiliğinden yenilenir.
+
+- Bilgisayarın açık, uyanık ve `baslat.bat` çalışıyor olmalı. Kapalıysa site "Yayıncı şu an kapalı" der (kapandıktan en fazla
+  3 dk sonra anlaşılır); istek sırada bekler, açınca işlenir.
+- Düğmeye herkes basabilir; bir lig en fazla 2 dakikada bir güncellenir. Oyuncu istatistikleri 15 dakikada bir yenilenmeye devam eder.
+- "Yahoo'dan yeni veri alınamadı" diyorsa konsola bak; Yahoo oturumu kapandıysa `python -m app.sources.yahoo_bot --login`.
+- Bu sürüme geçerken: Render tabloları açılışta kendisi kurar. Sonra bilgisayarda kodu güncelle (`git pull`) ve `baslat.bat`'ı yeniden başlat.
+
 ## Takas oylaması (sadece DÜZGÜN LİG)
 
 Lig üyeleri, senin açtığın takasları kişisel linkleriyle oylar. Oylama 24 saat sürer ya da herkes oy verince biter;
@@ -132,7 +143,7 @@ Kullanım:
   Sürekli açık olması için Render'da ücretli plana geçmek gerekir.
 - **Kendi alan adın (isteğe bağlı):** Render → servis → **Settings → Custom Domains** → alan adını ekle,
   Render'ın verdiği DNS kaydını (CNAME) alan adını aldığın firmanın panelinde gir.
-- **Yayındaki sitede:** şifre yok; yazma işleri ziyaretçinin lig isteği (`POST /api/v1/league-requests`) ve takas oylaması
+- **Yayındaki sitede:** şifre yok; yazma işleri ziyaretçinin lig isteği (`POST /api/v1/league-requests`), güncelleme isteği ve takas oylaması
   (kişisel link ya da `ADMIN_KEY` ile), gerisi sadece okuma; aynı adresten dakikada 240'tan fazla istek engellenir,
   saatte 10 hatalı yönetici anahtarı denemesinden sonra o adres bir saat kilitlenir.
   Oyuncu geçmişi grafiği, bilgisayardaki panelde veritabanı (`DATABASE_URL`) açıksa gösterilir.

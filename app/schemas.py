@@ -214,6 +214,15 @@ class LeagueRequestStatus(BaseModel):
     queue: int | None = Field(None, description="Bekleyenler arasında sıra (1 = sıradaki)")
 
 
+class LeagueRefreshStatus(BaseModel):
+    league_id: str
+    status: Literal["idle", "pending", "error"]
+    error: str | None = None
+    refreshed_at: str | None = Field(None, description="Ligin Yahoo'dan son okunduğu an (ISO 8601)")
+    retry_in: int = Field(0, description="Yeniden güncellenebilmesine kalan saniye")
+    publisher_online: bool = Field(description="Veriyi gönderen bilgisayar açık mı")
+
+
 # ---------- Maç kayıtları ----------
 class GameLog(BaseModel):
     date: str = Field(description="Maç tarihi (YYYY-MM-DD)")

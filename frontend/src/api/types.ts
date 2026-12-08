@@ -72,6 +72,19 @@ export interface LeagueRequestStatus {
   queue: number | null
 }
 
+/** "Güncelle" düğmesinin durumu (yayındaki site) */
+export interface LeagueRefreshStatus {
+  league_id: string
+  status: 'idle' | 'pending' | 'error'
+  error: string | null
+  /** Ligin Yahoo'dan son okunduğu an (ISO) */
+  refreshed_at: string | null
+  /** Yeniden güncellenebilmesine kalan saniye */
+  retry_in: number
+  /** Veriyi gönderen bilgisayar açık mı */
+  publisher_online: boolean
+}
+
 export interface AppConfig {
   /** Takas oylaması açık ligler */
   vote_league_ids?: string[]

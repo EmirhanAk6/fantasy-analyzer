@@ -76,6 +76,11 @@ def api_league_for(league_id):
     return lg if lg.league_key.endswith(f".l.{league_id}") else None
 
 
+def forget(league_id):
+    """Ligin önbelleğini siler: sonraki okuma Yahoo'dan yapılır."""
+    _cache.discard(league_id)
+
+
 def _from_json_file():
     """yahoo_bot (Selenium) çıktısını okur."""
     data = json.loads(LEAGUE_ROSTERS_FILE.read_text(encoding="utf-8"))

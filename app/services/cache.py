@@ -17,5 +17,8 @@ class TTLCache:
         self._data[key] = (time.time(), value)
         return value
 
+    def discard(self, key=None):
+        self._data.pop(key, None)
+
     def clear(self):
         self._data.clear()

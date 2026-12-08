@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 
 /** Lig adı + hafta seçici (Eşleşmeler ve Karşılaştır sekmelerinde). week '' = güncel hafta. */
-export function WeekBar({ leagueName, week, setWeek, currentWeek, updatedAt, onRefresh }: {
+export function WeekBar({ leagueName, week, setWeek, currentWeek, updatedAt, onRefresh, submitText = 'Yenile' }: {
   leagueName: string
   week: string
   setWeek: (w: string) => void
   currentWeek: string | null
   updatedAt: number
   onRefresh: () => void
+  /** Yayındaki sitede "Göster": veriyi yenileyen düğme RefreshBar'da */
+  submitText?: string
 }) {
   const [input, setInput] = useState(week)
   useEffect(() => setInput(week), [week])
@@ -37,7 +39,7 @@ export function WeekBar({ leagueName, week, setWeek, currentWeek, updatedAt, onR
               value={input} onChange={(e) => setInput(e.target.value)} aria-label="Hafta" />
             <button className="btn btn-outline-secondary" type="button" title="Sonraki hafta" onClick={() => shift(1)}>›</button>
           </div>
-          <button className="btn btn-sm btn-primary" type="submit">Yenile</button>
+          <button className="btn btn-sm btn-primary" type="submit">{submitText}</button>
           {week && <button className="btn btn-sm btn-outline-secondary" type="button" onClick={() => setWeek('')}>Bu hafta</button>}
           {updatedAt > 0 && <small className="text-secondary">Güncellendi: {new Date(updatedAt).toLocaleTimeString('tr-TR')}</small>}
         </form>

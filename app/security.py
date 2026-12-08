@@ -4,7 +4,7 @@
 - Şifre yoksa veya zayıfsa ilk çalıştırmada güçlü bir şifre üretilip .env'e yazılır
   ve konsola bir kez basılır.
 - Aynı adresten 15 dakikada 10 hatalı denemede o adres 15 dakika kilitlenir.
-- Yayın modunda (PUBLIC_LEAGUE_ID) şifre sorulmaz: site herkese açık ve salt okunur (istisnalar: lig isteği ve takas oylaması);
+- Yayın modunda (PUBLIC_LEAGUE_ID) şifre sorulmaz: site herkese açık ve salt okunur (istisnalar: lig isteği, güncelleme isteği ve takas oylaması);
   bunun yerine adres başına istek sınırı uygulanır ve /api/docs kapalıdır.
 """
 import base64
@@ -113,8 +113,8 @@ def _check(header):
 _hits = {}  # yayın modu: istemci -> (dakika, istek sayısı)
 DOCS_PATHS = ("/api/docs", "/api/openapi.json")
 PUBLIC_POST_PATH = "/api/v1/league-requests"  # ziyaretçinin lig isteği
-# Yayın modunda yazılabilen diğer uçlar: takas oylaması (kişisel link ya da yönetici anahtarıyla; kurallar services/votes.py)
-PUBLIC_POST_RE = re.compile(r"^/api/v1/(polls/\d+/vote|admin/polls|admin/polls/\d+/cancel|admin/managers|admin/vote-rule)$")
+# Yayın modunda yazılabilen diğer uçlar: ligi güncelleme isteği ve takas oylaması (kişisel link ya da yönetici anahtarıyla; kurallar services/votes.py)
+PUBLIC_POST_RE = re.compile(r"^/api/v1/(leagues/\d{1,12}/refresh|polls/\d+/vote|admin/polls|admin/polls/\d+/cancel|admin/managers|admin/vote-rule)$")
 
 
 def _finish(request, response):
@@ -128,7 +128,7 @@ def _finish(request, response):
 
 
 async def public_middleware(request: Request, call_next):
-    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD; istisnalar lig isteği ve takas oylaması POST'ları),
+    """Yayın modu: şifre yok, salt okunur (sadece GET/HEAD; istisnalar lig/güncelleme isteği ve takas oylaması POST'ları),
     adres başına dakikada PUBLIC_RATE_LIMIT istek."""
     allowed_post = request.method == "POST" and (
         request.url.path == PUBLIC_POST_PATH or PUBLIC_POST_RE.match(request.url.path))

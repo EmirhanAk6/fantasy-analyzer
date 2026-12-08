@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 
+import { refreshPollMs } from '../lib/refresh'
 import { readStorage, writeStorage } from '../lib/storage'
 import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
-  AppConfig, League, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
+  AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
   PlayerList, Poll, PollCheck, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
@@ -50,6 +51,20 @@ export const useLeagueRequest = (leagueId: string) => {
     retry: false,
   })
 }
+
+/** Yayındaki ligin son güncellenme zamanı ve bekleyen güncelleme (sıradayken sık, yoksa 2 dk'da bir sorulur). */
+export const useLeagueRefresh = (leagueId: string) =>
+  useQuery({
+    queryKey: ['leagueRefresh', leagueId],
+    queryFn: () => apiGet<LeagueRefreshStatus>(`/leagues/${leagueId}/refresh`),
+    enabled: !!leagueId,
+    refetchInterval: (q) => refreshPollMs(q.state.data),
+    staleTime: 0,
+    retry: false,
+  })
+
+export const requestLeagueRefresh = (leagueId: string) =>
+  apiPost<LeagueRefreshStatus>(`/leagues/${leagueId}/refresh`, {})
 
 export const usePlayers = (leagueId: string, enabled = true) =>
   useQuery({

@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from sqlalchemy import create_engine
 
 from app.config import (
+    HEARTBEAT_SECONDS,
     PUBLISH_HISTORY_DAYS,
     PUBLISH_SHARED_ID,
     REQUEST_ACTIVE_DAYS,
@@ -28,10 +29,10 @@ from app.config import (
     PUBLISH_START_DELAY_SECONDS,
     get_env,
 )
-from app.db import published, queries
+from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups
+from app.services import game_logs, leagues, matchups, rosters as roster_service
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -40,6 +41,7 @@ from app.sources import yahoo_web
 log = logging.getLogger("fantazi.publish")
 _engine = {"obj": None, "url": None}
 _state = {"history_at": 0.0, "last": None}
+LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
 
 
@@ -154,6 +156,11 @@ def build_payloads(league_id, existing_keys=(), featured=False):
     return payloads, errors
 
 
+def _is_live(payloads):
+    """Kadrolar gerçekten Yahoo'dan mı okundu (yedek kaynaktan değil)?"""
+    return (payloads.get("rosters") or {}).get("source") in LIVE_SOURCES
+
+
 def _write(engine, league_id, payloads):
     """Değişenleri yazar; bir şey değiştiyse yayın zamanını da günceller. Yazılan anahtarlar."""
     known = published.hashes(engine, league_id)
@@ -164,6 +171,13 @@ def _write(engine, league_id, payloads):
             "season": current_season(),
         }}, known)
     return sent
+
+
+def _mark_refreshed(engine, league_id):
+    try:
+        refreshes.mark_refreshed(engine, league_id)
+    except Exception as e:  # tablo yoksa (migration yapılmamış) gönderim yine de sürer
+        print(f"⚠️  Lig {league_id} güncelleme zamanı yazılamadı (python -m app.publish --migrate?): {e}")
 
 
 def publish(include_history=None):
@@ -200,6 +214,8 @@ def _publish(include_history):
             payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)),
                                             featured=league_id in featured)
             sent[league_id] = _write(engine, league_id, payloads)
+            if _is_live(payloads):
+                _mark_refreshed(engine, league_id)
         except Exception as e:
             sent[league_id], errs = [], {"yayın": str(e)}
         if errs:
@@ -214,6 +230,7 @@ def remove_league(league_id):
     """Ligi yayından kaldırır (tüm kayıtları ve ziyaretçi isteği silinir). Silinen yayın kaydı sayısı."""
     engine = _target_engine()
     lreq.delete(engine, league_id)
+    refreshes.delete(engine, league_id)
     return published.delete_league(engine, league_id)
 
 
@@ -254,6 +271,38 @@ def process_requests(limit=REQUEST_BATCH):
         return done
 
 
+REFRESH_ERROR = "Yahoo'dan yeni veri alınamadı, son veri gösteriliyor. Biraz sonra tekrar dene."
+REFRESH_PARTIAL = "Kadrolar güncellendi ama eşleşmeler alınamadı."
+
+
+def process_refreshes(limit=REQUEST_BATCH):
+    """Sitedeki "Güncelle" isteklerini işler: ligin kadro ve eşleşmeleri önbellek atlanarak Yahoo'dan okunur.
+    Yahoo okunamazsa yayındaki veri değişmez, istek 'error' olur (ayrıntı sadece konsola yazılır).
+    Dönen liste: [(league_id, başarılı_mı)]."""
+    with _run_lock:
+        engine = _target_engine()
+        done = []
+        for league_id in refreshes.pending(engine, limit):
+            ok, message = False, REFRESH_ERROR
+            try:
+                roster_service.forget(league_id)
+                matchups.forget(league_id)
+                payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)),
+                                                featured=league_id in featured_leagues())
+                if _is_live(payloads):
+                    _write(engine, league_id, payloads)
+                    ok, message = True, REFRESH_PARTIAL if "matchups" in errs else None
+                else:
+                    errs.setdefault("rosters", "Yahoo okunamadı (oturum kapanmış olabilir: python -m app.sources.yahoo_bot --login)")
+                if errs:
+                    print(f"⚠️  Lig {league_id} güncellemesinde hata: {errs}")
+            except Exception as e:
+                print(f"⚠️  Lig {league_id} güncellenemedi: {e}")
+            refreshes.finish(engine, league_id, ok, message)
+            done.append((league_id, ok))
+        return done
+
+
 def last_result():
     return _state["last"]
 
@@ -271,9 +320,20 @@ class PublishScheduler:
             return
         self._thread = threading.Thread(target=self._run, name="publish", daemon=True)
         self._thread.start()
+        # Ayrı iş parçacığı: uzun süren gönderim sırasında da "açık" görünsün
+        threading.Thread(target=self._beat, name="publish-heartbeat", daemon=True).start()
 
     def stop(self):
         self._stop.set()
+
+    def _beat(self):
+        while not self._stop.is_set():
+            try:
+                refreshes.beat(_target_engine())
+            except Exception as e:
+                print(f"⚠️  Yayıncı durumu yazılamadı: {e}")
+            if self._stop.wait(HEARTBEAT_SECONDS):
+                return
 
     def _run(self):
         if self._stop.wait(self.delay):
@@ -295,5 +355,10 @@ class PublishScheduler:
                     print(f"📥 Lig isteği {league_id}: {'yayında' if status == lreq.READY else 'açılamadı'}")
             except Exception as e:
                 print(f"⚠️  Lig istekleri işlenemedi: {e}")
+            try:
+                for league_id, ok in process_refreshes():
+                    print(f"🔄 Lig {league_id}: {'güncellendi' if ok else 'güncellenemedi'} (siteden istendi)")
+            except Exception as e:
+                print(f"⚠️  Güncelleme istekleri işlenemedi: {e}")
             if self._stop.wait(self.poll):
                 return

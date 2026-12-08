@@ -117,6 +117,14 @@ REQUEST_PER_IP_HOUR = 10               # bir adresten saatte en fazla yeni istek
 REQUEST_MAX_PENDING = 30               # kuyrukta en fazla bekleyen istek
 REQUEST_MAX_TOTAL = 300                # toplam istek sınırı (Supabase ücretsiz plan alanı için)
 
+# ---------- "Güncelle" düğmesi (yayın modu) ----------
+# Site isteği league_refreshes tablosuna yazar; yayıncı ligin kadro ve eşleşmelerini Yahoo'dan yeniden okur.
+REFRESH_COOLDOWN_SECONDS = 120         # lig başına iki güncelleme arası en az süre (Yahoo'yu yormamak için)
+REFRESH_PER_IP_HOUR = 30               # bir adresten saatte en fazla güncelleme isteği
+REFRESH_MAX_PENDING = 30               # kuyrukta en fazla bekleyen güncelleme
+HEARTBEAT_SECONDS = 60                 # yayıncının "açığım" bilgisini yazma aralığı
+PUBLISHER_OFFLINE_SECONDS = 180        # bu süredir haber yoksa yayıncı kapalı sayılır
+
 # ---------- Maç kayıtları ----------
 GAME_LOG_CACHE_SECONDS = STATS_CACHE_SECONDS  # bu sezonun maç kayıtları (oynama oranı da kullanır)
 GAME_LOG_LIMIT = 10                    # oyuncu başına yayına giden / gösterilen en fazla maç

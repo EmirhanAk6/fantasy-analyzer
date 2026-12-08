@@ -249,6 +249,32 @@ def create_league_request(body: schemas.LeagueRequestIn, request: Request):
         raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
 
 
+# ---------- "Güncelle" düğmesi (sadece yayın modu) ----------
+def _refresh_call(league_id, fn, *args):
+    if not public.enabled():
+        raise HTTPException(404, "Güncelleme isteği sadece yayındaki sitede var; panel veriyi doğrudan okur.")
+    _check_league(league_id)
+    try:
+        return fn(league_id, *args)
+    except public.RequestRejected as e:
+        raise HTTPException(429, str(e))
+    except Exception as e:
+        raise HTTPException(503, f"Veritabanı hatası: {str(e).splitlines()[0]}")
+
+
+@router.get("/leagues/{league_id}/refresh", response_model=schemas.LeagueRefreshStatus, tags=["ligler"])
+def league_refresh_status(league_id: str = LEAGUE_ID):
+    """Ligin son güncellenme zamanı, bekleyen güncelleme ve yayıncının açık olup olmadığı."""
+    return _refresh_call(league_id, public.refresh_status)
+
+
+@router.post("/leagues/{league_id}/refresh", response_model=schemas.LeagueRefreshStatus, tags=["ligler"])
+def request_league_refresh(request: Request, league_id: str = LEAGUE_ID):
+    """Kadro ve eşleşmeleri Yahoo'dan yeniden okuma isteği; bilgisayardaki yayıncı işler."""
+    from app.security import client_key
+    return _refresh_call(league_id, public.request_refresh, client_key(request))
+
+
 @router.get("/leagues/{league_id}/rosters", response_model=schemas.RosterList, tags=["ligler"])
 def league_rosters(league_id: str = LEAGUE_ID):
     """Ligdeki takımlar, puan durumu ve kadrolar."""
