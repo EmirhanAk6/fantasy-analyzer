@@ -50,7 +50,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar (`PUBLISH_FEATURED_LEAGUE_ID`) başlangıç sayfasında/menüde listelenir,
   `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
   site `POST /api/v1/league-requests` ile yazar (adres/kuyruk/toplam sınırlı), yayıncı `process_requests()` ile 20 sn'de bir işler;
-  son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır. `Dockerfile` sadece Render içindir.
+  son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır.
+  "Güncelle" düğmesi: `app/db/refreshes.py` (`league_refreshes`: idle/pending/error + `refreshed_at` = Yahoo'dan son başarılı okuma;
+  `publisher_status`: yayıncı dakikada bir "açığım" yazar, 3 dk haber yoksa kapalı sayılır; zamanlar veritabanı saatiyle). Site
+  `POST /leagues/{id}/refresh` ile yazar (lig başına 2 dk ara, adres/kuyruk sınırlı), yayıncı `process_refreshes()` ile kadro ve eşleşme
+  önbelleğini atlayıp yeniden okur; veri yedek kaynaktan (dosya/DB) geldiyse gönderilmez, hata yazılır. NBA istatistikleri 15 dk düzeninde kalır.
+  Arayüz: `components/RefreshBar`, `lib/refresh.ts`. `Dockerfile` sadece Render içindir.
 - `migrations/` – Alembic migration'ları; `docker-compose.yml` – PostgreSQL
 - `app/sources/` – `nba_stats` (nba_api), `espn` (sakatlık), `yahoo_client` (OAuth2), `yahoo_league` (Yahoo API),
   `yahoo_web` (çerezle sayfa okuma), `yahoo_redzone` (bu haftanın eşleşmeleri, maç sürerken de), `yahoo_bot` (Selenium girişi, CLI)
@@ -104,6 +109,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/players/{player_id}`
 - `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
 - Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`
+- Yayın modu: `GET|POST /api/v1/leagues/{league_id}/refresh` → `{status: idle|pending|error, error, refreshed_at, retry_in, publisher_online}`
 - `GET /api/v1/leagues/{league_id}/rosters | /teams | /matchups?week=`
 - Geçmiş (veritabanı): `GET /api/v1/players/{id}/history?days=`, `/players/{id}/injuries`,
   `/leagues/{id}/history?days=`, `/leagues/{id}/matchups/history`
@@ -225,9 +231,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Gizli/yerel dosyalar asla commit'lenmez ve sunulmaz: `.env`, `yahoo_config.json`, `yahoo_token.json`,
   `yahoo_cookies.json`, `league_id.txt`, `league_rosters.json`, `chrome_profile/`, `debug_matchup.html`.
 - Sunucu sadece `127.0.0.1`'e bağlanır; host'u `0.0.0.0` yapma. Tek istisna `Dockerfile` (Render konteyneri, yayın modu).
-- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET (istisnalar `POST /api/v1/league-requests` ve takas oylaması POST'ları,
+- Yayın modu (`PUBLIC_LEAGUE_ID`): şifre yok, sadece GET (istisnalar `POST /api/v1/league-requests`, `POST /api/v1/leagues/{id}/refresh` ve takas oylaması POST'ları,
   `security.PUBLIC_POST_RE`), adres başına istek sınırı, `/api/docs` kapalı, yayında olmayan lig 404. Yahoo/NBA/ESPN'e bağlanan hiçbir
-  kod yayın modunda çalışmamalı; yazma sadece `league_requests` (lig isteği) ve oylama tablolarına (`league_managers`, `trade_polls`,
+  kod yayın modunda çalışmamalı; yazma sadece `league_requests` (lig isteği), `league_refreshes` (güncelleme isteği) ve oylama tablolarına (`league_managers`, `trade_polls`,
   `poll_votes`; sadece `VOTE_LEAGUE_ID` liglerinde, kişisel link ya da `ADMIN_KEY` ile). Buluta Yahoo dosyaları/çerezleri asla gitmez.
   Yeni bir canlı veri ucu eklenirse yayın modu karşılığı (`public.py` + yayıncıda gönderilen kayıt) da eklenir.
 - CSP: arayüz sadece `'self'` script'i çalıştırır; CDN ekleme, paketi npm ile kur. `/api/docs` için ayrı, gevşek CSP var (`DOCS_CSP`).

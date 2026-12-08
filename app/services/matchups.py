@@ -8,6 +8,11 @@ from app.sources import yahoo_redzone, yahoo_web
 _cache = TTLCache(MATCHUP_CACHE_SECONDS)  # (league_id, week) -> data
 
 
+def forget(league_id):
+    """Güncel haftanın önbelleğini siler: sonraki okuma Yahoo'dan yapılır."""
+    _cache.discard((league_id, ""))
+
+
 def _redzone(league_id, week):
     """İçinde bulunulan haftanın skorları (maç sürerken de çalışır). Başka bir hafta istenmişse ya da okunamazsa None."""
     try:

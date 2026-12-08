@@ -6,6 +6,7 @@ import type { League } from './api/types'
 import { useConfig, useLeague, useLeagues, useMatchups, usePlayers, useVoterMe } from './api/hooks'
 import { Alert } from './components/Badges'
 import { BASE_VIEWS, NavBar, VIEW_HASH, VIEW_TEXT, type View } from './components/NavBar'
+import { RefreshBar } from './components/RefreshBar'
 import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
 import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
@@ -173,6 +174,7 @@ export default function App() {
         )}
 
         {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {isPublic && (view === 'players' || view === 'suggest' || weekly) && <RefreshBar key={leagueId} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
         {view === 'suggest' && (
@@ -190,7 +192,7 @@ export default function App() {
           leagueId ? (
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}
-                updatedAt={matchups.dataUpdatedAt} onRefresh={() => matchups.refetch()} />
+                updatedAt={isPublic ? 0 : matchups.dataUpdatedAt} submitText={isPublic ? 'Göster' : 'Yenile'} onRefresh={() => matchups.refetch()} />
               {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} />}
               {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} />}
             </>

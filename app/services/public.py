@@ -4,8 +4,9 @@ PUBLIC_LEAGUE_ID ayarlıysa açıktır. Yahoo, NBA ve ESPN'e hiç bağlanılmaz;
 panel (app/services/publish.py) gönderir. Menüde sadece öne çıkan ligler (PUBLISH_FEATURED_LEAGUE_ID) görünür;
 PUBLIC_LEAGUE_ID yayın modunu açar ve sitede gizli kalır (adres vermeden yapılan isteklerin ligi). Oyuncu tablosu ve geçmiş liglerden bağımsızdır (PUBLISH_SHARED_ID).
 
-Tek yazma işi: ziyaretçi ID ile lig açınca istek league_requests tablosuna yazılır; yayıncı işler.
+Yazma: ziyaretçi ID ile lig açınca league_requests, "Güncelle"ye basınca league_refreshes tablosuna istek yazılır; yayıncı işler.
 """
+import math
 import threading
 import time
 from datetime import date, timedelta
@@ -16,6 +17,10 @@ from app.config import (
     GAME_LOG_LIMIT,
     PUBLIC_CHECK_SECONDS,
     PUBLISH_SHARED_ID,
+    PUBLISHER_OFFLINE_SECONDS,
+    REFRESH_COOLDOWN_SECONDS,
+    REFRESH_MAX_PENDING,
+    REFRESH_PER_IP_HOUR,
     REQUEST_MAX_PENDING,
     REQUEST_MAX_TOTAL,
     REQUEST_PER_IP_HOUR,
@@ -23,7 +28,7 @@ from app.config import (
     REQUEST_SEEN_EVERY_SECONDS,
     public_league_id,
 )
-from app.db import published
+from app.db import published, refreshes
 from app.db import requests as lreq
 from app.db import session as db
 from app.services.names import norm, short_key
@@ -92,6 +97,8 @@ def clear_cache():
     _cache.clear()
     _leagues.update(data=None, checked=0.0)
     _ip_requests.clear()
+    _ip_refreshes.clear()
+    _seen_refresh.clear()
 
 
 # ---------- Ligler ----------
@@ -185,6 +192,67 @@ def request_league(league_id, client):
             _ip_requests.clear()
     lreq.request(engine, league_id, REQUEST_RETRY_SECONDS, REQUEST_SEEN_EVERY_SECONDS)
     return league_status(league_id)
+
+
+# ---------- "Güncelle" düğmesi ----------
+_ip_refreshes = {}  # adres -> [güncelleme isteği zamanları]
+_seen_refresh = {}  # league_id -> sitenin gördüğü son güncelleme zamanı
+
+
+def _age(dt):
+    """dt'den bu yana geçen saniye (yoksa sonsuz)."""
+    return math.inf if dt is None else max(0.0, time.time() - dt.timestamp())
+
+
+def _expire(league_id):
+    """Ligin kayıtları bir sonraki istekte veritabanından kontrol edilsin (PUBLIC_CHECK_SECONDS beklenmez)."""
+    with _lock:
+        for (lid, _), entry in _cache.items():
+            if lid == league_id:
+                entry["checked"] = 0.0
+
+
+def refresh_status(league_id):
+    """{league_id, status: idle|pending|error, error, refreshed_at, retry_in, publisher_online}"""
+    engine = _engine()
+    r = refreshes.get(engine, league_id) or {}
+    refreshed_at = r.get("refreshed_at")
+    if refreshed_at and _seen_refresh.get(league_id) != refreshed_at:
+        _expire(league_id)
+        _seen_refresh[league_id] = refreshed_at
+    pending = r.get("status") == refreshes.PENDING
+    wait = REFRESH_COOLDOWN_SECONDS - min(_age(refreshed_at), _age(r.get("finished_at")))
+    shown = refreshed_at.isoformat() if refreshed_at else (get("meta", league_id, required=False) or {}).get("published_at")
+    return {
+        "league_id": league_id,
+        "status": r.get("status") or refreshes.IDLE,
+        "error": None if pending else r.get("error"),
+        "refreshed_at": shown,
+        "retry_in": 0 if pending else max(0, math.ceil(wait)),
+        "publisher_online": _age(refreshes.publisher_seen_at(engine)) < PUBLISHER_OFFLINE_SECONDS,
+    }
+
+
+def request_refresh(league_id, client):
+    """Yayındaki ligi güncelleme kuyruğuna ekler. Zaten sıradaysa ya da az önce güncellendiyse yeni istek açılmaz."""
+    engine = _engine()
+    status = refresh_status(league_id)
+    if status["status"] == refreshes.PENDING or status["retry_in"] > 0:
+        return status
+    now = time.time()
+    recent = [t for t in _ip_refreshes.get(client, []) if now - t < 3600]
+    if len(recent) >= REFRESH_PER_IP_HOUR:
+        raise RequestRejected("Bir saatte çok fazla güncelleme istedin. Biraz sonra tekrar dene.")
+    if refreshes.count_pending(engine) >= REFRESH_MAX_PENDING:
+        raise RequestRejected("Şu an çok fazla lig güncelleme sırasında. Birkaç dakika sonra tekrar dene.")
+    if len(_ip_refreshes) > 10000:
+        _ip_refreshes.clear()
+    _ip_refreshes[client] = recent + [now]
+    refreshes.request(engine, league_id)
+    # Ziyaretçinin açtığı lig kullanılıyor: 15 dakikalık gönderimde kalsın
+    if lreq.get(engine, league_id):
+        lreq.request(engine, league_id, REQUEST_RETRY_SECONDS, REQUEST_SEEN_EVERY_SECONDS)
+    return refresh_status(league_id)
 
 
 # ---------- Canlı uçların karşılıkları ----------

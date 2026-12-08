@@ -137,6 +137,26 @@ class LeagueRequest(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
 
+class LeagueRefresh(Base):
+    """Sitedeki "Güncelle" düğmesi: yayındaki ligin kadro ve eşleşmelerini yeniden okuma isteği. Site yazar, yayıncı işler."""
+    __tablename__ = "league_refreshes"
+
+    league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16), server_default="idle")  # idle | pending | error
+    error: Mapped[str | None] = mapped_column(String(300))
+    requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))   # son isteğin bittiği an (hata dahil)
+    refreshed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Yahoo'dan son başarılı okuma
+
+
+class PublisherStatus(Base):
+    """Yayıncının (bilgisayardaki panel) açık olduğu bilgisi; tek satır, dakikada bir güncellenir."""
+    __tablename__ = "publisher_status"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class LeagueManager(Base):
     """Takas oylaması için takım yöneticisinin kişisel linki. Anahtarın kendisi saklanmaz, SHA-256 özeti saklanır."""
     __tablename__ = "league_managers"
