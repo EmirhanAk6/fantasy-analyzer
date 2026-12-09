@@ -29,6 +29,10 @@ class LoginRequired(Exception):
     pass
 
 
+class NotFound(requests.HTTPError):
+    """Yahoo sayfası 404 döndü (ör. lig yok, bu sezona ait değil ya da görülemiyor)."""
+
+
 def _clean(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
@@ -55,6 +59,8 @@ def get_html(s, url):
     r = s.get(url, timeout=20)
     if "login.yahoo.com" in r.url or r.status_code in (401, 403):
         raise LoginRequired("Yahoo oturumu kapanmış. 'python -m app.sources.yahoo_bot --login' ile yeniden giriş yapın.")
+    if r.status_code == 404:
+        raise NotFound(f"404 Not Found: {url}", response=r)
     r.raise_for_status()
     return r.text
 
@@ -132,6 +138,15 @@ def parse_league_name(html):
     title = _clean(soup.title.get_text()) if soup.title else ""
     name = _clean(re.split(r"\s[|\-–]\s", title)[0]) if title else ""
     return None if not name or "yahoo" in name.lower() else name
+
+
+def league_exists(league_id):
+    """Lig sayfası açılıyor mu? 404 → False. Giriş ve ağ hataları exception olarak kalır (sonuç bilinmiyor)."""
+    try:
+        get_html(session(), f"{BASE}/nba/{league_id}")
+    except NotFound:
+        return False
+    return True
 
 
 def league_name(league_id):

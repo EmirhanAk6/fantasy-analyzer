@@ -105,6 +105,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
     monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
+    monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: True)
     monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
 
     def no_redzone(lid):
@@ -177,6 +178,8 @@ def target(client, monkeypatch):
     monkeypatch.setattr(publish, "featured_leagues", lambda: featured)
     publish.set_target_engine(engine)
     publish._state["history_at"] = 0
+    publish._missing["count"].clear()
+    publish._missing["skip_until"].clear()
     engine.leagues, engine.featured = leagues, featured
     yield engine
     publish.set_target_engine(None)

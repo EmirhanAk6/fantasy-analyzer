@@ -51,6 +51,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
   site `POST /api/v1/league-requests` ile yazar (adres/kuyruk/toplam sınırlı), yayıncı `process_requests()` ile 20 sn'de bir işler;
   son 7 günde açılan istenmiş ligler 15 dk'lık gönderime katılır.
+  Gönderimde hata veren lig için lig sayfasına bakılır (`yahoo_web.league_exists`, 404 → `NotFound`); art arda 2 gönderimde
+  (`LEAGUE_MISSING_LIMIT`) bulunamazsa ziyaretçi ligi yayından kalkar ve isteği `error` olur, `PUBLISH_LEAGUE_ID` ligi 24 saat atlanır.
+  İstek işlenirken kadro canlı kaynaktan (Yahoo) gelmeli; yedek kaynak (eski DB kaydı) ligi açılmış saymaz.
   "Güncelle" düğmesi: `app/db/refreshes.py` (`league_refreshes`: idle/pending/error + `refreshed_at` = Yahoo'dan son başarılı okuma;
   `publisher_status`: yayıncı dakikada bir "açığım" yazar, 3 dk haber yoksa kapalı sayılır; zamanlar veritabanı saatiyle). Site
   `POST /leagues/{id}/refresh` ile yazar (lig başına 2 dk ara, adres/kuyruk sınırlı), yayıncı `process_refreshes()` ile kadro ve eşleşme
