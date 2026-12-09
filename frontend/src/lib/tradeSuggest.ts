@@ -264,6 +264,8 @@ export interface SuggestOptions {
   valueMargin?: number
   /** Verilmeyecek oyuncular */
   untouchable?: number[]
+  /** Takaslamak istediğim oyuncular: seçildiyse her öneride en az biri verilir (bırakılmaz; oyuncu başına öneri sınırına takılmaz) */
+  mustGive?: number[]
   /** Sadece bu rakiple ('' = hepsi) */
   opponent?: string
   /** Sadece bu takas tipleri ('2-1' = 2 ver 1 al); boş ya da yoksa hepsi, karışık */
@@ -325,6 +327,8 @@ export interface SuggestResult {
   hiddenCount: number
   /** Serbest oyuncu seviyesi (değer): paket değerinde bunun üstü sayılır */
   replacement: number
+  /** Takaslamak istenen ve takasa katılabilen oyuncular (kadroda, dokunulmaz ve uzun süre sakat değil) */
+  mustGive: Player[]
 }
 
 /**
@@ -369,6 +373,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const mode = opts.mode
   const valueMargin = opts.valueMargin ?? DEFAULT_VALUE_MARGIN
   const untouchable = new Set(opts.untouchable ?? [])
+  const mustGive = new Set((opts.mustGive ?? []).filter((id) => !untouchable.has(id)))
   const limit = opts.limit ?? 20
   const sizes = opts.sizes?.length ? new Set(opts.sizes) : null
 
@@ -406,7 +411,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const emptyNeeds: TeamNeeds = { ranks: {}, values: {}, weights: {}, punts: [] }
   const needs = meIdx >= 0 ? needsOf(L, meIdx) : emptyNeeds
   const weights: Weights = { ...needs.weights, ...(opts.weights ?? {}) }
-  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [], hiddenCount: 0, replacement: 0 }
+  const result: SuggestResult = { team, teams, cats, needs, weights, evaluated: 0, items: [], injuredOut: [], hiddenCount: 0, replacement: 0, mustGive: [] }
   const ok = (p: Player) => !outForTrades(p, inc)
   if (meIdx < 0) return result
 
@@ -503,7 +508,9 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const weakCache = new Map<string, Player[]>()
   /** Takımın en zayıf oyuncuları (bırakma adayları), değeri küçükten büyüğe */
   const weakest = (t: TeamState) => {
-    if (!weakCache.has(t.name)) weakCache.set(t.name, byValue(t, t.roster.filter(ok)).reverse().slice(0, DROP_POOL + 2))
+    // Takaslamak istediğim oyuncu bırakılacaklar arasına girmez (amaç onu takasla değerlendirmek)
+    if (!weakCache.has(t.name)) weakCache.set(t.name, byValue(t, t.roster.filter((p) => ok(p) && !(t.name === team && mustGive.has(p.PLAYER_ID))))
+      .reverse().slice(0, DROP_POOL + 2))
     return weakCache.get(t.name)!
   }
 
@@ -556,7 +563,13 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const sizeOk = (g: number, r: number) => !sizes || sizes.has(`${g}-${r}`)
 
   const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID) && ok(p))
-  const giveSets = combos(tradeable, byValue(me, tradeable))
+  // Takaslamak istediklerim seçildiyse: ikili/üçlü havuzlarına öncelikle girer (değeri düşük olsa da), paketlerden sadece onları içerenler kalır
+  const wanted = tradeable.filter((p) => mustGive.has(p.PLAYER_ID))
+  const ranked = byValue(me, tradeable)
+  const giveSets = wanted.length
+    ? combos(tradeable, [...wanted, ...ranked.filter((p) => !mustGive.has(p.PLAYER_ID))]).filter((g) => g.some((p) => mustGive.has(p.PLAYER_ID)))
+    : combos(tradeable, ranked)
+  result.mustGive = wanted
   const opponents = teams.filter((t) => t !== team && (!opts.opponent || t === opts.opponent))
   result.injuredOut = players.filter((p) => (p.FANTASY_TEAM === team || opponents.includes(p.FANTASY_TEAM)) && outForTrades(p, inc))
 
@@ -613,7 +626,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const visible = hidden.size ? all.filter((c) => !hidden.has(c.key)) : all
   result.hiddenCount = all.length - visible.length
   result.replacement = round1(replacement)
-  result.items = pickDiverse(visible, limit, !sizes || sizes.size > 1).map((c): Suggestion => {
+  result.items = pickDiverse(visible, limit, !sizes || sizes.size > 1, mustGive).map((c): Suggestion => {
     const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet, valueDelta } = c
     const changesMe = changesOf(me, myAfter, opp, oppAfter)
     const why = cats
@@ -652,11 +665,12 @@ const subsets = <T>(xs: T[]): T[][] => {
 
 /**
  * Sıralı listeden çeşitli öneriler: daha küçük bir alt takas (aynı oyunculardan) en az aynı kazancı veriyorsa büyüğü elenir;
- * bir oyuncu en fazla MAX_PER_PLAYER öneride görünür. `mix`: takas tipleri (1-1, 2-1 ...) listeye dengeli dağıtılır.
+ * bir oyuncu en fazla MAX_PER_PLAYER öneride görünür (`uncapped`: takaslamak istenenler hariç). `mix`: takas tipleri (1-1, 2-1 ...)
+ * listeye dengeli dağıtılır.
  */
 export interface Diversifiable { key: string; give: Player[]; get: Player[]; gainMe: number; balance?: number }
 
-export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number, mix = false): T[] {
+export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number, mix = false, uncapped: Set<number> = new Set()): T[] {
   const byKey = new Map(sorted.map((s) => [s.key, s]))
   const seen = new Map<number, number>()
   const out: T[] = []
@@ -672,7 +686,7 @@ export function pickDiverse<T extends Diversifiable>(sorted: T[], limit: number,
       if (dominated) return false
     }
     const ids = [...s.give, ...s.get].map((p) => p.PLAYER_ID)
-    return !ids.some((id) => (seen.get(id) ?? 0) >= MAX_PER_PLAYER)
+    return !ids.some((id) => !uncapped.has(id) && (seen.get(id) ?? 0) >= MAX_PER_PLAYER)
   }
   const take = (s: T) => {
     ;[...s.give, ...s.get].forEach((p) => seen.set(p.PLAYER_ID, (seen.get(p.PLAYER_ID) ?? 0) + 1))
