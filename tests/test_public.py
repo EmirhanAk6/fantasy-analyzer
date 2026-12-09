@@ -203,6 +203,93 @@ def test_visitor_private_league_fails(go_public, target, monkeypatch):
     assert c.get("/api/v1/leagues/888/teams").status_code == 404
 
 
+def test_get_html_raises_not_found_on_404():
+    import pytest
+
+    from app.sources import yahoo_web
+
+    class Resp:
+        url, status_code, text = "https://basketball.fantasysports.yahoo.com/nba/220", 404, ""
+
+    class Session:
+        def get(self, url, timeout):
+            return Resp()
+
+    with pytest.raises(yahoo_web.NotFound):
+        yahoo_web.get_html(Session(), Resp.url)
+
+
+def test_missing_requested_league_is_removed(go_public, target, monkeypatch):
+    from app.services import matchups, publish
+    from app.sources import yahoo_web
+
+    _publish()
+    c = go_public()
+    c.post("/api/v1/league-requests", json={"league_id": "220"})
+    assert _as_publisher(monkeypatch, publish.process_requests) == [("220", "ready")]
+    assert c.get("/api/v1/leagues/220").status_code == 200
+
+    # Lig Yahoo'da artık yok: eşleşmeler 404, lig sayfası da 404
+    def gone(lid, week=None):
+        if lid == "220":
+            raise yahoo_web.NotFound("404 Not Found")
+        return {"week": "4", "matchups": [], "source": "yahoo_web"}
+
+    monkeypatch.setattr(yahoo_web, "scoreboard", gone)
+    monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: lid != "220")
+    matchups.forget("220")  # istek işlenirken okunan eşleşmeler önbellekte
+
+    res = _as_publisher(monkeypatch, _publish)
+    assert "matchups" in res["errors"]["220"]
+    assert c.get("/api/v1/leagues/220").status_code == 200  # tek 404 bir şey değiştirmez (geçici olabilir)
+
+    matchups.forget("220")
+    _as_publisher(monkeypatch, _publish)
+    assert c.get("/api/v1/leagues/220").status_code == 404
+    r = c.get("/api/v1/league-requests/220").json()
+    assert r["status"] == "error" and "bulunamadı" in r["error"]
+    assert "220" not in _as_publisher(monkeypatch, _publish)["sent"]  # artık gönderilmez
+
+
+def test_missing_own_league_is_skipped(target, monkeypatch):
+    from app.services import publish
+    from app.sources import yahoo_web
+
+    target.leagues.append("999")
+
+    def gone(lid, week=None):
+        raise yahoo_web.NotFound("404 Not Found")
+
+    monkeypatch.setattr(yahoo_web, "scoreboard", gone)
+    monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: lid != "999")
+    assert "999" in _publish()["errors"]
+    assert "999" in _publish()["errors"]  # ikinci kez bulunamadı → bir gün atlanır
+    res = _publish()
+    assert "999" not in res["sent"] and "999" not in res["errors"]
+    assert "123" in res["sent"]
+
+
+def test_one_off_404_resets_when_league_exists(target, monkeypatch):
+    from app.services import publish
+    from app.sources import yahoo_web
+
+    calls = {"n": 0}
+
+    def flaky(lid):
+        calls["n"] += 1
+        return calls["n"] != 1  # ilk kontrolde 404, sonra açılıyor
+
+    def gone(lid, week=None):
+        raise yahoo_web.NotFound("404 Not Found")
+
+    monkeypatch.setattr(yahoo_web, "scoreboard", gone)
+    monkeypatch.setattr(yahoo_web, "league_exists", flaky)
+    _publish()
+    assert publish._missing["count"] == {"123": 1}
+    _publish()
+    assert publish._missing["count"] == {} and publish._missing["skip_until"] == {}
+
+
 def test_visitor_request_waits_when_yahoo_login_missing(go_public, target, monkeypatch):
     from app.services import publish
     from app.sources import yahoo_web

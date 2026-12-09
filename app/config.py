@@ -115,6 +115,8 @@ REQUEST_RETRY_SECONDS = 3600           # açılamayan (özel) lig bu süre sonra
 REQUEST_SEEN_EVERY_SECONDS = 3600      # açılış zamanı en fazla bu sıklıkla yazılır
 REQUEST_PER_IP_HOUR = 10               # bir adresten saatte en fazla yeni istek
 REQUEST_MAX_PENDING = 30               # kuyrukta en fazla bekleyen istek
+LEAGUE_MISSING_LIMIT = 2               # lig Yahoo'da art arda bu kadar gönderimde bulunamazsa (404) işlem yapılır
+LEAGUE_MISSING_SKIP_SECONDS = 86400    # bulunamayan PUBLISH_LEAGUE_ID ligi bu süre denenmez (ziyaretçi ligi yayından kalkar)
 REQUEST_MAX_TOTAL = 300                # toplam istek sınırı (Supabase ücretsiz plan alanı için)
 
 # ---------- "Güncelle" düğmesi (yayın modu) ----------

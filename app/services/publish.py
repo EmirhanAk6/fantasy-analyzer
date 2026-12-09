@@ -18,6 +18,8 @@ from sqlalchemy import create_engine
 
 from app.config import (
     HEARTBEAT_SECONDS,
+    LEAGUE_MISSING_LIMIT,
+    LEAGUE_MISSING_SKIP_SECONDS,
     PUBLISH_HISTORY_DAYS,
     PUBLISH_SHARED_ID,
     REQUEST_ACTIVE_DAYS,
@@ -41,6 +43,7 @@ from app.sources import yahoo_web
 log = logging.getLogger("fantazi.publish")
 _engine = {"obj": None, "url": None}
 _state = {"history_at": 0.0, "last": None}
+_missing = {"count": {}, "skip_until": {}}  # Yahoo'da bulunamayan (404) ligler: art arda sayı, atlanma süresi
 LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
 
@@ -180,6 +183,45 @@ def _mark_refreshed(engine, league_id):
         print(f"⚠️  Lig {league_id} güncelleme zamanı yazılamadı (python -m app.publish --migrate?): {e}")
 
 
+NOT_FOUND_ERROR = "Lig Yahoo'da bulunamadı: ID yanlış, lig bu sezona ait değil ya da artık görülemiyor."
+
+
+def _check_missing(engine, league_id, requested):
+    """Hata veren lig Yahoo'da hâlâ var mı bakar. Art arda LEAGUE_MISSING_LIMIT gönderimde bulunamazsa (404):
+    ziyaretçinin açtığı lig yayından kalkar ve isteği 'error' olur; PUBLISH_LEAGUE_ID'deki lig bir gün atlanır.
+    Tek seferlik 404'ler (Yahoo'nun geçici hatası) bir şey değiştirmez."""
+    try:
+        exists = yahoo_web.league_exists(league_id)
+    except Exception as e:  # giriş/ağ hatası: ligin durumu bilinmiyor, sayaç değişmez
+        print(f"⚠️  Lig {league_id} Yahoo'da kontrol edilemedi: {e}")
+        return
+    if exists:
+        _missing["count"].pop(league_id, None)
+        return
+    n = _missing["count"][league_id] = _missing["count"].get(league_id, 0) + 1
+    if n < LEAGUE_MISSING_LIMIT:
+        print(f"⚠️  Lig {league_id} Yahoo'da bulunamadı ({n}/{LEAGUE_MISSING_LIMIT}), sonraki gönderimde tekrar bakılacak.")
+        return
+    _missing["count"].pop(league_id, None)
+    if requested:
+        published.delete_league(engine, league_id)
+        refreshes.delete(engine, league_id)
+        lreq.set_status(engine, league_id, lreq.ERROR, NOT_FOUND_ERROR)
+        print(f"🗑️  Lig {league_id} Yahoo'da bulunamadığı için yayından kaldırıldı (ziyaretçi isteğiydi).")
+    else:
+        _missing["skip_until"][league_id] = time.time() + LEAGUE_MISSING_SKIP_SECONDS
+        print(f"⚠️  Lig {league_id} Yahoo'da bulunamadı, 24 saat denenmeyecek. ID'yi kontrol et ya da"
+              f" .env'deki PUBLISH_LEAGUE_ID'den çıkar (yayından silmek için: python -m app.publish --remove {league_id}).")
+
+
+def _skipped(league_id):
+    until = _missing["skip_until"].get(league_id)
+    if until and time.time() >= until:
+        _missing["skip_until"].pop(league_id, None)
+        return False
+    return bool(until)
+
+
 def publish(include_history=None):
     with _run_lock:
         return _publish(include_history)
@@ -210,6 +252,8 @@ def _publish(include_history):
         print(f"⚠️  Lig istekleri okunamadı (python -m app.publish --migrate?): {e}")
         requested = []
     for league_id in own + requested:
+        if _skipped(league_id):
+            continue
         try:
             payloads, errs = build_payloads(league_id, set(published.hashes(engine, league_id)),
                                             featured=league_id in featured)
@@ -220,6 +264,9 @@ def _publish(include_history):
             sent[league_id], errs = [], {"yayın": str(e)}
         if errs:
             errors[league_id] = errs
+            _check_missing(engine, league_id, requested=league_id not in own)
+        else:
+            _missing["count"].pop(league_id, None)
 
     result = {"sent": sent, "errors": errors}
     _state["last"] = result
@@ -246,14 +293,16 @@ def process_requests(limit=REQUEST_BATCH):
         done = []
         for league_id in lreq.pending(engine, limit):
             try:
-                rosters, _ = load_rosters(league_id)
+                roster_service.forget(league_id)
+                rosters, source = load_rosters(league_id)
             except yahoo_web.LoginRequired as e:
                 print(f"⚠️  Lig isteği {league_id} bekliyor, Yahoo girişi gerekli: {e}")
                 break
             except Exception as e:
                 print(f"⚠️  Lig isteği {league_id} açılamadı: {e}")
-                rosters = None
-            if not rosters:
+                rosters = source = None
+            # Yedek kaynaktan (eski veritabanı kaydı) gelen kadro ligin Yahoo'da açıldığını göstermez
+            if not rosters or source not in LIVE_SOURCES:
                 lreq.set_status(engine, league_id, lreq.ERROR, PRIVATE_ERROR)
                 done.append((league_id, lreq.ERROR))
                 continue
