@@ -45,7 +45,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/snapshot.py` – elle kayıt CLI'ı
 - Yayın: `app/services/publish.py` (yayıncı: bilgisayardaki panel `PUBLISH_LEAGUE_ID`'deki ligleri (virgülle ayrılmış) `PUBLISH_DATABASE_URL`'e 15 dk'da bir,
   sadece değişenleri gönderir + `PublishScheduler`; oyuncu tablosu ve geçmiş liglerden bağımsız, `PUBLISH_SHARED_ID` (`_ortak`) altında bir kez;
-  ortak kayıtta oyuncu tablosundaki herkesin son 10 maçı `game_logs` ve tüm sezonu `season_games` (sıkıştırılmış: `cols` + satır dizileri); her lig için kadro, lig adı, eşleşmeler), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
+  ortak kayıtta oyuncu tablosundaki herkesin son 10 maçı `game_logs` ve tüm sezonu `season_games` (sıkıştırılmış: `cols` + satır dizileri); her lig için kadro, lig adı, eşleşmeler;
+  geçmiş haftalar hafta bittikten sonra eşleşme sayfasından bir kez kesin sonuçla gönderilir ve `matchups:final:N` ile işaretlenir, işaret yoksa (hafta sürerken gönderilen son durum) üzerine yazılır), `app/publish.py` (CLI, `--remove LIG_ID`), `app/db/published.py` (`published_data` tablosu, içerik hash'i),
   `app/services/public.py` (yayın modu: `PUBLIC_LEAGUE_ID` ayarlıysa players/rosters/leagues/matchups servisleri ve geçmiş uçları
   veriyi sadece bu tablodan okur; dış kaynağa hiç gidilmez; `"league"` kaydı olan her lig yayındadır, `featured` olanlar (`PUBLISH_FEATURED_LEAGUE_ID`) başlangıç sayfasında/menüde listelenir,
   `PUBLIC_LEAGUE_ID` yayın modunu açar ve dışarı verilmez). Lig istekleri: `app/db/requests.py` (`league_requests` tablosu: pending/ready/error),
