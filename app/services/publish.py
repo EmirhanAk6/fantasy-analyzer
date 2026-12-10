@@ -150,13 +150,26 @@ def build_payloads(league_id, existing_keys=(), featured=False):
         week = _week_number(current)
         if week:
             payloads[f"matchups:week:{week}"] = current
-            # Geçmiş haftalar bitti; yayında olmayanlar bir kez gönderilir
+            # Geçmiş haftalar: hafta bittikten sonra eşleşme sayfasından bir kez kesin sonuçla çekilir
+            # ("matchups:final:N" işareti). Hafta sürerken gönderilen "matchups:week:N" hafta bitmeden
+            # önceki son durumdu (son günün maçları eksik); işaret yoksa üzerine yazılır.
             for w in range(1, week):
-                if f"matchups:week:{w}" not in existing_keys:
+                if final_key(w) in existing_keys:
+                    continue
+                try:
                     payloads[f"matchups:week:{w}"] = matchups.get_matchups(league_id, str(w))
+                    payloads[final_key(w)] = {"week": w}
+                except Exception as e:
+                    print(f"⚠️  Lig {league_id} {w}. hafta eşleşmeleri okunamadı: {e}")
+                    errors["matchups"] = f"{w}. hafta: {e}"
     except Exception as e:
         errors["matchups"] = str(e)
     return payloads, errors
+
+
+def final_key(week):
+    """Geçmiş haftanın kesin sonucunun gönderildiğini gösteren kayıt."""
+    return f"matchups:final:{week}"
 
 
 def _is_live(payloads):

@@ -15,10 +15,39 @@ def test_publish_sends_only_changes(target):
     assert {"players", "meta"} <= set(res["sent"][PUBLISH_SHARED_ID])
     assert {"rosters", "league", "matchups:current", "matchups:week:4", "meta"} <= set(res["sent"]["123"])
     assert "players" not in res["sent"]["123"]
-    # Geçmiş haftalar bir kez çekilir
+    # Geçmiş haftalar bir kez, kesin sonuç işaretiyle çekilir
     assert {f"matchups:week:{w}" for w in (1, 2, 3)} <= set(res["sent"]["123"])
+    assert {f"matchups:final:{w}" for w in (1, 2, 3)} <= set(res["sent"]["123"])
+    assert "matchups:final:4" not in res["sent"]["123"]
     # Değişiklik yoksa hiçbir şey gönderilmez
     assert all(sent == [] for sent in _publish()["sent"].values())
+
+
+def test_finished_week_is_replaced_with_final_result(target, monkeypatch):
+    """Hafta sürerken gönderilen son durum (son günün maçları eksik) hafta bitince kesin sonuçla değiştirilir."""
+    import copy
+
+    from conftest import SCOREBOARD
+    from app.db import published
+    from app.services import matchups
+    from app.sources import yahoo_web
+
+    _publish()  # 4. hafta sürüyor
+    live, _ = published.read(target, "123", "matchups:week:4")
+    assert live["source"] != "final"
+
+    def page(lid, week=None):  # artık 5. hafta; 4. haftanın sayfası kesin sonucu verir
+        return copy.deepcopy(SCOREBOARD) | {"week": week or "5", "source": "final" if week == "4" else "yahoo_web"}
+
+    monkeypatch.setattr(yahoo_web, "scoreboard", page)
+    matchups._cache.clear()
+    res = _publish()
+    assert {"matchups:week:4", "matchups:final:4", "matchups:week:5"} <= set(res["sent"]["123"])
+    assert not {f"matchups:week:{w}" for w in (1, 2, 3)} & set(res["sent"]["123"])
+    final, _ = published.read(target, "123", "matchups:week:4")
+    assert final["source"] == "final"
+    # Kesinleşen hafta bir daha çekilmez
+    assert "matchups:week:4" not in _publish()["sent"]["123"]
 
 
 def test_public_mode_serves_published_league(client, go_public):
