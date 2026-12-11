@@ -51,3 +51,17 @@ def league_slots(league_id):
 
 def clear_cache():
     _cache.clear()
+
+
+if __name__ == "__main__":
+    # Kontrol: python -m app.services.roster_slots 50364 [37808 ...]
+    import sys
+
+    for lid in sys.argv[1:] or [""]:
+        if not lid:
+            print("Kullanım: python -m app.services.roster_slots LIG_ID [LIG_ID ...]")
+            break
+        try:
+            print(lid, fetch(lid))
+        except Exception as e:
+            print(lid, "HATA:", e)

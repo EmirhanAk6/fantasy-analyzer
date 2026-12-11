@@ -18,6 +18,19 @@ def test_parse_settings_page():
     assert "Questionable" in s["il_statuses"] and len(s["il_statuses"]) == 5
 
 
+def test_parse_settings_other_layouts():
+    # Etiket ve değer tablo dışında (div/span), yerler ayrı etiketlerde
+    html = """<div><span>Roster Positions:</span> <span><b>PG</b>, <b>SG</b>, <b>G</b>, <b>SF</b>, <b>PF</b>, <b>F</b>,
+    <b>C</b>, <b>C</b>, <b>Util</b>, <b>Util</b>, <b>BN</b>, <b>BN</b>, <b>IL</b>, <b>IL+</b></span></div>
+    <p>IL-eligible statuses: Injured (IL-eligible), Out For Season</p><p>Max Teams: 12</p>"""
+    s = yahoo_web.parse_roster_settings(html)
+    assert s["positions"][-2:] == ["IL", "IL+"] and len(s["positions"]) == 14
+    assert s["il_statuses"] == ["Injured (IL-eligible)", "Out For Season"]
+    # th/td düzeni
+    s = yahoo_web.parse_roster_settings("<table><tr><th>Roster Positions</th><td>PG, C, BN, IL</td></tr></table>")
+    assert s == {"positions": ["PG", "C", "BN", "IL"], "il_statuses": []}
+
+
 def test_parse_settings_missing():
     assert yahoo_web.parse_roster_settings("<html><table><tr><td>Max Teams:</td><td>16</td></tr></table></html>") is None
 
