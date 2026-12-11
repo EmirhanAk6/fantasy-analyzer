@@ -438,7 +438,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide, wanted }: {
         <div className="small text-secondary mb-1">Takımının kategori değerleri: takastan önce → sonra</div>
         <table className="table table-sm small text-center mb-0">
           <thead>
-            <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th><th title="Ortalama değişimi / ligdeki takımlar arası tipik fark × öncelik (öncelikli 2, normal 1, punt 0)">Puan</th></tr>
+            <tr><th className="text-start">Kat.</th><th>Önce</th><th>Sonra</th><th>Fark</th><th>Lig sırası</th></tr>
           </thead>
           <tbody>
             {cats.map((c) => {
@@ -447,7 +447,6 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide, wanted }: {
               const w = weights[c] ?? 1
               const off = w === 0
               const up = ch.rankAfter < ch.rankBefore, down = ch.rankAfter > ch.rankBefore
-              const pts = ch.score
               return (
                 <tr key={c} className={off ? 'opacity-50' : ''}>
                   <td className="text-start fw-bold" title={off ? 'Punt: hesaba katılmıyor' : CAT_TITLE[c]}>{w > 1 ? '★ ' : ''}{CAT_LABEL[c]}{off ? ' (punt)' : ''}</td>
@@ -457,7 +456,6 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide, wanted }: {
                   <td className={up ? 'text-success fw-bold' : down ? 'text-danger' : 'text-secondary'}>
                     {ch.rankBefore}. → {ch.rankAfter}.{up ? ' ▲' : down ? ' ▼' : ''}
                   </td>
-                  <td className={pts >= 0.05 ? 'text-success fw-bold' : pts <= -0.05 ? 'text-danger' : 'text-secondary'}>{off ? '–' : fmtGain(pts)}</td>
                 </tr>
               )
             })}
@@ -561,7 +559,7 @@ function MobileChanges({ s, cats, weights, mode }: { s: Suggestion; cats: Cat[];
   const shown = cats.filter((c) => s.changesMe[c])
   return (
     <div className="d-lg-none mt-2">
-      <div className="small text-secondary mb-1">Takas sonrası ortalama ve lig sırası (renk: puan)</div>
+      <div className="small text-secondary mb-1">Takas sonrası ortalama ve lig sırası</div>
       <HeatStrip labels={shown.map((c) => `${(weights[c] ?? 1) > 1 ? '★' : ''}${CAT_LABEL[c]}`)} cells={shown.map((c) => {
         const ch = s.changesMe[c]!
         return {
@@ -569,7 +567,7 @@ function MobileChanges({ s, cats, weights, mode }: { s: Suggestion; cats: Cat[];
           value: <>{stripValue(ch.after, c)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{ch.rankBefore}→{ch.rankAfter}</span></>,
           cls: scoreHeat(ch.score),
           dim: (weights[c] ?? 1) === 0,
-          title: `${CAT_LABEL[c]}: ${fmtCat(ch.before, c, mode)} → ${fmtCat(ch.after, c, mode)} (${fmtDiff(ch, c, mode)}), puan ${fmtGain(ch.score)}, sıra ${ch.rankBefore}. → ${ch.rankAfter}.`,
+          title: `${CAT_LABEL[c]}: ${fmtCat(ch.before, c, mode)} → ${fmtCat(ch.after, c, mode)} (${fmtDiff(ch, c, mode)}), sıra ${ch.rankBefore}. → ${ch.rankAfter}.`,
         }
       })} />
     </div>
