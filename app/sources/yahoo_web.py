@@ -103,33 +103,65 @@ def parse_players(html):
     return players
 
 
+# Yahoo ana sayfasında takım linkinin metni bazen takım adı değil, genel bir etikettir ("My Team").
+GENERIC_TEAM_TEXTS = {"my team", "my teams", "team", "view team", "go to team", "roster", "takımım", "takım"}
+
+
+def is_generic_team_text(text):
+    return _clean(text).lower() in GENERIC_TEAM_TEXTS
+
+
 def parse_my_leagues(html):
-    """Yahoo NBA ana sayfasından hesabın ligleri: [{id, name, my_team_id, my_team_name}]."""
+    """Yahoo NBA ana sayfasından hesabın ligleri: [{id, name, my_team_id, my_team_name}].
+
+    Takım adı genel bir etiketse ("My Team") boş bırakılır; `my_leagues` lig sayfasından tamamlar."""
     soup = BeautifulSoup(html, "html.parser")
     leagues = {}
     for a in soup.find_all("a", href=True):
         href = a["href"].split("?")[0].split("#")[0]
         m = re.search(r"/nba/(\d+)(?:/(\d+))?/?$", href)
         name = _clean(a.get_text())
-        if not m or not name:
+        if not m:
             continue
         lid, tid = m.group(1), m.group(2)
         entry = leagues.setdefault(lid, {"id": lid, "name": None, "my_team_id": None, "my_team_name": None})
         if tid:
             if not entry["my_team_id"]:
-                entry["my_team_id"], entry["my_team_name"] = tid, name
-        elif not entry["name"]:
+                entry["my_team_id"] = tid
+            if tid == entry["my_team_id"] and name and not entry["my_team_name"] and not is_generic_team_text(name):
+                entry["my_team_name"] = name
+        elif name and not entry["name"]:
             entry["name"] = name
     out = []
     for e in leagues.values():
+        if not e["name"] and not e["my_team_id"]:
+            continue
         e["name"] = e["name"] or f"Lig {e['id']}"
         out.append(e)
     return out
 
 
+def _fill_team_name(s, entry):
+    """Takım adı ana sayfada yoksa lig sayfasındaki takım listesinden alınır."""
+    try:
+        html = get_html(s, f"{BASE}/nba/{entry['id']}")
+        name = (parse_teams(html, entry["id"]).get(entry["my_team_id"]) or {}).get("name")
+        if name and not is_generic_team_text(name):
+            entry["my_team_name"] = name
+        if entry["name"] == f"Lig {entry['id']}":
+            entry["name"] = parse_league_name(html) or entry["name"]
+    except Exception as e:
+        print(f"Lig {entry['id']} takım adı okunamadı: {e}")
+
+
 def my_leagues():
     s = session()
-    return parse_my_leagues(get_html(s, f"{BASE}/nba"))
+    leagues = parse_my_leagues(get_html(s, f"{BASE}/nba"))
+    missing = [e for e in leagues if e["my_team_id"] and not e["my_team_name"]]
+    if missing:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(lambda e: _fill_team_name(s, e), missing))
+    return leagues
 
 
 def parse_league_name(html):
