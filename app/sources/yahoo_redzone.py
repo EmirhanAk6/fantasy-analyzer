@@ -176,7 +176,10 @@ def build_scoreboard(data, live=None):
             continue
         name = STAT_NAMES.get(str(st.get("id")))
         if not name:
-            print(f"⚠️  Tanınmayan Yahoo istatistik ID'si: {st.get('id')}")
+            # Sadece gösterilen sütun (ör. MIN) atlanır; puanlanan bir kategori hesaplanamıyorsa
+            # eksik skor vermek yerine hata: servis eşleşme sayfasını okumaya geçer
+            if st.get("isScoring"):
+                raise RuntimeError(f"Puanlanan kategori hesaplanamıyor (Yahoo istatistik ID'si {st.get('id')}).")
             continue
         cats.append(name if st.get("isScoring") else f"{name}*")
 
