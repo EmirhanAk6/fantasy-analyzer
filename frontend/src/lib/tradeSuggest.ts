@@ -8,7 +8,7 @@
 import type { Cat, Player } from '../api/types'
 import {
   catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
-  RATIO, rosterBalance, rosterCapacity, statVal, zOf, type Inclusion, type RosterSlots,
+  RATIO, rosterBalance, rosterCapacity, statVal, teamTotals, zOf, type Inclusion, type RosterSlots,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -280,6 +280,8 @@ export interface SuggestOptions {
   rosterSize?: number | null
   /** Ligin kadro yerleri (Yahoo lig ayarı): IL yeri sayısı ve IL'e konabilen durumlar; yoksa toplama katılmayanlar IL sayılır */
   rosterSlots?: RosterSlots | null
+  /** Punt'lar (lig tablosundaki seçim): "Kadro sınırı uygula" açıkken sınırla çıkacak oyuncuyu seçmek için (Z sırası) */
+  punts?: Cat[]
   limit?: number
 }
 
@@ -408,7 +410,16 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const valOf = (p: Player) => pValue.get(p.PLAYER_ID) ?? 0
   const replacement = replacementLevel(players.filter((p) => p.FANTASY_TEAM === FREE_AGENT && !outForTrades(p, inc)).map(valOf))
   const packageValue = (list: Player[]) => packageValueOf(list.map(valOf), replacement)
-  const vals = sums.map((s) => catValues(s, catIdx))
+  const ownVals = sums.map((s) => catValues(s, catIdx))
+  // Lig sırası ve takımlar arası fark lig tablosu / Takas Analizörü ile aynı kuralla: "Kadro sınırı uygula" açıksa sınırı aşan takımın
+  // en düşük Z'lileri toplamdan çıkar (kalan sezonda köprü payıyla). Takastaki takımların kendi değişimi sınırsız değerlerden
+  // hesaplanır (bırakma/ekleme ayrıca modellenir); sınırın altındaki takımda ikisi aynıdır.
+  const vals = inc.rosterLimit
+    ? teams.map((t, i) => {
+      const tt = teamTotals(players, t, opts.punts ?? [], mode, cats, inc)
+      return tt.dropped.length ? Float64Array.from(cats, (c) => tt.cats[c] ?? NaN) : ownVals[i]
+    })
+    : ownVals
   const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
   const mean: number[] = [], spread: number[] = []
   cats.forEach((_, i) => {
@@ -434,7 +445,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const state = (idx: number, w: number[]): TeamState => {
     const others = vals.filter((_, t) => t !== idx)
     return {
-      name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: vals[idx], w,
+      name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: ownVals[idx], w,
       ranks: cats.map((_, i) => rankAmong(vals[idx][i], i, others, sign[i])),
       slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!)),
       size: rosters.get(teams[idx])!.length,

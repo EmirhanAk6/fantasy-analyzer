@@ -91,7 +91,7 @@ function fmtDiff(ch: CatChange, cat: Cat, mode: SuggestMode): string {
 export function TradeSuggestView({ data, loading, error, myTeamName }: {
   data?: PlayerList; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
-  const { leagueId, cats, inclusion, loadTrade, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots } = useAppState()
+  const { leagueId, cats, inclusion, punts, loadTrade, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots } = useAppState()
   const players: Player[] = useMemo(() => data?.items ?? [], [data])
   const teams = useMemo(() => fantasyTeams(players), [players])
 
@@ -135,11 +135,11 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const stable = useMemo(() => current, [currentKey])
   const input = useDebounced(stable)
   const opts = useMemo((): SuggestOptions | null => (teams.length < 2 ? null : {
-    mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, valueMargin: input.valueMargin,
+    mode: input.mode, cats, inclusion, punts, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
     untouchable: input.untouchable, mustGive: input.want, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, rosterSize: input.rosterSize, rosterSlots: input.rosterSlots, limit: 20,
-  }), [teams.length, cats, inclusion, input])
+  }), [teams.length, cats, inclusion, punts, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
   const result = computed && computed.team === team ? computed : null
