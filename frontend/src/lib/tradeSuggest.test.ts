@@ -4,6 +4,7 @@ import type { Player } from '../api/types'
 import {
   outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
+import { tradeImpact } from './stats'
 
 let nextId = 1
 /** Kategori değerleri maç başı; ROS = 60 maç. */
@@ -225,6 +226,28 @@ describe('suggestTrades', () => {
     // 2 ver 1 al: takas öncesi sayıya kadar serbest oyuncu (zaten boş olan yer doldurulmaz, kapasite aşılmaz)
     expect(rosterBalance(14, 13, 14, 14)).toEqual({ drops: 0, adds: 1 })
     expect(rosterBalance(15, 14, 14, 14)).toEqual({ drops: 0, adds: 0 })
+  })
+
+  it('kadro sınırı açıkken lig sıraları Takas Analizörü ile aynı', () => {
+    nextId = 1
+    const players = [
+      ...roster('Ben', { REB: 8, AST: 1.8 }),
+      ...roster('Rakip', { REB: 3.6, AST: 6, PTS: 15 }),
+      // Sınırı aşan takım: 13 oyuncu, sınır 10 → en düşük Z'li 3'ü toplamdan çıkar
+      ...roster('Kalabalık', { REB: 5, AST: 2.5 }), pl('Kalabalık', 'G', { AST: 4 }), pl('Kalabalık', 'F', { REB: 7 }), pl('Kalabalık', 'C', { REB: 6 }),
+      ...['C1', 'C2'].flatMap((t, i) => roster(t, { AST: [1.9, 2.3][i], REB: 4 + i })),
+    ]
+    const inc = { includeInjured: false, overrides: {}, rosterLimit: 10 }
+    const r = suggestTrades(players, 'Ben', { mode: 'avg', inclusion: inc, limit: 50, opponent: 'Rakip', valueMargin: 100, sizes: ['1-1'] })
+    expect(r.items.length).toBeGreaterThan(0)
+    for (const s of r.items) {
+      const impact = tradeImpact(players, s.get.map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), 'Ben', 'Rakip', [], 'avg', {}, r.cats, inc)
+      const mine = impact.find((t) => t.team === 'Ben')!
+      for (const row of mine.rows) {
+        expect(s.changesMe[row.cat]?.rankBefore).toBe(row.rankBefore)
+        expect(s.changesMe[row.cat]?.rankAfter).toBe(row.rankAfter)
+      }
+    }
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {

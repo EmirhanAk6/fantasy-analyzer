@@ -201,7 +201,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   puanına bakan denge (SGA + Paul George ↔ Braun + Siakam'ı %66 "kabul" gösteriyordu).
   Sıra: benim puanım, sonra rakibin değer farkı. Kabul ihtimali = `σ(0.9·valueDelta + 0.3·rakip puanı + 0.2)`, %5–95
   (değer eşit → ~%55, −1 → ~%34, −2 → ~%17, +1 → ~%75).
-  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırının açık/kapalı anahtarı kullanılmaz, sadece sayısı (aktif yer) ve lig ayarındaki IL yerleri.
+  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kapasitede sınırın sayısı (aktif yer) ve lig ayarındaki IL yerleri kullanılır. "Kadro sınırı uygula" açıksa lig sırası ve takımlar arası fark
+  (std) lig tablosu / Takas Analizörü gibi sınırla kırpılmış takım değerlerinden (`teamTotals`, `opts.punts`); takastaki takımın kendi değişimi kırpılmamış değerlerden.
   Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
   elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.
