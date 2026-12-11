@@ -42,7 +42,7 @@ function viewFromHash(): View {
 }
 
 export default function App() {
-  const { leagueId, setLeagueId, tradeOpen, playerModal, setLeagueCats } = useAppState()
+  const { leagueId, setLeagueId, tradeOpen, playerModal, setLeagueCats, setRosterSlots } = useAppState()
   const [view, setView] = useState<View>(viewFromHash)
   const [week, setWeek] = useState('')
 
@@ -61,6 +61,8 @@ export default function App() {
   const players = usePlayers(leagueId, ready)
   // Ligin kategorileri (ör. 3P% ve DD'li lig) tüm tablolara ve takas hesabına uygulanır
   useEffect(() => { if (players.data) setLeagueCats(players.data.categories) }, [players.data, setLeagueCats])
+  // Ligin kadro yerleri (Yahoo lig ayarı): kadro sınırı ve takaslarda bırakma hesabı
+  useEffect(() => { setRosterSlots(players.data?.roster_slots) }, [players.data, setRosterSlots])
   const weekly = view === 'matchups' || view === 'compare'
   const matchups = useMatchups(ready ? leagueId : '', week, weekly)
   // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde

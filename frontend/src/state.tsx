@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 
 import type { Cat, Player } from './api/types'
 import { useStoredState } from './lib/storage'
-import { DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type StatMode } from './lib/stats'
+import { DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type RosterSlots, type StatMode } from './lib/stats'
 
 interface AppState {
   leagueId: string
@@ -38,8 +38,16 @@ interface AppState {
   /** Kadro sınırı (isteğe bağlı): açık/kapalı + seçili ligin sınırı (lig başına hatırlanır, varsayılan 14) */
   rosterLimitOn: boolean
   setRosterLimitOn: (v: boolean) => void
+  /** Seçili ligin aktif kadro yeri: lig için girilen sayı, yoksa lig ayarı (`rosterSlots.active`), o da yoksa 14 */
   rosterLimit: number
   setRosterLimit: (n: number) => void
+  /** Sayı elle girildi mi (lig ayarından farklı olabilir) */
+  rosterLimitCustom: boolean
+  /** Elle girilen sayıyı sil: lig ayarına dön */
+  resetRosterLimit: () => void
+  /** Ligin kadro yerleri (Yahoo lig ayarı; oyuncu listesiyle gelir) */
+  rosterSlots: RosterSlots | null
+  setRosterSlots: (s: RosterSlots | null | undefined) => void
 }
 
 const Ctx = createContext<AppState | null>(null)
@@ -64,9 +72,23 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
   const [rosterLimitOn, setRosterLimitOn] = useStoredState('fp.rosterLimitOn', false)
   const [rosterLimits, setRosterLimits] = useStoredState<Record<string, number>>('fp.rosterLimit', {})
-  const rosterLimit = rosterLimits[leagueId] ?? DEFAULT_ROSTER_LIMIT
+  const [rosterSlots, setRosterSlotsRaw] = useState<RosterSlots | null>(null)
+  const setRosterSlots = useCallback((s: RosterSlots | null | undefined) => {
+    const next = s ?? null
+    setRosterSlotsRaw((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+  }, [])
+  const rosterLimitCustom = rosterLimits[leagueId] !== undefined
+  const rosterLimit = rosterLimits[leagueId] ?? rosterSlots?.active ?? DEFAULT_ROSTER_LIMIT
   const setRosterLimit = useCallback(
     (n: number) => setRosterLimits((m) => ({ ...m, [leagueId]: n })),
+    [leagueId, setRosterLimits],
+  )
+  const resetRosterLimit = useCallback(
+    () => setRosterLimits((m) => {
+      const next = { ...m }
+      delete next[leagueId]
+      return next
+    }),
     [leagueId, setRosterLimits],
   )
   const inclusion = useMemo(
@@ -131,9 +153,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, loadTrade, playerModal, openPlayer,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
-      rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit,
+      rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

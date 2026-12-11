@@ -181,6 +181,40 @@ def league_exists(league_id):
     return True
 
 
+SLOT_RE = re.compile(r"^(PG|SG|G|SF|PF|F|C|UTIL|BN|IL\+?|IR\+?|NA)$", re.I)
+
+
+def _setting_value(soup, label):
+    """Ayarlar tablosunda etiketi (ör. "Roster Positions") verilen satırın değeri ya da None."""
+    want = label.lower()
+    for row in soup.find_all(["tr", "li", "div"]):
+        cells = row.find_all(["th", "td", "dt", "dd"], recursive=False)
+        if len(cells) >= 2 and _clean(cells[0].get_text()).rstrip(":").lower() == want:
+            return _clean(cells[1].get_text(" "))
+    for tag in soup.find_all(string=re.compile(rf"^\s*{re.escape(label)}\s*:?\s*$", re.I)):
+        cell = tag.find_parent(["th", "td", "dt"])
+        nxt = cell.find_next_sibling(["td", "dd"]) if cell else None
+        if nxt:
+            return _clean(nxt.get_text(" "))
+    return None
+
+
+def parse_roster_settings(html):
+    """Lig ayarları sayfasından kadro yerleri: {positions: [PG, SG, ..., BN, IL], il_statuses: [...]}; bulunamazsa None."""
+    soup = BeautifulSoup(html, "html.parser")
+    raw = _setting_value(soup, "Roster Positions")
+    positions = [p.strip() for p in (raw or "").split(",") if p.strip()]
+    if not positions or not all(SLOT_RE.match(p) for p in positions):
+        return None
+    statuses = _setting_value(soup, "IL-eligible statuses") or _setting_value(soup, "IL Eligible Statuses") or ""
+    return {"positions": positions, "il_statuses": [s.strip() for s in statuses.split(",") if s.strip()]}
+
+
+def league_roster_settings(league_id):
+    """Ligin kadro yerleri (ayarlar sayfasından); bulunamazsa None."""
+    return parse_roster_settings(get_html(session(), f"{BASE}/nba/{league_id}/settings"))
+
+
 def league_name(league_id):
     """Hesabın üyesi olmadığı ligler için lig adı (lig sayfasından)."""
     return parse_league_name(get_html(session(), f"{BASE}/nba/{league_id}"))

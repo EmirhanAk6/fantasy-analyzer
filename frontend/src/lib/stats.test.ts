@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
-  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride,
+  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -300,5 +300,31 @@ describe('kadro sınırı', () => {
     expect([ros.cats.PTS, ros.dropped[0].bridge]).toEqual([2700, 0])
     const [me] = tradeImpact(healthy, [], [], 'Ben', '', [], 'avg', {}, DEFAULT_CATS, inc)
     expect(me.roster.find((r) => r.player.PLAYER_ID === 4)).toMatchObject({ counted: false, dropped: { bridge: 0 } })
+  })
+})
+
+describe('kadro kapasitesi (lig ayarı)', () => {
+  const slots = { active: 13, il: 3, positions: [], il_statuses: ['Injured (IL-eligible)', 'Out (short-term injury)', 'Out For Season', 'Questionable', 'Doubtful'] }
+  const p = (over: Partial<Player>) => player({ FANTASY_TEAM: 'Ben', ...over })
+
+  it('IL uygunluğu ligin durumlarına göre', () => {
+    const dtd = p({ INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 })
+    const outShort = p({ INJ_STATUS: 'Out', GP_MISSED_INJ: 2 })
+    const outLong = p({ INJ_STATUS: 'Out', GP_MISSED_INJ: 20 })
+    const healthy = p({})
+    expect([dtd, outShort, outLong, healthy].map((x) => ilEligible(x, slots.il_statuses))).toEqual([true, true, true, false])
+    // Sadece uzun süreli sakatlar (Yahoo varsayılanına yakın) ya da durumlar okunamadıysa
+    expect([dtd, outShort, outLong].map((x) => ilEligible(x, ['Injured (IL-eligible)', 'Out For Season']))).toEqual([false, false, true])
+    expect([dtd, outShort, outLong].map((x) => ilEligible(x, []))).toEqual([false, false, true])
+  })
+
+  it('kapasite = aktif yer + IL\'e konabilecekler (en fazla IL yeri)', () => {
+    const roster = [...Array(12)].map(() => p({})).concat([p({ INJ_STATUS: 'Day-To-Day' })])
+    expect(rosterCapacity(roster, 13, slots)).toBe(14)
+    expect(rosterCapacity(roster, 13, { ...slots, il_statuses: ['Out For Season'] })).toBe(13)
+    const fourHurt = [...Array(4)].map(() => p({ INJ_STATUS: 'Out', GP_MISSED_INJ: 20 }))
+    expect(rosterCapacity(fourHurt, 13, slots)).toBe(16)
+    // Lig ayarı yoksa toplama katılmayan (uzun süreli sakat) her oyuncu IL sayılır
+    expect(rosterCapacity(fourHurt, 14, null)).toBe(18)
   })
 })

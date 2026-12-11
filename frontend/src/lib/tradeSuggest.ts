@@ -8,7 +8,7 @@
 import type { Cat, Player } from '../api/types'
 import {
   catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
-  RATIO, rosterBalance, statVal, zOf, type Inclusion,
+  RATIO, rosterBalance, rosterCapacity, statVal, teamTotals, zOf, type Inclusion, type RosterSlots,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -273,10 +273,15 @@ export interface SuggestOptions {
   /** Kullanıcının kapattığı öneriler (`tradeKey`): listeye girmez, yerine sıradaki gelir */
   hidden?: string[]
   /**
-   * Ligin kadro yeri (IL hariç; toplama katılan oyuncular sayılır). Takas sonrası kadro bunu aşarsa fazlası bırakılır;
-   * boş yeri olan takım bırakmadan alır. Yoksa eski davranış: kadrosu artan takım fark kadar bırakır.
+   * Ligin aktif kadro yeri (başlangıç + BN; kullanıcının girdiği sayı ya da lig ayarı). Takas sonrası kadro kapasiteyi
+   * (aktif yer + IL'e konabilecek oyuncular, `rosterCapacity`) aşarsa fazlası bırakılır; boş yeri olan takım bırakmadan alır.
+   * Yoksa eski davranış: kadrosu artan takım fark kadar bırakır.
    */
   rosterSize?: number | null
+  /** Ligin kadro yerleri (Yahoo lig ayarı): IL yeri sayısı ve IL'e konabilen durumlar; yoksa toplama katılmayanlar IL sayılır */
+  rosterSlots?: RosterSlots | null
+  /** Punt'lar (lig tablosundaki seçim): "Kadro sınırı uygula" açıkken sınırla çıkacak oyuncuyu seçmek için (Z sırası) */
+  punts?: Cat[]
   limit?: number
 }
 
@@ -363,8 +368,10 @@ interface TeamState {
   w: number[]
   /** Takasta değişmeden önce doldurulabilen slot (takas bunu düşüremez) */
   slotsNeeded: number
-  /** Kadro yeri kaplayan (toplama katılan) oyuncu sayısı */
+  /** Kadrodaki oyuncu sayısı (IL dahil) */
   size: number
+  /** Takas öncesi kapasite (aktif yer + IL'e konabilecek oyuncular); kadro yeri bilinmiyorsa takas öncesi oyuncu sayısı */
+  cap: number
 }
 
 /** Kazanç: önce puan (ortalama değişimleri, takımlar arası farka göre); eşitlikte ağırlıklı lig sırası yükselişi */
@@ -403,7 +410,16 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const valOf = (p: Player) => pValue.get(p.PLAYER_ID) ?? 0
   const replacement = replacementLevel(players.filter((p) => p.FANTASY_TEAM === FREE_AGENT && !outForTrades(p, inc)).map(valOf))
   const packageValue = (list: Player[]) => packageValueOf(list.map(valOf), replacement)
-  const vals = sums.map((s) => catValues(s, catIdx))
+  const ownVals = sums.map((s) => catValues(s, catIdx))
+  // Lig sırası ve takımlar arası fark lig tablosu / Takas Analizörü ile aynı kuralla: "Kadro sınırı uygula" açıksa sınırı aşan takımın
+  // en düşük Z'lileri toplamdan çıkar (kalan sezonda köprü payıyla). Takastaki takımların kendi değişimi sınırsız değerlerden
+  // hesaplanır (bırakma/ekleme ayrıca modellenir); sınırın altındaki takımda ikisi aynıdır.
+  const vals = inc.rosterLimit
+    ? teams.map((t, i) => {
+      const tt = teamTotals(players, t, opts.punts ?? [], mode, cats, inc)
+      return tt.dropped.length ? Float64Array.from(cats, (c) => tt.cats[c] ?? NaN) : ownVals[i]
+    })
+    : ownVals
   const sign = cats.map((c) => (lowerIsBetter(c) ? -1 : 1))
   const mean: number[] = [], spread: number[] = []
   cats.forEach((_, i) => {
@@ -423,14 +439,17 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   if (meIdx < 0) return result
 
   const counted = (r: Player[]) => r.filter((p) => countsForTeam(p, inc))
+  // Kadro yeri bilinmiyorsa kapasite takas öncesi oyuncu sayısı (eski kural: fark kadar bırak / ekle)
+  const capacityOf = (r: Player[]) => (opts.rosterSize ? rosterCapacity(r, opts.rosterSize, opts.rosterSlots ?? null, inc) : r.length)
   const wVec = (ws: Weights) => cats.map((c) => Math.max(0, ws[c] ?? 1))
   const state = (idx: number, w: number[]): TeamState => {
     const others = vals.filter((_, t) => t !== idx)
     return {
-      name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: vals[idx], w,
+      name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: ownVals[idx], w,
       ranks: cats.map((_, i) => rankAmong(vals[idx][i], i, others, sign[i])),
       slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!)),
-      size: counted(rosters.get(teams[idx])!).length,
+      size: rosters.get(teams[idx])!.length,
+      cap: capacityOf(rosters.get(teams[idx])!),
     }
   }
   const me = state(meIdx, wVec(weights))
@@ -534,8 +553,8 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       const sc = scoreOf(t, valuesInto(t, outs, inns), counter, counterAfter)
       return { outs, inns, drops, adds, gain: sc.gain, tie: sc.tie }
     }
-    const sizeAfter = t.size - counted(out).length + counted(inn).length
-    const { drops, adds: addCount } = rosterBalance(t.size, sizeAfter, opts.rosterSize)
+    const after = rosterAfter(t, out, inn)
+    const { drops, adds: addCount } = rosterBalance(t.size, after.length, t.cap, opts.rosterSize ? capacityOf(after) : t.size)
     let list: Option[]
     if (drops > 0) {
       const o = outIds(out)

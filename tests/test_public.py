@@ -13,7 +13,7 @@ def test_publish_sends_only_changes(target):
     assert res["errors"] == {}
     # Oyuncu tablosu liglerden bağımsız, bir kez gönderilir
     assert {"players", "meta"} <= set(res["sent"][PUBLISH_SHARED_ID])
-    assert {"rosters", "league", "matchups:current", "matchups:week:4", "meta"} <= set(res["sent"]["123"])
+    assert {"rosters", "roster_slots", "league", "matchups:current", "matchups:week:4", "meta"} <= set(res["sent"]["123"])
     assert "players" not in res["sent"]["123"]
     # Geçmiş haftalar bir kez, kesin sonuç işaretiyle çekilir
     assert {f"matchups:week:{w}" for w in (1, 2, 3)} <= set(res["sent"]["123"])
@@ -63,6 +63,8 @@ def test_public_mode_serves_published_league(client, go_public):
 
     players = c.get("/api/v1/players").json()
     assert players["total"] == live_players["total"]
+    # Kadro yerleri yayıncının gönderdiği kayıttan (yayında Yahoo'ya gidilmez)
+    assert players["roster_slots"] == live_players["roster_slots"] and players["roster_slots"]["active"] == 13
     assert [p["PLAYER_ID"] for p in players["items"]] == [p["PLAYER_ID"] for p in live_players["items"]]
     assert c.get("/api/v1/players", params={"fantasy_team": "Team 1"}).json()["total"] == 6
     assert c.get("/api/v1/players/1001").json()["INJ_STATUS"] == "Out"
