@@ -30,11 +30,17 @@ def team_totals(season):
     ).get_data_frames()[0]
 
 
-def player_positions(season):
-    """Oyuncu pozisyonları (G, F, C, G-F ...). Sütunlar: PLAYER_ID, POSITION."""
+INDEX_COLS = ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION", "POSITION"]
+
+
+def player_index(season):
+    """Sezonun NBA kadrolarındaki tüm oyuncular (maç oynamamış sakatlar ve çaylaklar dahil) ve pozisyonları
+    (G, F, C, G-F ...). Sütunlar: INDEX_COLS. Takımı olmayanlar (TEAM_ID 0) çıkarılır."""
     df = playerindex.PlayerIndex(season=season).get_data_frames()[0]
     df = df.rename(columns={"PERSON_ID": "PLAYER_ID"})
-    return df[["PLAYER_ID", "POSITION"]]
+    df["PLAYER_NAME"] = (df["PLAYER_FIRST_NAME"].fillna("") + " " + df["PLAYER_LAST_NAME"].fillna("")).str.strip()
+    df = df[pd.to_numeric(df["TEAM_ID"], errors="coerce").fillna(0) > 0]
+    return df[INDEX_COLS].reset_index(drop=True)
 
 
 def player_game_logs(season):

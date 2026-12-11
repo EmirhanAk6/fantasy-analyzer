@@ -79,6 +79,13 @@ def _compute_player_table():
         recent = pd.DataFrame(columns=["PLAYER_ID", "GP"] + TOTAL_COLS)
 
     df = raw[["PLAYER_ID", "TEAM_ID"] + BASE_COLS].copy()
+    # NBA kadro listesi: pozisyonlar + bu sezon henüz oynamamış oyuncular (uzun sakatlar, çaylaklar)
+    try:
+        index = nba_stats.player_index(season)
+    except Exception as e:
+        print(f"NBA oyuncu listesi alınamadı (pozisyonlar '-', oynamamış oyuncular eklenmedi): {e}")
+        index = None
+    df = add_unplayed(df, index)
     # Double/triple-double sayıları maç başı modda da toplam gelebilir: maç başı değeri toplamdan hesaplanır
     dd = totals[["PLAYER_ID", "DD2", "TD3"]].rename(columns={"DD2": "_DD2", "TD3": "_TD3"})
     df = df.merge(dd, on="PLAYER_ID", how="left")
@@ -88,11 +95,11 @@ def _compute_player_table():
     df = df.drop(columns=["_DD2", "_TD3"])
     df["ATO"] = (df["AST"] / df["TOV"].replace(0, float("nan"))).round(2)
     # Pozisyonlar (G, F, C, G-F ...); kaynak hata verirse "-" kalır
-    try:
-        positions = nba_stats.player_positions(season)
+    if index is not None:
+        positions = index[["PLAYER_ID", "POSITION"]].drop_duplicates("PLAYER_ID")
         df = df.merge(positions, on="PLAYER_ID", how="left")
-        df["POSITION"] = df["POSITION"].fillna("-")
-    except Exception:
+        df["POSITION"] = df["POSITION"].fillna("-").replace("", "-")
+    else:
         df["POSITION"] = "-"
 
     # --- Şu ana kadarki toplamlar ---
@@ -152,13 +159,14 @@ def _compute_player_table():
         new[f"{cat}_L15"] = (df[f"{made}_L15"] / df[f"{att}_L15"].replace(0, float("nan"))).fillna(0).round(digits)
     df = _add(df, new)
 
-    # Ortalama/standart sapma sadece 15+ dakika oynayan havuzdan,
+    # Ortalama/standart sapma sadece bu sezon oynamış 15+ dakikalık havuzdan,
     # ama skorlar herkese uygulanır (kadrodaki yedekler de değer alsın diye).
+    # Hiç oynamamışlar (GP 0, geçen sezon değerleriyle) havuza girmez: lig ortalamasını bu sezonun oyuncuları belirler.
     # Oranlar hacim ağırlıklı: impact = pay − payda × lig oranı (az şut atıp yüksek yüzde tutturan şişmesin)
-    pool = df[df["MIN"] >= MIN_MINUTES]
+    pool = df[(df["MIN"] >= MIN_MINUTES) & (df["GP"] > 0)]
     league_ratio = {cat: pool[made].sum() / pool[att].sum() for cat, (made, att) in RATIO_CATS.items()}
     df = _add(df, {f"{cat}_IMPACT": df[made] - df[att] * league_ratio[cat] for cat, (made, att) in RATIO_CATS.items()})
-    pool = df[df["MIN"] >= MIN_MINUTES]
+    pool = df[(df["MIN"] >= MIN_MINUTES) & (df["GP"] > 0)]
 
     def zscore(values, ref):
         std = ref.std()
@@ -181,6 +189,23 @@ def _compute_player_table():
     df["NORM"] = df["PLAYER_NAME"].map(norm)
     df["SHORT"] = df["NORM"].map(short_key)
     return df
+
+
+def add_unplayed(df, index):
+    """Bu sezon henüz maç oynamamış NBA kadro oyuncularını (uzun süreli sakatlar, forma giymemiş çaylaklar) GP 0 ve
+    sıfır istatistikle ekler; NBA istatistik listesi sadece maç oynamışları verdiği için kadrolarda eşleşmiyorlardı.
+    Geçen sezon oynamış olanların ortalaması sonra apply_expected ile tamamen geçen sezondan gelir (w = 0).
+    index: nba_stats.player_index() (PLAYER_ID, PLAYER_NAME, TEAM_ID, TEAM_ABBREVIATION). None/boşsa df aynen döner."""
+    if index is None or index.empty:
+        return df
+    missing = index[~index["PLAYER_ID"].isin(df["PLAYER_ID"])].drop_duplicates("PLAYER_ID")
+    if missing.empty:
+        return df
+    rows = missing[["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION"]].reset_index(drop=True)
+    zeros = {c: 0.0 for c in BASE_COLS if c not in rows}
+    rows = pd.concat([rows, pd.DataFrame(zeros, index=rows.index)], axis=1)
+    rows["GP"] = 0
+    return pd.concat([df, rows[df.columns]], ignore_index=True)
 
 
 def _previous_totals(season):
@@ -304,8 +329,9 @@ def attach_owners(df, rosters):
 
 
 def player_rows(df, min_minutes=MIN_MINUTES):
-    """Panelde listelenecek oyuncular: dakika sınırını geçenler + bir fantazi takımda olanlar (TOTAL_Z'ye göre sıralı)."""
-    active = df[(df["MIN"] >= min_minutes) | (df["FANTASY_TEAM"] != "Free Agent")]
+    """Panelde listelenecek oyuncular: bu sezon oynamış ve dakika sınırını geçenler + bir fantazi takımda olanlar
+    (TOTAL_Z'ye göre sıralı). Bu sezon hiç oynamamış serbest oyuncular (GP 0) listelenmez."""
+    active = df[((df["MIN"] >= min_minutes) & (df["GP"] > 0)) | (df["FANTASY_TEAM"] != "Free Agent")]
     active = active.sort_values("TOTAL_Z", ascending=False).copy()
     active["TOTAL_Z"] = active["TOTAL_Z"].round(2)
     return active.drop(columns=["NORM", "SHORT"])
