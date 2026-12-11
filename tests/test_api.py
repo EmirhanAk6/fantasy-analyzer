@@ -73,7 +73,7 @@ def test_positions_source_error(client, monkeypatch):
     def broken(season):
         raise RuntimeError("NBA kapalı")
 
-    monkeypatch.setattr(nba_stats, "player_positions", broken)
+    monkeypatch.setattr(nba_stats, "player_index", broken)
     r = client.get("/api/v1/players", params={"limit": 100})
     assert r.status_code == 200 # panel çökmemeli -> durum kodu 200 olmalı
     items = r.json()["items"]

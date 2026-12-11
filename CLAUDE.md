@@ -12,7 +12,7 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
 ## Teknolojiler
 - Backend: Python, FastAPI + uvicorn, pandas
 - Veri kaynakları:
-  - `nba_api` → oyuncu/takım istatistikleri, pozisyonlar (`PlayerIndex`: G, F, C, G-F ...), maç kayıtları (kutu skorlar) ve sezon takvimi (stats.nba.com)
+  - `nba_api` → oyuncu/takım istatistikleri, NBA kadro listesi ve pozisyonlar (`PlayerIndex`: G, F, C, G-F ...), maç kayıtları (kutu skorlar) ve sezon takvimi (stats.nba.com)
   - ESPN public API → sakatlık raporu
   - Yahoo Fantasy → API (OAuth2) veya giriş çerezleriyle sayfa okuma (requests + BeautifulSoup)
   - Yahoo "redzone" JSON'u (`pub-api.fantasysports.yahoo.com/fantasy/v3/redzone/nba`) + canlı maç akışı
@@ -151,6 +151,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
   Harmanlananlarda bu sezonun ham değerleri `<SÜTUN>_RAW` (geçmiş kaydı bunları yazar). 5+ maçta ve çaylakta değişiklik yok.
   Geçen sezon verisi `players._previous_totals` (12 saat önbellek; hata olursa harman yapılmaz).
+- **Bu sezon oynamamış oyuncular:** istatistik listesi (`LeagueDashPlayerStats`) sadece maç oynamışları verir; uzun süreli sakatlar
+  (ör. Aşil'den dönen DiVincenzo) ve forma giymemiş çaylaklar kadrolarda eşleşmiyordu. `nba_stats.player_index` (NBA kadroları) ile
+  eksikler GP 0 satırıyla eklenir (`players.add_unplayed`); geçen sezon oynamışların ortalaması tamamen geçen sezondan (`EXP_W` 0),
+  olmayanlar sıfır. Z havuzuna ve lig oranlarına girmezler (`GP > 0`); serbest oyuncu listesinde gösterilmezler, sadece bir fantazi
+  takımdaysa listelenirler (`player_rows`). Kadro listesi alınamazsa pozisyonlar "-" ve eklenme yapılmaz.
 - **ROS tahmini:** kalan maçlar − sakatlıkla kaçacak maçlar (ESPN dönüş tarihi), her kalan maça oynama oranı uygulanır (`GP_ROS`, `AVAILABILITY`).
   Oynama oranı `services/availability.py`: son 2 sezon + bu sezonun maç kayıtlarından (`nba_stats.player_game_logs`/`team_game_logs`)
   oyuncunun takımının oynayıp oyuncunun oynamadığı ardışık maçlar (seri). 15+ maçlık seri (`AVAIL_SERIOUS_STREAK`) ciddi sakatlık → yok sayılır;

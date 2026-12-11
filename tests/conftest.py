@@ -52,8 +52,9 @@ def _frames():
 
 PG, TOT, RECENT, TEAMS = _frames()
 
-# Sadece iki oyuncunun pozisyonu var; gerisi "-" olmalı
-POSITIONS = pd.DataFrame({"PLAYER_ID": [1000, 1001], "POSITION": ["G", "F-C"]})
+# NBA kadro listesi: sadece iki oyuncu var (pozisyonları G, F-C); gerisi "-" olmalı
+POSITIONS = PG.loc[PG["PLAYER_ID"].isin([1000, 1001]), ["PLAYER_ID", "PLAYER_NAME", "TEAM_ID", "TEAM_ABBREVIATION"]].assign(
+    POSITION=["G", "F-C"]).reset_index(drop=True)
 
 ROSTERS = {
     f"Team {k}": {
@@ -91,7 +92,7 @@ def client(monkeypatch, tmp_path):
 
     monkeypatch.setattr(nba_stats, "player_stats", fake_player_stats)
     monkeypatch.setattr(nba_stats, "team_totals", lambda season: TEAMS.copy())
-    monkeypatch.setattr(nba_stats, "player_positions", lambda season: POSITIONS.copy())
+    monkeypatch.setattr(nba_stats, "player_index", lambda season: POSITIONS.copy())
 
     # Maç kayıtları/takvim varsayılan olarak yok: oynama oranı yedek yöntemle (test_availability.py kendi verisini verir)
     def no_game_logs(season):
