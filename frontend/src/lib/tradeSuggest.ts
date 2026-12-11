@@ -507,6 +507,14 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   }
 
   const outIds = (out: Player[]) => new Set(out.map((p) => p.PLAYER_ID))
+  /** Takımın takas öncesi değerleri lig tablosundaki gibi (kadro sınırı açıksa sınır uygulanmış); kapalıysa takımın kendisi */
+  const limitedView = (t: TeamState): TeamState => (inc.rosterLimit ? { ...t, vals: vals[t.idx] } : t)
+  /** Takas (bırakma/ekleme dahil) sonrası kategori değerleri, Takas Analizörü'yle aynı kuralla (`teamTotals`, kadro sınırı dahil) */
+  const limitedAfter = (t: TeamState, o: { outs: Player[]; inns: Player[] }) => {
+    const roster = rosterAfter(t, o.outs, o.inns).map((p) => (p.FANTASY_TEAM === t.name ? p : { ...p, FANTASY_TEAM: t.name }))
+    const tt = teamTotals(roster, t.name, opts.punts ?? [], mode, cats, inc)
+    return Float64Array.from(cats, (c) => tt.cats[c] ?? NaN)
+  }
   const rosterAfter = (t: TeamState, out: Player[], inn: Player[]) => {
     const o = outIds(out)
     return [...t.roster.filter((p) => !o.has(p.PLAYER_ID)), ...inn]
@@ -648,14 +656,33 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
 
   // En çok puan kazandıran üstte; eşitse rakip için değeri daha iyi olan (kabul ihtimali yüksek), sonra lig sırası yükselişi.
   // Tip seçilmediyse liste tiplere dengeli dağıtılır (2-1'ler serbest oyuncu eklemesiyle kolay kazandığı için listeyi kaplamasın).
-  all.sort((a, b) => b.gainMe - a.gainMe || b.valueDelta - a.valueDelta || b.tie - a.tie)
+  const sortAll = () => all.sort((a, b) => b.gainMe - a.gainMe || b.valueDelta - a.valueDelta || b.tie - a.tie)
+  sortAll()
+  // "Kadro sınırı uygula" açıksa adaylar Takas Analizörü'yle aynı kuralla yeniden hesaplanır: takas sonrası kadroda sınırı aşan
+  // en düşük Z'liler toplamdan çıkar (kalan sezonda köprü payıyla). Hızlı hesap sınırsız toplamlarla yapıldığı için kartta gösterilen
+  // değerler, puanlar ve lig sıraları analizörden farklı çıkabiliyordu. Bütün adaylar yeniden puanlanır (sıralama da değişebilir).
+  if (inc.rosterLimit && all.length) {
+    const exact = all.filter((c) => {
+      const meX = limitedView(me), oppX = limitedView(c.opp)
+      const myAfter = limitedAfter(me, c.mine), oppAfter = limitedAfter(c.opp, c.theirs)
+      const fMe = scoreOf(meX, myAfter, oppX, oppAfter)
+      const fOpp = scoreOf(oppX, oppAfter, meX, myAfter)
+      if (fMe.gain <= MIN_GAIN || fOpp.gain < -OPP_CAT_GUARD - valueMargin) return false
+      Object.assign(c, { myAfter, oppAfter, gainMe: round2(fMe.gain), gainOpp: round2(fOpp.gain), balance: round2(fMe.gain), tie: fMe.tie })
+      return true
+    })
+    all.length = 0
+    all.push(...exact)
+    sortAll()
+  }
   const hidden = new Set(opts.hidden ?? [])
   const visible = hidden.size ? all.filter((c) => !hidden.has(c.key)) : all
   result.hiddenCount = all.length - visible.length
   result.replacement = round1(replacement)
   result.items = pickDiverse(visible, limit, !sizes || sizes.size > 1, mustGive).map((c): Suggestion => {
     const { key, give, get, opp, mine, theirs, myAfter, oppAfter, gainMe, gainOpp, balance, valueGive, valueGet, valueDelta } = c
-    const changesMe = changesOf(me, myAfter, opp, oppAfter)
+    const meV = limitedView(me), oppV = limitedView(opp)
+    const changesMe = changesOf(meV, myAfter, oppV, oppAfter)
     const why = cats
       .map((c) => [c, changesMe[c]!.score] as const)
       .filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([c]) => c)
@@ -666,7 +693,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       playerValues: Object.fromEntries([...give, ...get, ...mine.drops, ...mine.adds, ...theirs.drops, ...theirs.adds]
         .map((p) => [p.PLAYER_ID, round1(valOf(p))])),
       acceptProb: acceptProb(valueDelta, gainOpp),
-      changesMe, changesOpp: changesOf(opp, oppAfter, me, myAfter), why,
+      changesMe, changesOpp: changesOf(oppV, oppAfter, meV, myAfter), why,
     }
   })
   return result

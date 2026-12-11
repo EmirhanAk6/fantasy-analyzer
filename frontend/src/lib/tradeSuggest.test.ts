@@ -250,6 +250,35 @@ describe('suggestTrades', () => {
     }
   })
 
+  it('kadro sınırı takasla değişince kategori değerleri de Takas Analizörü ile aynı (✂ etkisi dahil)', () => {
+    nextId = 1
+    // Kadro yeri 11 (boş yer var, bırakma gerekmez) ama "Kadro sınırı uygula" 10: 1 ver 2 al sonrası en düşük Z'li toplamdan çıkar
+    const players = [
+      ...roster('Free Agent', { PTS: 4, REB: 2, AST: 1 }),
+      ...roster('Ben', { REB: 8, AST: 1.8 }),
+      ...roster('Rakip', { REB: 8, AST: 6, PTS: 15 }),
+      ...['C1', 'C2'].flatMap((t, i) => roster(t, { AST: [1.9, 2.3][i], REB: 4 + i })),
+    ]
+    for (const p of players) p.TOTAL_Z = p.PLAYER_ID % 7
+    const inc = { includeInjured: false, overrides: {}, rosterLimit: 10 }
+    const r = suggestTrades(players, 'Ben', {
+      mode: 'avg', inclusion: inc, limit: 50, opponent: 'Rakip', valueMargin: 100, sizes: ['1-1', '1-2'], rosterSize: 11,
+    })
+    let limited = 0
+    for (const s of r.items) {
+      expect(s.myDrops).toEqual([])
+      const impact = tradeImpact(players, [...s.get, ...s.myAdds].map((p) => p.PLAYER_ID), s.give.map((p) => p.PLAYER_ID), 'Ben', 'Rakip', [], 'avg', {}, r.cats, inc)
+      const mine = impact.find((t) => t.team === 'Ben')!
+      if (mine.after.dropped.length) limited++
+      for (const c of r.cats) {
+        expect(s.changesMe[c]?.before).toBeCloseTo(mine.before.cats[c] as number, 6)
+        expect(s.changesMe[c]?.after).toBeCloseTo(mine.after.cats[c] as number, 6)
+      }
+    }
+    // Sınırın takasla devreye girdiği (Ben 11 oyuncuya çıkan) öneriler de var
+    expect(limited).toBeGreaterThan(0)
+  })
+
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {
     nextId = 1
     const me = [...['G', 'G', 'G', 'G', 'G'].map((p) => pl('Ben', p, { AST: 1 })), ...['F', 'F', 'F', 'F'].map((p) => pl('Ben', p, { AST: 1 })),
