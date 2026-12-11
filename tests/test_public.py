@@ -353,3 +353,55 @@ def test_league_requests_only_in_public_mode(client):
     assert client.post("/api/v1/league-requests", json={"league_id": "1"}).status_code == 404
     assert client.get("/api/v1/leagues/123").json()["name"] == "Lig"
     assert client.get("/api/v1/leagues/999").json()["name"] == "Lig 999"
+
+
+def test_visitor_league_gets_roster_slots(go_public, target, monkeypatch):
+    """Ziyaretçinin açtığı ligin kadro yerleri de yayına gider ve sitede görünür."""
+    from app.services import publish
+
+    _publish()
+    c = go_public()
+    c.post("/api/v1/league-requests", json={"league_id": "777"})
+    assert _as_publisher(monkeypatch, publish.process_requests) == [("777", "ready")]
+    slots = c.get("/api/v1/players", params={"league_id": "777"}).json()["roster_slots"]
+    assert slots and slots["active"] == 13 and slots["il"] == 3
+
+
+def test_past_weeks_fetched_once_in_batches(target, monkeypatch):
+    """Geçmiş haftalar bir kez çekilip saklanır; turda lig başına en fazla PAST_WEEKS_PER_RUN hafta,
+    okunamayan haftada o lig için durulur (Yahoo'yu yormamak için)."""
+    import copy
+
+    from conftest import SCOREBOARD
+    from app.services import matchups, publish
+    from app.sources import yahoo_web
+
+    calls, broken = [], set()
+
+    def page(lid, week=None):
+        if week:
+            calls.append(week)
+            if week in broken:
+                raise RuntimeError("Ligde takım bulunamadı")
+        return copy.deepcopy(SCOREBOARD) | {"week": week or "8"}
+
+    monkeypatch.setattr(yahoo_web, "scoreboard", page)
+    monkeypatch.setattr(publish, "PAST_WEEKS_PER_RUN", 3)
+
+    def run():
+        calls.clear()
+        matchups._cache.clear()
+        return _publish()
+
+    broken.add("2")
+    res = run()
+    assert calls == ["1", "2"]  # 2. hafta okunamadı → 3..7 bu turda denenmez
+    assert "matchups:final:1" in res["sent"]["123"] and "matchups:final:2" not in res["sent"]["123"]
+
+    broken.clear()
+    run()
+    assert calls == ["2", "3", "4"]  # 1. hafta saklı, bir daha çekilmez; turda en fazla 3
+    run()
+    assert calls == ["5", "6", "7"]
+    run()
+    assert calls == []  # hepsi saklı: geçmiş haftalar artık hiç çekilmez
