@@ -95,6 +95,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (`baslat.bat` bunları otomatik yapar)
 - Elle kayıt: `python -m app.snapshot [lig_id ...]` (sunucu açıkken 6 saatte bir otomatik)
 - Yayına elle gönderme: `python -m app.publish` (ilk kurulumda `--migrate`; sunucu açıkken 15 dk'da bir otomatik)
+- Ligin kadro yerlerini kontrol: `python -m app.services.roster_slots LIG_ID` (bulunamazsa ayar sayfası `debug_matchup.html`'e yazılır)
 - Yahoo girişi (çerez): `python -m app.sources.yahoo_bot --login`
 - Yahoo API kurulumu (opsiyonel): `yahoo_config.example.json` → `yahoo_config.json`, sonra `python -m app.sources.yahoo_client`
 - Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)

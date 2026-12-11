@@ -199,20 +199,44 @@ def _setting_value(soup, label):
     return None
 
 
+SLOT_TOKEN = r"(?:PG|SG|SF|PF|UTIL|BN|IL\+?|IR\+?|NA|G|F|C)"
+# Sayfa düzeni değişirse yedek: düz metinde "Roster Positions" ardından gelen yer listesi
+ROSTER_TEXT_RE = re.compile(rf"Roster\s+Positions\s*:?\s*({SLOT_TOKEN}(?:\s*,\s*{SLOT_TOKEN})*)(?![A-Za-z+])", re.I)
+IL_STATUS_TEXT_RE = re.compile(r"IL[-\s]?eligible\s+statuses\s*:?\s*([^\n|]+)", re.I)
+
+
+def _positions(raw):
+    positions = [p.strip() for p in re.split(r"[,\s]+", raw or "") if p.strip()]
+    return positions if positions and all(SLOT_RE.match(p) for p in positions) else None
+
+
 def parse_roster_settings(html):
-    """Lig ayarları sayfasından kadro yerleri: {positions: [PG, SG, ..., BN, IL], il_statuses: [...]}; bulunamazsa None."""
+    """Lig ayarları sayfasından kadro yerleri: {positions: [PG, SG, ..., BN, IL], il_statuses: [...]}; bulunamazsa None.
+    Önce ayar tablosu (etiket hücresi + değer hücresi), olmazsa sayfanın düz metni."""
     soup = BeautifulSoup(html, "html.parser")
-    raw = _setting_value(soup, "Roster Positions")
-    positions = [p.strip() for p in (raw or "").split(",") if p.strip()]
-    if not positions or not all(SLOT_RE.match(p) for p in positions):
-        return None
+    positions = _positions(_setting_value(soup, "Roster Positions"))
     statuses = _setting_value(soup, "IL-eligible statuses") or _setting_value(soup, "IL Eligible Statuses") or ""
+    if not positions or not statuses:
+        text = soup.get_text("\n")
+        if not positions:
+            m = ROSTER_TEXT_RE.search(re.sub(r"[ \t\xa0]+", " ", text))
+            positions = _positions(m.group(1)) if m else None
+        if not statuses:
+            m = IL_STATUS_TEXT_RE.search(text)
+            statuses = m.group(1).strip() if m else ""
+    if not positions:
+        return None
     return {"positions": positions, "il_statuses": [s.strip() for s in statuses.split(",") if s.strip()]}
 
 
 def league_roster_settings(league_id):
-    """Ligin kadro yerleri (ayarlar sayfasından); bulunamazsa None."""
-    return parse_roster_settings(get_html(session(), f"{BASE}/nba/{league_id}/settings"))
+    """Ligin kadro yerleri (ayarlar sayfasından); bulunamazsa None (sayfa hata ayıklama için DEBUG_FILE'a yazılır)."""
+    html = get_html(session(), f"{BASE}/nba/{league_id}/settings")
+    out = parse_roster_settings(html)
+    if out is None:
+        DEBUG_FILE.write_text(html, encoding="utf-8")
+        print(f"⚠️  Lig {league_id} ayar sayfasında kadro yerleri bulunamadı; sayfa {DEBUG_FILE.name} dosyasına yazıldı.")
+    return out
 
 
 def league_name(league_id):
