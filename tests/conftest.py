@@ -66,6 +66,10 @@ INJURIES = {
     "Player1 Name": {"INJ_STATUS": "Out", "INJ_TYPE": "Knee", "INJ_RETURN": "2099-01-01", "INJ_NOTE": "", "INJ_DATE": ""},
     "Player2 Name": {"INJ_STATUS": "Day-To-Day", "INJ_TYPE": "", "INJ_RETURN": None, "INJ_NOTE": "", "INJ_DATE": ""},
 }
+ROSTER_SETTINGS = {
+    "positions": ["PG", "SG", "G", "SF", "PF", "F", "C", "C", "Util", "Util", "BN", "BN", "BN", "IL", "IL", "IL"],
+    "il_statuses": ["Injured (IL-eligible)", "Out (short-term injury)", "Out For Season"],
+}
 SCOREBOARD = {
     "week": "4", "source": "yahoo_web",
     "matchups": [{
@@ -106,6 +110,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
     monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
     monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: True)
+    monkeypatch.setattr(yahoo_web, "league_roster_settings", lambda lid: copy.deepcopy(ROSTER_SETTINGS))
     monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
 
     def no_redzone(lid):
@@ -125,8 +130,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "database_url", lambda: None)
     db.set_engine(None)
 
-    from app.services import categories
-    for cache in (players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
+    from app.services import categories, roster_slots
+    for cache in (roster_slots._cache, players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 

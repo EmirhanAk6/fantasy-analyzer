@@ -64,9 +64,17 @@ class Player(BaseModel):
     TOTAL_Z: float
 
 
+class RosterSlots(BaseModel):
+    active: int = Field(description="Aktif kadro yeri: başlangıç slotları + yedek (BN)")
+    il: int = Field(description="IL / IL+ yeri (sadece ligin izin verdiği sakatlık durumundaki oyuncular)")
+    positions: list[str] = Field(description="Yahoo lig ayarındaki kadro yerleri (ör. PG, SG, G, ..., BN, IL)")
+    il_statuses: list[str] = Field(default_factory=list, description="IL'e konabilen durumlar (lig ayarı; okunamadıysa boş)")
+
+
 class PlayerList(BaseModel):
     league_id: str | None = None
     categories: list[str] = Field(default_factory=list, description="Ligin puanlanan kategorileri (TOTAL_Z bunlarla)")
+    roster_slots: RosterSlots | None = Field(None, description="Ligin kadro yerleri (Yahoo lig ayarları); okunamadıysa yok")
     rosters_error: str | None = Field(None, description="Kadrolar alınamadıysa sebebi; oyuncular yine döner, hepsi 'Free Agent' görünür.")
     total: int = Field(description="Filtrelerden sonraki toplam oyuncu sayısı")
     count: int = Field(description="Bu sayfadaki oyuncu sayısı")

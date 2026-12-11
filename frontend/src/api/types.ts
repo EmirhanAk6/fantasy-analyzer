@@ -43,10 +43,23 @@ export interface Player {
   [key: string]: unknown
 }
 
+/** Ligin kadro yerleri (Yahoo lig ayarı: "Roster Positions") */
+export interface RosterSlots {
+  /** Aktif yer: başlangıç slotları + yedek (BN) */
+  active: number
+  /** IL / IL+ yeri */
+  il: number
+  positions: string[]
+  /** IL'e konabilen durumlar (ör. "Out (short-term injury)", "Questionable"); boşsa sadece uzun süreli sakatlar */
+  il_statuses: string[]
+}
+
 export interface PlayerList {
   league_id: string | null
   /** Ligin puanlanan kategorileri (TOTAL_Z bunlarla) */
   categories?: Cat[]
+  /** Ligin kadro yerleri (Yahoo lig ayarı); okunamadıysa yok */
+  roster_slots?: RosterSlots | null
   rosters_error: string | null
   total: number
   count: number

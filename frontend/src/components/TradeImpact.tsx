@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
-import { bridgeText, currentZ, MODE_SHORT, rankColor, rosterBalance, rosterSpots, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
+import { bridgeText, currentZ, MODE_SHORT, rankColor, rosterBalance, rosterCapacity, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { InclusionToggle } from './Inclusion'
@@ -21,11 +21,14 @@ function RankChange({ before, after, n }: { before: number; after: number; n: nu
   )
 }
 
-function TeamCard({ t, mine, punts, mode, capacity }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode; capacity: number }) {
+function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode; before: Player[] }) {
   const [showRoster, setShowRoster] = useState(false)
-  // Kadro yeri (IL hariç): sadece yeri aşan kısım bırakılmalı; boş yeri olan takım bırakmadan alır
-  const spotsBefore = rosterSpots(t.before), spotsAfter = rosterSpots(t.after)
-  const { drops } = rosterBalance(spotsBefore, spotsAfter, capacity)
+  const { rosterLimit, rosterSlots, inclusion } = useAppState()
+  // Kapasite = aktif yer + IL'e konabilecek sakatlar: sadece kapasiteyi aşan kısım bırakılmalı; boş yeri olan takım bırakmadan alır
+  const after = t.roster.map((r) => r.player)
+  const capBefore = rosterCapacity(before, rosterLimit, rosterSlots, inclusion), capAfter = rosterCapacity(after, rosterLimit, rosterSlots, inclusion)
+  const { drops } = rosterBalance(before.length, after.length, capBefore, capAfter)
+  const slotText = rosterSlots ? `${rosterLimit} aktif + ${rosterSlots.il} IL` : `${rosterLimit} aktif`
   const zDiff = Math.round((t.after.z - t.before.z) * 100) / 100
   const sizeDiff = t.after.players - t.before.players
   const n = t.leagueSize
@@ -60,13 +63,15 @@ function TeamCard({ t, mine, punts, mode, capacity }: { t: TeamImpact; mine: boo
 
           {drops > 0 && (
             <div className="alert alert-warning py-1 px-2 small mb-2">
-              Kadro yeri ({capacity}, IL hariç) aşılıyor: {spotsBefore} → {spotsAfter}; takası onaylamak için {drops} oyuncu bırakman gerekir.
+              Kadro {before.length} → {after.length}, kapasite {capAfter} ({slotText}; IL'e sadece uygun sakatlar): takası onaylamak için {drops} oyuncu
+              bırakman ya da uygun bir sakatı IL'e koyman gerekir.
               {' '}"Kadro sınırı uygula" açıksa en düşük Z'li oyuncular toplamdan otomatik çıkarılır.
             </div>
           )}
-          {drops === 0 && spotsAfter > spotsBefore && (
+          {drops === 0 && after.length > before.length && (
             <div className="alert alert-info py-1 px-2 small mb-2">
-              Kadro {spotsBefore} → {spotsAfter} (kadro yeri {capacity}, IL hariç): boş yer olduğu için oyuncu bırakman gerekmiyor.
+              Kadro {before.length} → {after.length}, kapasite {capAfter} ({slotText}): boş yer olduğu için oyuncu bırakman gerekmiyor
+              {after.length > rosterLimit ? ' (fazlası IL\'e uygun sakatlarla karşılanıyor; onları IL\'e koyman gerekir)' : ''}.
             </div>
           )}
           {sizeDiff < 0 && (
@@ -153,7 +158,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const { cats, inclusion, rosterLimit } = useAppState()
+  const { cats, inclusion } = useAppState()
   const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
   return (
     <div className="mt-4">
@@ -167,7 +172,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (
         <div className="row g-3">
-          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} capacity={rosterLimit} />)}
+          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} before={players.filter((p) => p.FANTASY_TEAM === t.team)} />)}
         </div>
       )}
     </div>

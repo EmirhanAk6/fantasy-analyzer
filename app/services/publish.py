@@ -29,12 +29,13 @@ from app.config import (
     PUBLISH_INJURY_DAYS,
     PUBLISH_INTERVAL_SECONDS,
     PUBLISH_START_DELAY_SECONDS,
+    ROSTER_SLOTS_CACHE_SECONDS,
     get_env,
 )
 from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, rosters as roster_service
+from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -43,6 +44,7 @@ from app.sources import yahoo_web
 log = logging.getLogger("fantazi.publish")
 _engine = {"obj": None, "url": None}
 _state = {"history_at": 0.0, "last": None}
+_slots_at = {}  # league_id -> kadro yerlerinin son okunduğu an
 _missing = {"count": {}, "skip_until": {}}  # Yahoo'da bulunamayan (404) ligler: art arda sayı, atlanma süresi
 LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
@@ -136,6 +138,17 @@ def build_payloads(league_id, existing_keys=(), featured=False):
     except Exception as e:
         errors["rosters"] = str(e)
 
+
+    # Kadro yerleri nadiren değişir: yayında yoksa ya da ROSTER_SLOTS_CACHE_SECONDS geçtiyse okunur.
+    # Okunamazsa yayındaki eski kayıt kalır; hata sayılmaz (lig kontrolünü tetiklemesin), arayüz varsayılana düşer.
+    if "roster_slots" not in existing_keys or time.time() - _slots_at.get(league_id, 0) >= ROSTER_SLOTS_CACHE_SECONDS:
+        try:
+            slots = roster_slots.fetch(league_id)
+            if slots:
+                payloads["roster_slots"] = slots
+                _slots_at[league_id] = time.time()
+        except Exception as e:
+            print(f"⚠️  Lig {league_id} kadro yerleri okunamadı: {e}")
 
     try:
         payloads["league"] = {"name": _league_name(league_id), "featured": featured}
