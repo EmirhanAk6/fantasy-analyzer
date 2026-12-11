@@ -45,6 +45,7 @@ log = logging.getLogger("fantazi.publish")
 _engine = {"obj": None, "url": None}
 _state = {"history_at": 0.0, "last": None}
 _slots_at = {}  # league_id -> kadro yerlerinin son okunduğu an
+PAST_WEEKS_PER_RUN = 3  # bir gönderim turunda lig başına en fazla çekilecek geçmiş hafta
 _missing = {"count": {}, "skip_until": {}}  # Yahoo'da bulunamayan (404) ligler: art arda sayı, atlanma süresi
 LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
@@ -164,17 +165,19 @@ def build_payloads(league_id, existing_keys=(), featured=False):
         if week:
             payloads[f"matchups:week:{week}"] = current
             # Geçmiş haftalar: hafta bittikten sonra eşleşme sayfasından bir kez kesin sonuçla çekilir
-            # ("matchups:final:N" işareti). Hafta sürerken gönderilen "matchups:week:N" hafta bitmeden
-            # önceki son durumdu (son günün maçları eksik); işaret yoksa üzerine yazılır.
-            for w in range(1, week):
-                if final_key(w) in existing_keys:
-                    continue
+            # ("matchups:final:N" işareti) ve bir daha çekilmez. Hafta sürerken gönderilen "matchups:week:N" hafta
+            # bitmeden önceki son durumdu (son günün maçları eksik); işaret yoksa üzerine yazılır.
+            # Yahoo'yu yormamak için turda lig başına en fazla PAST_WEEKS_PER_RUN hafta; biri okunamazsa (Yahoo
+            # kısıtlıyor olabilir) o lig için bu turda durulur, kalanlar sonraki turlarda tamamlanır.
+            missing = [w for w in range(1, week) if final_key(w) not in existing_keys]
+            for w in missing[:PAST_WEEKS_PER_RUN]:
                 try:
                     payloads[f"matchups:week:{w}"] = matchups.get_matchups(league_id, str(w))
                     payloads[final_key(w)] = {"week": w}
                 except Exception as e:
-                    print(f"⚠️  Lig {league_id} {w}. hafta eşleşmeleri okunamadı: {e}")
+                    print(f"⚠️  Lig {league_id} {w}. hafta eşleşmeleri okunamadı, kalan geçmiş haftalar sonraki tura: {e}")
                     errors["matchups"] = f"{w}. hafta: {e}"
+                    break
     except Exception as e:
         errors["matchups"] = str(e)
     return payloads, errors
