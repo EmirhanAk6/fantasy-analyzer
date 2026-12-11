@@ -8,7 +8,7 @@
 import type { Cat, Player } from '../api/types'
 import {
   catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
-  RATIO, statVal, zOf, type Inclusion,
+  RATIO, rosterBalance, statVal, zOf, type Inclusion,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -272,6 +272,11 @@ export interface SuggestOptions {
   sizes?: string[]
   /** Kullanıcının kapattığı öneriler (`tradeKey`): listeye girmez, yerine sıradaki gelir */
   hidden?: string[]
+  /**
+   * Ligin kadro yeri (IL hariç; toplama katılan oyuncular sayılır). Takas sonrası kadro bunu aşarsa fazlası bırakılır;
+   * boş yeri olan takım bırakmadan alır. Yoksa eski davranış: kadrosu artan takım fark kadar bırakır.
+   */
+  rosterSize?: number | null
   limit?: number
 }
 
@@ -287,7 +292,7 @@ export interface Suggestion {
   opponent: string
   give: Player[]
   get: Player[]
-  /** Kadro dengesi: kadrosu artan takım en zayıflarını bırakır, azalan en iyi uygun serbest oyuncuları ekler (fark kadar) */
+  /** Kadro dengesi: kadro yerini aşan takım fazlası kadar en zayıflarını bırakır, kadrosu azalan en iyi uygun serbest oyuncuları ekler */
   myDrops: Player[]
   myAdds: Player[]
   oppDrops: Player[]
@@ -358,6 +363,8 @@ interface TeamState {
   w: number[]
   /** Takasta değişmeden önce doldurulabilen slot (takas bunu düşüremez) */
   slotsNeeded: number
+  /** Kadro yeri kaplayan (toplama katılan) oyuncu sayısı */
+  size: number
 }
 
 /** Kazanç: önce puan (ortalama değişimleri, takımlar arası farka göre); eşitlikte ağırlıklı lig sırası yükselişi */
@@ -423,6 +430,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: vals[idx], w,
       ranks: cats.map((_, i) => rankAmong(vals[idx][i], i, others, sign[i])),
       slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!)),
+      size: counted(rosters.get(teams[idx])!).length,
     }
   }
   const me = state(meIdx, wVec(weights))
@@ -517,8 +525,8 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   interface Option extends Score { outs: Player[]; inns: Player[]; drops: Player[]; adds: Player[] }
   /**
    * Takas sonrası kadro seçenekleri, kazanca göre büyükten küçüğe (pozisyon kontrolü yapılmadan).
-   * Kadro artarsa fark kadar yeni gelmeyen oyuncu bırakılır; azalırsa en iyi serbest oyunculardan fark kadarı eklenir
-   * (hiçbiri pozisyonu geçmezse eksik kalabilir). Karşı takım takasın yalın hâliyle (bırakma/ekleme olmadan) sayılır.
+   * Kadro yeri aşılırsa fazlası kadar yeni gelmeyen oyuncu bırakılır; kadro azalırsa en iyi serbest oyunculardan eksik kadarı eklenir
+   * (hiçbiri pozisyonu geçmezse eksik kalabilir; `rosterBalance`). Karşı takım takasın yalın hâliyle (bırakma/ekleme olmadan) sayılır.
    */
   const options = (t: TeamState, out: Player[], inn: Player[], counter: TeamState, counterAfter: Float64Array): Option[] => {
     const opt = (drops: Player[], adds: Player[]): Option => {
@@ -526,18 +534,18 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
       const sc = scoreOf(t, valuesInto(t, outs, inns), counter, counterAfter)
       return { outs, inns, drops, adds, gain: sc.gain, tie: sc.tie }
     }
-    const diff = inn.length - out.length
+    const sizeAfter = t.size - counted(out).length + counted(inn).length
+    const { drops, adds: addCount } = rosterBalance(t.size, sizeAfter, opts.rosterSize)
     let list: Option[]
-    if (diff === 0) list = [opt([], [])]
-    else if (diff > 0) {
+    if (drops > 0) {
       const o = outIds(out)
       const pool = weakest(t).filter((p) => !o.has(p.PLAYER_ID)).slice(0, DROP_POOL)
-      list = (diff === 1 ? pool.map((p) => [p]) : pairs(pool)).map((d) => opt(d, []))
-    } else {
+      list = (drops === 1 ? pool.map((p) => [p]) : pairs(pool)).map((d) => opt(d, []))
+    } else if (addCount > 0) {
       const fas = topFreeAgents(t)
-      const adds = -diff === 1 ? fas.map((p) => [p]) : [...pairs(fas.slice(0, FA_PAIR_POOL)), ...fas.map((p) => [p])]
+      const adds = addCount === 1 ? fas.map((p) => [p]) : [...pairs(fas.slice(0, FA_PAIR_POOL)), ...fas.map((p) => [p])]
       list = [...adds.map((a) => opt([], a)), opt([], [])]
-    }
+    } else list = [opt([], [])]
     return list.sort(cmpScore)
   }
   /** Pozisyon kontrolünü geçen en iyi seçenek; kazancı `minGain`'in altındaysa (ya da hiçbiri geçmezse) null. */
@@ -644,6 +652,8 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   })
   return result
 }
+
+export { rosterBalance }
 
 export const tradeKey = (give: Player[], get: Player[]) =>
   `${give.map((p) => p.PLAYER_ID).sort((a, b) => a - b).join(',')}>${get.map((p) => p.PLAYER_ID).sort((a, b) => a - b).join(',')}`

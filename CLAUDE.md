@@ -173,7 +173,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   seçilmeyen kategori otomatik: otomatik punt = son 2 sırada ve bir üstteki takımdan, takım değerlerinin std'sinin 1 katından fazla geride
   (en fazla 2) → Punt, diğerleri Normal. Rakibin öncelikleri hep otomatik (punt'ları 0, diğerleri 1). Kartta kategori başına puan (`score`).
   Adaylar: her taraf 1–3 oyuncu (`MAX_SIDE`, tipler `TRADE_SIZES` 1-1 … 3-3; 2'liler takımın en değerli 8, 3'lüler en değerli 6 oyuncusundan;
-  dokunulmazlar verilmez). Kadro artan takım fark kadar en zayıf 6 oyuncusundan bırakır, azalan en iyi 8 serbest oyuncudan fark kadar ekler
+  dokunulmazlar verilmez). Kadro yeri (`opts.rosterSize` = ligin kadro sınırı sayısı, `fp.rosterLimit`, varsayılan 14; IL hariç, toplama katılan
+  oyuncular yer kaplar) aşılırsa fazlası kadar en zayıf 6 oyuncudan bırakılır; boş yeri olan takım bırakmadan alır (13/14 kadroyla 1-2 → bırakma yok).
+  Kadrosu azalan, takas öncesi sayıya (en fazla kadro yerine) kadar en iyi 8 serbest oyuncudan ekler (`rosterBalance`, `lib/stats.ts`; Takas Analizörü uyarısı da aynı hesap)
   (2 eklenecekse en iyi 5'in ikilileri; en yüksek kazançlı ve pozisyonu geçen; `Suggestion.myDrops/myAdds/oppDrops/oppAdds`).
   Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
   (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
@@ -188,7 +190,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   puanına bakan denge (SGA + Paul George ↔ Braun + Siakam'ı %66 "kabul" gösteriyordu).
   Sıra: benim puanım, sonra rakibin değer farkı. Kabul ihtimali = `σ(0.9·valueDelta + 0.3·rakip puanı + 0.2)`, %5–95
   (değer eşit → ~%55, −1 → ~%34, −2 → ~%17, +1 → ~%75).
-  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırı ayarı kullanılmaz.
+  Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kadro sınırının açık/kapalı anahtarı kullanılmaz, sadece sayısı (kadro yeri).
   Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
   elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
-import { bridgeText, currentZ, MODE_SHORT, rankColor, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
+import { bridgeText, currentZ, MODE_SHORT, rankColor, rosterBalance, rosterSpots, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { InclusionToggle } from './Inclusion'
@@ -21,8 +21,11 @@ function RankChange({ before, after, n }: { before: number; after: number; n: nu
   )
 }
 
-function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode }) {
+function TeamCard({ t, mine, punts, mode, capacity }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode; capacity: number }) {
   const [showRoster, setShowRoster] = useState(false)
+  // Kadro yeri (IL hariç): sadece yeri aşan kısım bırakılmalı; boş yeri olan takım bırakmadan alır
+  const spotsBefore = rosterSpots(t.before), spotsAfter = rosterSpots(t.after)
+  const { drops } = rosterBalance(spotsBefore, spotsAfter, capacity)
   const zDiff = Math.round((t.after.z - t.before.z) * 100) / 100
   const sizeDiff = t.after.players - t.before.players
   const n = t.leagueSize
@@ -55,10 +58,15 @@ function TeamCard({ t, mine, punts, mode }: { t: TeamImpact; mine: boolean; punt
             </div>
           )}
 
-          {sizeDiff > 0 && (
+          {drops > 0 && (
             <div className="alert alert-warning py-1 px-2 small mb-2">
-              Kadro {sizeDiff} kişi büyüyor; takası onaylamak için {sizeDiff} oyuncu bırakman gerekebilir.
+              Kadro yeri ({capacity}, IL hariç) aşılıyor: {spotsBefore} → {spotsAfter}; takası onaylamak için {drops} oyuncu bırakman gerekir.
               {' '}"Kadro sınırı uygula" açıksa en düşük Z'li oyuncular toplamdan otomatik çıkarılır.
+            </div>
+          )}
+          {drops === 0 && spotsAfter > spotsBefore && (
+            <div className="alert alert-info py-1 px-2 small mb-2">
+              Kadro {spotsBefore} → {spotsAfter} (kadro yeri {capacity}, IL hariç): boş yer olduğu için oyuncu bırakman gerekmiyor.
             </div>
           )}
           {sizeDiff < 0 && (
@@ -145,7 +153,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const { cats, inclusion } = useAppState()
+  const { cats, inclusion, rosterLimit } = useAppState()
   const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
   return (
     <div className="mt-4">
@@ -159,7 +167,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (
         <div className="row g-3">
-          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} />)}
+          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} capacity={rosterLimit} />)}
         </div>
       )}
     </div>
