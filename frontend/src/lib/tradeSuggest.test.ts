@@ -194,30 +194,37 @@ describe('suggestTrades', () => {
     ]
     const onlyAst = Object.fromEntries(['PTS', 'REB', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV'].map((c) => [c, 0]))
     const base = { mode: 'ros' as const, limit: 200, opponent: 'Rakip', valueMargin: 100, weights: { ...onlyAst, AST: 1 }, sizes: ['1-2'] }
+    const slots = { active: 10, il: 1, positions: [], il_statuses: ['Out (short-term injury)', 'Questionable'] }
     // Kadrolar 10 kişi; yer 11 → 1 verip 2 alan bırakmaz
     const open = suggestTrades(players, 'Ben', { ...base, rosterSize: 11 })
     expect(open.items.length).toBeGreaterThan(0)
     for (const s of open.items) expect(s.myDrops).toHaveLength(0)
     // Yer 10 (dolu) → 1 bırakır
     const full = suggestTrades(players, 'Ben', { ...base, rosterSize: 10 })
+    expect(full.items.length).toBeGreaterThan(0)
     for (const s of full.items) expect(s.myDrops).toHaveLength(1)
+    // Lig ayarı: 10 aktif + 1 IL; kadroda IL'e konabilecek (Questionable) biri var → kapasite 11, bırakmaz
+    const ben = players.filter((p) => p.FANTASY_TEAM === 'Ben')
+    const withDtd = players.map((p) => (p === ben[9] ? { ...p, INJ_STATUS: 'Day-To-Day' } : p))
+    const il = suggestTrades(withDtd, 'Ben', { ...base, rosterSize: 10, rosterSlots: slots })
+    for (const s of il.items) expect(s.myDrops).toHaveLength(0)
+    // Ligin IL'i Questionable'a izin vermiyorsa dolu sayılır
+    const strict = suggestTrades(withDtd, 'Ben', { ...base, rosterSize: 10, rosterSlots: { ...slots, il_statuses: ['Out For Season'] } })
+    for (const s of strict.items) expect(s.myDrops).toHaveLength(1)
   })
 
-  it('kadro dengesi hesabı', () => {
-    // 13/14 kadro, 1 ver 2 al → 14: bırakma yok
-    expect(rosterBalance(13, 14, 14)).toEqual({ drops: 0, adds: 0 })
-    // 13/14, 1 ver 3 al → 15: 1 bırak
-    expect(rosterBalance(13, 15, 14)).toEqual({ drops: 1, adds: 0 })
-    // 14/14, 1 ver 2 al → 15: 1 bırak
-    expect(rosterBalance(14, 15, 14)).toEqual({ drops: 1, adds: 0 })
-    // Zaten yerin üstünde (15/14) ve 1 ver 2 al → 16: sadece takasın getirdiği fazlalık
-    expect(rosterBalance(15, 16, 14)).toEqual({ drops: 1, adds: 0 })
-    // 2 ver 1 al: takas öncesi sayıya kadar serbest oyuncu (zaten boş olan yer doldurulmaz)
-    expect(rosterBalance(14, 13, 14)).toEqual({ drops: 0, adds: 1 })
-    expect(rosterBalance(13, 12, 14)).toEqual({ drops: 0, adds: 1 })
-    expect(rosterBalance(15, 14, 14)).toEqual({ drops: 0, adds: 0 })
-    // Kadro yeri bilinmiyorsa eski kural: fark kadar
-    expect(rosterBalance(13, 14, null)).toEqual({ drops: 1, adds: 0 })
+  it('kadro dengesi hesabı (oyuncu sayısı, kapasite önce/sonra)', () => {
+    // 13 oyuncu, kapasite 14 (ör. 13 aktif + IL'e konabilecek 1 sakat): 1 ver 2 al → 14, bırakma yok
+    expect(rosterBalance(13, 14, 14, 14)).toEqual({ drops: 0, adds: 0 })
+    // 13/13 dolu (IL'e uygun sakat yok): 1 ver 2 al → 1 bırak
+    expect(rosterBalance(13, 14, 13, 13)).toEqual({ drops: 1, adds: 0 })
+    // Gelen oyuncu IL'e uygun sakat: kapasite 13 → 14, bırakma yok
+    expect(rosterBalance(13, 14, 13, 14)).toEqual({ drops: 0, adds: 0 })
+    // Zaten fazla (15/14) ve 1 ver 2 al → 16: sadece takasın getirdiği fazlalık
+    expect(rosterBalance(15, 16, 14, 14)).toEqual({ drops: 1, adds: 0 })
+    // 2 ver 1 al: takas öncesi sayıya kadar serbest oyuncu (zaten boş olan yer doldurulmaz, kapasite aşılmaz)
+    expect(rosterBalance(14, 13, 14, 14)).toEqual({ drops: 0, adds: 1 })
+    expect(rosterBalance(15, 14, 14, 14)).toEqual({ drops: 0, adds: 0 })
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {

@@ -25,6 +25,7 @@ from app.services import game_logs, leagues, matchups, public, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
+from app.services.roster_slots import league_slots
 from app.services.players import apply_categories, attach_owners, build_player_table, player_rows, to_records
 from app.services.rosters import default_league_id, load_rosters, yahoo_api_status
 from app.services.season import current_season
@@ -152,7 +153,7 @@ def list_players(
     total = len(df)
     df = df.iloc[offset: offset + limit] if limit else df.iloc[offset:]
     items = to_records(df)
-    return {"league_id": lid, "categories": cats, "rosters_error": rosters_error, "total": total, "count": len(items), "items": items}
+    return {"league_id": lid, "categories": cats, "roster_slots": league_slots(lid), "rosters_error": rosters_error, "total": total, "count": len(items), "items": items}
 
 
 @router.get("/players/{player_id}", response_model=schemas.Player, tags=["oyuncular"])

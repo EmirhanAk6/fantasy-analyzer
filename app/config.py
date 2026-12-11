@@ -86,6 +86,7 @@ ROSTERS_CACHE_SECONDS = 300      # kadro + puan durumu
 MATCHUP_CACHE_SECONDS = 120      # canlı haftalık skor
 LEAGUES_CACHE_SECONDS = 600
 CATEGORIES_CACHE_SECONDS = 6 * 3600  # ligin kategorileri (eşleşme sayfasından)
+ROSTER_SLOTS_CACHE_SECONDS = 6 * 3600  # ligin kadro yerleri (ayarlar sayfasından)
 YAHOO_API_RETRY_SECONDS = 600    # Yahoo API hata verirse bu süre denenmez
 
 # ---------- Veritabanı (PostgreSQL) ----------

@@ -1,5 +1,7 @@
 // İstatistik görünümü, Z-skor ve takas hesapları (saf fonksiyonlar)
-import type { Cat, Player } from '../api/types'
+import type { Cat, Player, RosterSlots } from '../api/types'
+
+export type { RosterSlots }
 
 /** Standart Yahoo 9 kategori (lig kategorileri bilinmiyorsa). */
 export const DEFAULT_CATS: Cat[] = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV']
@@ -128,21 +130,46 @@ export const DEFAULT_INCLUSION: Inclusion = { includeInjured: false, overrides: 
 export const DEFAULT_ROSTER_LIMIT = 14
 
 /**
- * Takas sonrası kadro dengesi: kaç oyuncu bırakılmalı, kaç serbest oyuncu eklenmeli.
- * Kadro yeri (`capacity`) varsa sadece yeri aşan kısım bırakılır (13/14 kadroyla 1 verip 2 alan bırakmaz); takastan önce zaten yerin
- * üstündeyse (veri / ayar farkı) takas öncesi sayı sınır sayılır. Kadro küçülürse takas öncesi sayıya (en fazla kadro yerine) kadar
- * serbest oyuncu eklenir: zaten boş olan yerin doldurulması takasın kazancı sayılmaz.
- * `capacity` yoksa eski kural: fark kadar bırak / ekle.
+ * Oyuncu ligin IL yerine konabilir mi (ESPN durumu → Yahoo'nun IL durumları)?
+ * Uzun süreli Out (≈ Yahoo INJ / Out For Season) → "Injured", "Out For Season" ya da "Out" izinliyse;
+ * kısa süreli Out → "Out (short-term)" izinliyse; Day-To-Day → "Questionable" / "Doubtful" / "Day-To-Day" izinliyse.
+ * Durum listesi okunamadıysa sadece uzun süreli sakatlar.
  */
-export function rosterBalance(sizeBefore: number, sizeAfter: number, capacity?: number | null): { drops: number; adds: number } {
-  const cap = capacity && capacity > 0 ? capacity : null
-  const room = cap === null ? sizeBefore : Math.max(cap, sizeBefore)
-  const target = cap === null ? sizeBefore : Math.min(sizeBefore, cap)
-  return { drops: Math.max(0, sizeAfter - room), adds: Math.max(0, target - sizeAfter) }
+export function ilEligible(p: Player, statuses: string[]): boolean {
+  const status = String(p.INJ_STATUS || '').toLowerCase()
+  const long = (Number(p.GP_MISSED_INJ) || 0) > LONG_INJURY_GAMES
+  const items = statuses.map((x) => x.toLowerCase())
+  const outShort = items.some((x) => x.startsWith('out') && !x.includes('season'))
+  if (status === 'out' || long) {
+    if (long && (!items.length || outShort || items.some((x) => x.startsWith('injured') || x.includes('out for season')))) return true
+    return status === 'out' && outShort
+  }
+  if (status.includes('day') || status.includes('questionable') || status.includes('doubtful')) {
+    return items.some((x) => x.startsWith('questionable') || x.startsWith('doubtful') || x.includes('day-to-day') || x.includes('gtd'))
+  }
+  return false
 }
 
-/** Kadro yeri kaplayan oyuncu sayısı: toplama katılanlar (kadro sınırıyla toplamdan çıkanlar da yer kaplar) */
-export const rosterSpots = (t: Pick<TeamTotals, 'players' | 'excluded' | 'dropped'>) => t.players - t.excluded + t.dropped.length
+/**
+ * Takımın alabileceği oyuncu sayısı: aktif yer + IL'e konabilecek oyuncu sayısı (en fazla IL yeri).
+ * `active`: kullanıcının lig için girdiği sayı ya da lig ayarı. Lig ayarı (`slots`) yoksa eski kural: toplama katılmayan
+ * (Σ ✗, uzun süreli sakat) her oyuncu IL gibi yer kaplamaz.
+ */
+export function rosterCapacity(roster: Player[], active: number, slots: RosterSlots | null, inc: Inclusion = DEFAULT_INCLUSION): number {
+  if (!slots) return active + roster.filter((p) => !countsForTeam(p, inc)).length
+  return active + Math.min(slots.il, roster.filter((p) => ilEligible(p, slots.il_statuses)).length)
+}
+
+/**
+ * Takas sonrası kadro dengesi: kaç oyuncu bırakılmalı, kaç serbest oyuncu eklenmeli (oyuncu sayıları ve kapasiteler, `rosterCapacity`).
+ * Sadece takasın getirdiği fazlalık bırakılır (13/13 aktif + boş IL'e konabilecek sakatı olan, 1 verip 2 alınca bırakmaz);
+ * takastan önce zaten fazlaysa (veri / ayar farkı) o fazlalık takasa yazılmaz. Kadro küçülürse takas öncesi sayıya kadar
+ * (kapasiteyi aşmadan) serbest oyuncu eklenir: zaten boş olan yerin doldurulması takasın kazancı sayılmaz.
+ */
+export function rosterBalance(sizeBefore: number, sizeAfter: number, capBefore: number, capAfter: number): { drops: number; adds: number } {
+  const overBefore = Math.max(0, sizeBefore - capBefore), overAfter = Math.max(0, sizeAfter - capAfter)
+  return { drops: Math.max(0, overAfter - overBefore), adds: Math.max(0, Math.min(sizeBefore, capAfter) - sizeAfter) }
+}
 
 /** Köprü açıklaması (kadro sınırıyla çıkan oyuncu). */
 export function bridgeText(d: TeamTotals['dropped'][number]): string {

@@ -142,6 +142,11 @@ def league(league_id):
     return _league(league_id, _league_info(league_id))
 
 
+def roster_slots(league_id):
+    """Yayındaki ligin kadro yerleri ya da None (yayıncı henüz göndermediyse)."""
+    return get("roster_slots", league_id, required=False)
+
+
 def leagues():
     """Öne çıkan ligler (PUBLISH_FEATURED_LEAGUE_ID), ada göre. Diğer ligler listelenmez, ID ile açılır."""
     infos = {lid: i for lid, i in _published_leagues().items() if i["featured"]}
