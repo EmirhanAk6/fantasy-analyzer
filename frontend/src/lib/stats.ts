@@ -127,6 +127,23 @@ export interface Inclusion {
 export const DEFAULT_INCLUSION: Inclusion = { includeInjured: false, overrides: {}, rosterLimit: null }
 export const DEFAULT_ROSTER_LIMIT = 14
 
+/**
+ * Takas sonrası kadro dengesi: kaç oyuncu bırakılmalı, kaç serbest oyuncu eklenmeli.
+ * Kadro yeri (`capacity`) varsa sadece yeri aşan kısım bırakılır (13/14 kadroyla 1 verip 2 alan bırakmaz); takastan önce zaten yerin
+ * üstündeyse (veri / ayar farkı) takas öncesi sayı sınır sayılır. Kadro küçülürse takas öncesi sayıya (en fazla kadro yerine) kadar
+ * serbest oyuncu eklenir: zaten boş olan yerin doldurulması takasın kazancı sayılmaz.
+ * `capacity` yoksa eski kural: fark kadar bırak / ekle.
+ */
+export function rosterBalance(sizeBefore: number, sizeAfter: number, capacity?: number | null): { drops: number; adds: number } {
+  const cap = capacity && capacity > 0 ? capacity : null
+  const room = cap === null ? sizeBefore : Math.max(cap, sizeBefore)
+  const target = cap === null ? sizeBefore : Math.min(sizeBefore, cap)
+  return { drops: Math.max(0, sizeAfter - room), adds: Math.max(0, target - sizeAfter) }
+}
+
+/** Kadro yeri kaplayan oyuncu sayısı: toplama katılanlar (kadro sınırıyla toplamdan çıkanlar da yer kaplar) */
+export const rosterSpots = (t: Pick<TeamTotals, 'players' | 'excluded' | 'dropped'>) => t.players - t.excluded + t.dropped.length
+
 /** Köprü açıklaması (kadro sınırıyla çıkan oyuncu). */
 export function bridgeText(d: TeamTotals['dropped'][number]): string {
   if (!d.forPlayer || d.bridge <= 0) return `${d.player.PLAYER_NAME}: kadro sınırı, toplama katılmıyor`

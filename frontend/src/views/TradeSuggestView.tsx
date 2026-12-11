@@ -4,7 +4,7 @@ import type { Cat, Player, PlayerList } from '../api/types'
 import { Alert, InjuryBadge } from '../components/Badges'
 import { HeatStrip } from '../components/HeatStrip'
 import { PlayerPhoto } from '../components/PlayerPhoto'
-import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct } from '../lib/stats'
+import { CAT_LABEL, CAT_TITLE, countsForTeam, fantasyTeams, fmtCat, fmtVal, isPct } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { scoreHeat, stripValue } from '../lib/strip'
 import {
@@ -91,7 +91,7 @@ function fmtDiff(ch: CatChange, cat: Cat, mode: SuggestMode): string {
 export function TradeSuggestView({ data, loading, error, myTeamName }: {
   data?: PlayerList; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
-  const { leagueId, cats, inclusion, loadTrade } = useAppState()
+  const { leagueId, cats, inclusion, loadTrade, rosterLimit, setRosterLimit } = useAppState()
   const players: Player[] = useMemo(() => data?.items ?? [], [data])
   const teams = useMemo(() => fantasyTeams(players), [players])
 
@@ -127,7 +127,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     delete next[leagueId]
     return next
   })
-  const current = { chosen, valueMargin, untouchable, want, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden }
+  const current = { chosen, valueMargin, untouchable, want, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden, rosterSize: rosterLimit }
+  // Kadro yeri kaplayan oyuncular (toplama katılanlar; uzun süreli sakatlar IL gibi sayılmaz)
+  const mySpots = players.filter((p) => p.FANTASY_TEAM === team && countsForTeam(p, inclusion)).length
   const currentKey = JSON.stringify(current)
   // Anahtar değişmedikçe aynı nesne: hesap sadece ayarlar gerçekten değişince yeniden yapılır
   const stable = useMemo(() => current, [currentKey])
@@ -136,7 +138,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     mode: input.mode, cats, inclusion: { ...inclusion, rosterLimit: null }, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
-    untouchable: input.untouchable, mustGive: input.want, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, limit: 20,
+    untouchable: input.untouchable, mustGive: input.want, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, rosterSize: input.rosterSize, limit: 20,
   }), [teams.length, cats, inclusion, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
@@ -254,6 +256,14 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
               <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={0.1} value={valueMargin}
                 style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
                 onChange={(e) => setValueMargin(Number(e.target.value))} />
+              <div className="d-flex align-items-center gap-2 small mt-1">
+                <label htmlFor="sgRoster" className="mb-0">Kadro yeri (IL hariç)</label>
+                <input id="sgRoster" type="number" min={5} max={20} value={rosterLimit} className="form-control form-control-sm" style={{ width: '4.5rem' }}
+                  onChange={(e) => { const v = Number(e.target.value); if (v >= 5 && v <= 20) setRosterLimit(v) }} />
+                <span className="text-secondary" title="Takımındaki, kadro yeri kaplayan (toplama katılan) oyuncu sayısı">
+                  takımın: {mySpots}/{rosterLimit}{mySpots < rosterLimit ? ` (${rosterLimit - mySpots} boş yer)` : ''}
+                </span>
+              </div>
             </div>
             <div className="col-md-6 d-flex flex-wrap gap-2 justify-content-md-end">
               <button className={`btn btn-sm ${myIds(want).length ? 'btn-accent' : 'btn-outline-secondary'}`}
@@ -304,8 +314,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
             Rakibin değer farkı = aldığı − verdiği paket değeri; kaydırıcıdaki kadar kaybedebilir. Rakip ayrıca kendi kategori ortalamalarında
             (aynı puan hesabı) çok kaybetmemeli. Kabul ihtimali asıl değer farkından, biraz da rakibin kategori puanından tahmin edilir.
             Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
-            arası; oyuncu sayısı eşit değilse kadrosu artan takım fark kadar en zayıf oyuncusunu bırakır, azalan en iyi uygun serbest oyuncuları
-            ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
+            arası; oyuncu sayısı eşit değilse sadece <strong>kadro yerini</strong> (IL hariç, ayarlardaki sayı) aşan takım fazlası kadar en zayıf
+            oyuncusunu bırakır; boş yeri olan takım bırakmadan alır. Kadrosu azalan takım eksik kalan yer kadar en iyi uygun serbest oyuncuyu ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
             Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
             verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç). <strong>Takaslamak istediklerin</strong> seçiliyse her öneride
             en az biri verilir (bırakılmaz, değeri düşük olsa da ikili/üçlü paketlere girer).

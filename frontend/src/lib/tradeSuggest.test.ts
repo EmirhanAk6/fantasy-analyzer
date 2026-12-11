@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, suggestTrades, tradeKey, type Suggestion,
+  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 
 let nextId = 1
@@ -182,6 +182,42 @@ describe('suggestTrades', () => {
       expect(oneForTwo.get.map((p) => p.PLAYER_ID)).not.toContain(oneForTwo.myDrops[0].PLAYER_ID)
     }
     expect(twoForOne).toBeTruthy()
+  })
+
+  it('kadro yeri: boş yeri olan takım 1 verip 2 alırken bırakmaz, dolu takım bırakır', () => {
+    nextId = 1
+    const players = [
+      ...roster('Ben', { REB: 8, AST: 1.8 }),
+      ...roster('Rakip', { REB: 3.6, AST: 6, PTS: 15, STL: 1.5, BLK: 1, FG3M: 2, TOV: 1 }),
+      ...['C1', 'C2', 'C3', 'C4'].flatMap((t, i) => roster(t, { AST: [1.9, 2.1, 2.3, 2.7][i], REB: 4 + 0.5 * i })),
+      pl('Free Agent', 'G', { PTS: 12, AST: 8 }),
+    ]
+    const onlyAst = Object.fromEntries(['PTS', 'REB', 'STL', 'BLK', 'FG3M', 'FG_PCT', 'FT_PCT', 'TOV'].map((c) => [c, 0]))
+    const base = { mode: 'ros' as const, limit: 200, opponent: 'Rakip', valueMargin: 100, weights: { ...onlyAst, AST: 1 }, sizes: ['1-2'] }
+    // Kadrolar 10 kişi; yer 11 → 1 verip 2 alan bırakmaz
+    const open = suggestTrades(players, 'Ben', { ...base, rosterSize: 11 })
+    expect(open.items.length).toBeGreaterThan(0)
+    for (const s of open.items) expect(s.myDrops).toHaveLength(0)
+    // Yer 10 (dolu) → 1 bırakır
+    const full = suggestTrades(players, 'Ben', { ...base, rosterSize: 10 })
+    for (const s of full.items) expect(s.myDrops).toHaveLength(1)
+  })
+
+  it('kadro dengesi hesabı', () => {
+    // 13/14 kadro, 1 ver 2 al → 14: bırakma yok
+    expect(rosterBalance(13, 14, 14)).toEqual({ drops: 0, adds: 0 })
+    // 13/14, 1 ver 3 al → 15: 1 bırak
+    expect(rosterBalance(13, 15, 14)).toEqual({ drops: 1, adds: 0 })
+    // 14/14, 1 ver 2 al → 15: 1 bırak
+    expect(rosterBalance(14, 15, 14)).toEqual({ drops: 1, adds: 0 })
+    // Zaten yerin üstünde (15/14) ve 1 ver 2 al → 16: sadece takasın getirdiği fazlalık
+    expect(rosterBalance(15, 16, 14)).toEqual({ drops: 1, adds: 0 })
+    // 2 ver 1 al: takas öncesi sayıya kadar serbest oyuncu (zaten boş olan yer doldurulmaz)
+    expect(rosterBalance(14, 13, 14)).toEqual({ drops: 0, adds: 1 })
+    expect(rosterBalance(13, 12, 14)).toEqual({ drops: 0, adds: 1 })
+    expect(rosterBalance(15, 14, 14)).toEqual({ drops: 0, adds: 0 })
+    // Kadro yeri bilinmiyorsa eski kural: fark kadar
+    expect(rosterBalance(13, 14, null)).toEqual({ drops: 1, adds: 0 })
   })
 
   it('pozisyon dengesi: tek pivotu vermek (yerine pivot gelmeden) önerilmez', () => {
