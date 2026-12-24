@@ -132,10 +132,14 @@ export interface WeekPlan {
   usable: number
 }
 
+/** Oyuncu o gün kadroda mı (hafta ortasında bırakılan / eklenen oyuncular için) */
+export type ActiveOn = (p: Player, day: string) => boolean
+const always: ActiveOn = () => true
+
 /** Fantazi kadrosunun haftası: her gün maçı olanlar Z sırasıyla uygun yerlere dizilir. */
-export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS): WeekPlan {
+export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS, active: ActiveOn = always): WeekPlan {
   const sorted = [...roster].sort((a, b) => currentZ(b, [], 'avg', cats) - currentZ(a, [], 'avg', cats))
-  const games = new Map(sorted.map((p) => [p.PLAYER_ID, playerGames(p, sched, days, now)]))
+  const games = new Map(sorted.map((p) => [p.PLAYER_ID, playerGames(p, sched, days, now).filter((g) => active(p, g.date))]))
   const plans = days.map((day): DayPlan => {
     const playing = sorted.filter((p) => games.get(p.PLAYER_ID)!.some((g) => g.date === day && !g.out))
     const starters = lineup(playing, slots)

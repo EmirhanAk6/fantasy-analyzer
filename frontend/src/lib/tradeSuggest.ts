@@ -208,6 +208,22 @@ function autoPunts(L: League, me: number): Cat[] {
   return found.sort((a, b) => b[1] - a[1]).slice(0, MAX_AUTO_PUNTS).map(([c]) => c)
 }
 
+/** Takımın otomatik punt'ları (maç başı takım değerlerinden); takas önerisi dışındaki sayfalar için. */
+export function teamPunts(players: Player[], team: string, cats: Cat[], inc: Inclusion = DEFAULT_INCLUSION): Cat[] {
+  const teams = fantasyTeams(players)
+  const me = teams.indexOf(team)
+  if (me < 0) return []
+  const vals = teams.map((t) => { const v = teamTotals(players, t, [], 'avg', cats, inc).cats; return Float64Array.from(cats, (c) => v[c] ?? NaN) })
+  const mean: number[] = [], spread: number[] = []
+  cats.forEach((_, i) => {
+    const xs = vals.map((v) => v[i]).filter((v) => !Number.isNaN(v))
+    const m = xs.reduce((s, x) => s + x, 0) / Math.max(xs.length, 1)
+    mean.push(m)
+    spread.push(Math.sqrt(xs.reduce((s, x) => s + (x - m) ** 2, 0) / Math.max(xs.length, 1)) || 1)
+  })
+  return autoPunts({ cats, sign: cats.map((c) => (lowerIsBetter(c) ? -1 : 1)), vals, mean, spread }, me)
+}
+
 function needsOf(L: League, me: number): TeamNeeds {
   const punts = autoPunts(L, me)
   const ranks: TeamNeeds['ranks'] = {}, values: TeamNeeds['values'] = {}, weights: Weights = {}

@@ -357,3 +357,19 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
   .fp-duel-pick { font-size: 1.25rem; }
   .fp-duel-row { grid-template-columns: 3.4rem 1fr 3.4rem; gap: 10px; }
 }
+
+/* ---------- Serbest oyuncu önerileri ---------- */
+.fp-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 14px; }
+.fp-pick { padding: 14px 16px; gap: 12px; }
+.fp-pick-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fp-pick-who { display: flex; align-items: center; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; line-height: 1.3; }
+.fp-pick-who > span { min-width: 0; }
+.fp-pick-who small { display: block; color: var(--bs-secondary-color); }
+.fp-pick-who strong { display: block; overflow-wrap: anywhere; }
+.fp-pick-who:not(.out) small:first-child { color: var(--fp-good); font-weight: 600; }
+.fp-pick-who.out small:first-child { color: var(--fp-bad); font-weight: 600; }
+.fp-pick-room { font-size: 0.85rem; color: var(--bs-secondary-color); align-self: center; }
+.fp-pick-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; font-size: 0.88rem; }
+.fp-pick-facts .fp-display { font-size: 1.5rem; line-height: 1; }
+.fp-pick-cat { padding: 3px 9px; border-radius: 8px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.fp-pick-prio { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }

@@ -187,6 +187,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   kadar sayılır (`unplayedShare`). Varyans ≈ ortalama × `DISPERSION` (yaklaşık katsayılar, geçmiş haftalarla kalibre edilmedi); oranlarda kalan
   şutların binom varyansı. Kategori ihtimali normal dağılımdan (sayaçlarda yarım puan berabere payı), hafta ihtimali kategoriler bağımsız sayılarak.
   Eşleşmeler ve Karşılaştır'da "Şu an / Tahmini sonuç" anahtarı (`fp.forecast`). Karşılaştır'da rakip seçilmemişse haftanın gerçek rakibi.
+- **Serbest oyuncu önerisi (`lib/pickups.ts`, `#serbest-oyuncu`):** her serbest oyuncu × bırakılabilecek oyuncu için haftalık tahmin yeniden hesaplanır;
+  puan = Σ öncelik ağırlığı × kategori kazanma ihtimalindeki değişim. Değişiklik yarından itibaren geçerli. Bu hafta gerçek rakibe, gelecek hafta
+  ligin ortalama takımına karşı. Kalan sezon değerinde 1.5 Z'den fazla kaybettiren (`MAX_LONG_TERM_LOSS`) ve dokunulmazı bırakan öneri çıkmaz;
+  kadroda yer varsa (`rosterCapacity`) kimse bırakılmaz. Takım, öncelik ve dokunulmaz ayarları Takas Önerileri ile ortak.
 - **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
