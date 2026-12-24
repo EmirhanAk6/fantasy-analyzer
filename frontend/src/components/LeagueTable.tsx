@@ -8,7 +8,6 @@ import { rankHeat, stripValue } from '../lib/strip'
 import { useAppState } from '../state'
 import { Alert, TeamInjuryBadge } from './Badges'
 import { HeatStrip } from './HeatStrip'
-import { InclusionSwitch, RosterLimitSwitch } from './Inclusion'
 
 const num = (v: unknown) => (typeof v === 'number' ? v : 0)
 
@@ -76,14 +75,10 @@ export function LeagueTable({ players = [] }: { players?: Player[] }) {
         <div className="card-body pt-0">
           <p className="text-secondary small mb-3">
             {mode === 'avg'
-              ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Varsayılan olarak 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz; aşağıdaki anahtarla ya da oyuncu tablosundaki Σ düğmesiyle değiştirebilirsin.</>
+              ? <>Kadrolardaki oyuncuların maç başı ortalamalarının toplamı. Varsayılan olarak 3 maçtan fazla kaçırması beklenen sakat oyuncular ortalamaya ve Z'ye katılmaz; menüdeki Ayarlar'dan ya da oyuncu tablosundaki Σ düğmesiyle değiştirebilirsin.</>
               : <>Kalan sezon tahmini toplamları: kalan maç × oynama oranı, sakatlıkla kaçacak maçlar düşülmüş; sezon ortalaması son 15 gün formuyla harmanlanır. Ortalamaya katılmayan (Σ ✗) oyuncular kalan sezona da katılmaz.</>}
             {' '}Renk: ligdeki kategori sırası (yeşil = ilk üçte bir, kırmızı = son üçte bir). Punt seçimleri burada da uygulanır.
           </p>
-          <div className="d-flex flex-wrap gap-3 mb-2">
-            <InclusionSwitch id="incLeague" />
-            <RosterLimitSwitch id="limitLeague" />
-          </div>
           <div className="btn-group btn-group-sm mb-3" role="group" aria-label="Tablo görünümü">
             {([['avg', 'Maç Başı'], ['ros', 'Kalan Sezon (ROS)']] as const).map(([id, label]) => (
               <button key={id} type="button" className={`btn ${mode === id ? 'btn-primary' : 'btn-outline-secondary'}`}

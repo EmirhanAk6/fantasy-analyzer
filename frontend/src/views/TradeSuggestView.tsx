@@ -91,7 +91,7 @@ function fmtDiff(ch: CatChange, cat: Cat, mode: SuggestMode): string {
 export function TradeSuggestView({ data, loading, error, myTeamName }: {
   data?: PlayerList; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
-  const { leagueId, cats, inclusion, punts, loadTrade, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots } = useAppState()
+  const { leagueId, cats, inclusion, punts, loadTrade, rosterLimit, rosterSlots, setSettingsOpen } = useAppState()
   const players: Player[] = useMemo(() => data?.items ?? [], [data])
   const teams = useMemo(() => fantasyTeams(players), [players])
 
@@ -256,18 +256,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
               <input id="sgTol" type="range" className="form-range" min={0} max={MAX_VALUE_MARGIN} step={0.1} value={valueMargin}
                 style={{ '--p': `${(valueMargin / MAX_VALUE_MARGIN) * 100}%` } as React.CSSProperties}
                 onChange={(e) => setValueMargin(Number(e.target.value))} />
-              <div className="d-flex flex-wrap align-items-center gap-2 small mt-1">
-                <label htmlFor="sgRoster" className="mb-0">Aktif kadro yeri</label>
-                <input id="sgRoster" type="number" min={5} max={20} value={rosterLimit} className="form-control form-control-sm" style={{ width: '4.5rem' }}
-                  onChange={(e) => { const v = Number(e.target.value); if (Number.isInteger(v) && v >= 5 && v <= 20) setRosterLimit(v) }} />
-                <span className="text-secondary">
-                  {rosterSlots
-                    ? <>lig ayarı: {rosterSlots.active} aktif + {rosterSlots.il} IL{rosterLimitCustom && rosterLimit !== rosterSlots.active ? ' (elle değiştirildi)' : ''}</>
-                    : 'lig ayarı okunamadı, varsayılan 14'}
-                </span>
-                {rosterLimitCustom && rosterSlots && rosterLimit !== rosterSlots.active && (
-                  <button type="button" className="btn btn-link btn-sm p-0" onClick={resetRosterLimit}>Lig ayarına dön</button>
-                )}
+              <div className="small mt-1">
+                Aktif kadro yeri: <strong>{rosterLimit}</strong>
+                <button type="button" className="btn btn-link btn-sm p-0 ms-2 align-baseline" onClick={() => setSettingsOpen(true)}>Ayarlar'da değiştir</button>
               </div>
               <div className="small text-secondary" title="Kapasite = aktif yer + IL'e konabilecek sakat sayısı (en fazla IL yeri)">
                 Takımın: {myRoster.length} oyuncu, kapasite {myCap}

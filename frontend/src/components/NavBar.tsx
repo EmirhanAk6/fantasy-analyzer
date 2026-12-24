@@ -11,7 +11,7 @@ export const VIEW_HASH: Record<View, string> = {
 }
 export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare', 'trade', 'suggest']
 
-const ICONS: Record<View | 'theme' | 'menu' | 'collapse', string> = {
+const ICONS: Record<View | 'theme' | 'settings' | 'menu' | 'collapse', string> = {
   players: 'M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0',
   matchups: 'M4 5h16v14H4zM12 5v14',
   compare: 'M7 4v16M17 4v16M3 8h8M13 16h8',
@@ -20,6 +20,7 @@ const ICONS: Record<View | 'theme' | 'menu' | 'collapse', string> = {
   admin: 'M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z',
   trade: 'M7 7h13l-3-3M17 17H4l3 3',
   theme: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z',
+  settings: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h9M17 18h3M15 4v4M9 10v4M15 16v4',
   menu: 'M4 7h16M4 12h16M4 17h16',
   collapse: 'M3 4h18v16H3zM9 4v16',
 }
@@ -47,7 +48,7 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
   /** Sekme yanında sayı (ör. oyunu bekleyen oylama) */
   badges?: Partial<Record<View, number>>
 }) {
-  const { tradeA, tradeB } = useAppState()
+  const { tradeA, tradeB, setSettingsOpen } = useAppState()
   const [expanded, setExpanded] = useStoredState('fp.sidebarOpen', true)
   const [drawer, setDrawer] = useState(false)
   const [theme, setTheme] = useTheme()
@@ -90,7 +91,13 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
             {!!badges[v] && <span className="badge rounded-pill" style={{ background: 'var(--fp-accent)', color: 'var(--fp-on-accent)' }}>{badges[v]}</span>}
           </a>
         ))}
-        <button className="fp-nav-item mt-auto" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        {showViews && (
+          <button className="fp-nav-item mt-auto" title="Ayarlar" onClick={() => { close(); setSettingsOpen(true) }}>
+            <Icon name="settings" />
+            <span className="fp-label">Ayarlar</span>
+          </button>
+        )}
+        <button className={`fp-nav-item ${showViews ? '' : 'mt-auto'}`} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           title={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}>
           <Icon name="theme" />
           <span className="fp-label">{theme === 'dark' ? 'Açık tema' : 'Koyu tema'}</span>

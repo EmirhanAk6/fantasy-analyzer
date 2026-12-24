@@ -31,6 +31,9 @@ interface AppState {
   loadTrade: (receive: number[], give: number[], myTeam: string, otherTeam: string) => void
   playerModal: number | null
   openPlayer: (id: number | null) => void
+  /** Ayarlar penceresi açık mı (menüden ya da sayfalardaki bağlantılardan açılır) */
+  settingsOpen: boolean
+  setSettingsOpen: (v: boolean) => void
   /** Takım toplamlarına kimlerin katılacağı (genel anahtar + oyuncu bazında seçim; tarayıcıda hatırlanır) */
   inclusion: Inclusion
   setIncludeInjured: (v: boolean) => void
@@ -68,6 +71,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [tradeTeams, setTradeTeams] = useState<{ A: string; B: string }>({ A: '', B: '' })
   const [giveTo, setGiveTo] = useState<Record<number, string>>({})
   const [playerModal, openPlayer] = useState<number | null>(null)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [includeInjured, setIncludeInjured] = useStoredState('fp.includeInjured', false)
   const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
   const [rosterLimitOn, setRosterLimitOn] = useStoredState('fp.rosterLimitOn', false)
@@ -152,10 +156,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     () => ({
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, openPlayer,
+      settingsOpen, setSettingsOpen,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
       rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, settingsOpen, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { Player } from '../api/types'
 import { Alert, InjuryBadge, TrendBadge } from '../components/Badges'
 import { ModeToggle } from '../components/Filters'
-import { InclusionSwitch, InclusionToggle, RosterLimitSwitch } from '../components/Inclusion'
+import { InclusionToggle } from '../components/Inclusion'
 import { OpenPollButton } from '../components/OpenPollButton'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { TradeImpact } from '../components/TradeImpact'
 import {
-  CAT_LABEL, countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, shortRoster, teamRoster, tradeCategories,
+  CAT_LABEL, countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories,
 } from '../lib/stats'
 import { useAppState } from '../state'
 
@@ -16,9 +16,6 @@ type Side = 'A' | 'B'
 /** Telefonda tek seferde bir bölüm görünür: alınanlar, verilenler, sonuç */
 type Tab = Side | 'R'
 const TABS: { id: Tab; label: string }[] = [{ id: 'A', label: 'Aldıkların' }, { id: 'B', label: 'Verdiklerin' }, { id: 'R', label: 'Sonuç' }]
-
-/** Kadroda ilk açılışta görünen oyuncu sayısı (seçililer her zaman görünür) */
-const ROSTER_PREVIEW = 8
 
 /** Verilen oyuncunun gideceği takım */
 function DestBadge({ team }: { team: string }) {
@@ -31,14 +28,20 @@ function RosterPanel({ side, players, team, picked, otherTeam, myTeamName }: {
   side: Side; players: Player[]; team: string; picked: Player[]; otherTeam: string; myTeamName: string | null
 }) {
   const { giveTo, addToTrade, removeFromTrade, setTradeTeam, statMode: mode, punts, cats, inclusion } = useAppState()
-  const [showAll, setShowAll] = useState(false)
-  useEffect(() => setShowAll(false), [team])
   const roster = teamRoster(players, team, punts, mode, cats)
   const pickedIds = new Set(picked.map((p) => p.PLAYER_ID))
   // Oyuncu tablosundan eklenmiş, seçili takımda olmayan oyuncular
   const others = picked.filter((p) => p.FANTASY_TEAM !== team)
-  const visible = showAll ? roster : shortRoster(roster, pickedIds, ROSTER_PREVIEW)
-  const hidden = roster.length - visible.length
+  // Takım değişince liste başa döner; seçili oyuncu aşağıda kalıyorsa (ör. takas önerisinden gelince) ona kaydırılır
+  const list = useRef<HTMLDivElement>(null)
+  const loaded = roster.length > 0
+  useEffect(() => {
+    const box = list.current
+    if (!box) return
+    const first = box.querySelector<HTMLElement>('.fp-trade-row.active')
+    const below = first ? first.offsetTop + first.offsetHeight - box.clientHeight : 0
+    box.scrollTop = Math.max(0, below)
+  }, [team, loaded])
 
   const row = (p: Player, foreign = false) => {
     const on = pickedIds.has(p.PLAYER_ID)
@@ -89,12 +92,7 @@ function RosterPanel({ side, players, team, picked, otherTeam, myTeamName }: {
       )}
       {!team && !others.length && <div className="px-3 pb-3 small text-secondary">Kadroyu görmek için takım seç.</div>}
       {team && !roster.length && <div className="px-3 pb-3 small text-secondary">Bu takımda eşleşen oyuncu yok.</div>}
-      <div className={showAll ? 'fp-trade-scroll' : ''}>{visible.map((p) => row(p))}</div>
-      {(hidden > 0 || showAll) && (
-        <button type="button" className="fp-trade-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Daha az göster' : `${hidden} oyuncu daha`}
-        </button>
-      )}
+      <div ref={list} className="fp-trade-scroll">{roster.map((p) => row(p))}</div>
     </section>
   )
 }
@@ -196,13 +194,7 @@ export function TradeView({ players, loading, error, myTeamName }: {
       </div>
 
       <div className="fp-trade-r">
-        <div className="fp-card p-3 mt-3">
-          <div className="d-flex flex-wrap align-items-center gap-3">
-            <InclusionSwitch id="incTrade" />
-            <RosterLimitSwitch id="limitTrade" />
-          </div>
-          {!empty && <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />}
-        </div>
+        {!empty && <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />}
 
         {injured.length > 0 && (
           <div className="alert alert-warning mt-3 mb-0 small">
