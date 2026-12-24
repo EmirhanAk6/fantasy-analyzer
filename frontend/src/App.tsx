@@ -17,6 +17,7 @@ import { useUrlLeague } from './urlLeague'
 import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
+import { ScheduleView } from './views/ScheduleView'
 import { StartView } from './views/StartView'
 import { TradeHeader, TradeView } from './views/TradeView'
 import { TradeSuggestView } from './views/TradeSuggestView'
@@ -176,11 +177,16 @@ export default function App() {
           </Alert>
         )}
 
-        {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {(view === 'players' || view === 'schedule' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'trade' && <TradeHeader />}
         {/* Yan yana bileşenlerin key'i farklı olmalı: aynı key (leagueId) React'in eski satırı silmeyip çoğaltmasına yol açıyordu */}
         {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
+
+        {view === 'schedule' && (
+          <ScheduleView key={`schedule-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+            leagueId={leagueId} myTeamName={league?.my_team_name ?? null} />
+        )}
 
         {view === 'trade' && (
           <TradeView key={`trade-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}

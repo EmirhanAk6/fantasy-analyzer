@@ -21,7 +21,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, public, votes
+from app.services import game_logs, leagues, matchups, public, schedule, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
@@ -190,6 +190,17 @@ def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
         except Exception as e:
             raise HTTPException(502, f"Maç kayıtları alınamadı: {e}")
     return {"player_id": player_id, "items": items}
+
+
+@router.get("/schedule", response_model=schemas.Schedule, tags=["oyuncular"])
+def nba_schedule():
+    """Normal sezon takvimi: [tarih (ABD Doğu), ev, deplasman, başlangıç (UTC)]."""
+    try:
+        return schedule.season_schedule()
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Maç takvimi alınamadı: {e}")
 
 
 # ---------- Ligler ----------

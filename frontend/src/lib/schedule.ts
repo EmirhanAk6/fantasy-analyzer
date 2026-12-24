@@ -1,0 +1,154 @@
+// NBA takvimi: hafta günleri, oyuncunun kalan maçları ve günlük kadro dizilişi (saf fonksiyonlar).
+// Günler ABD Doğu saatine göredir (Yahoo'nun günü). Hafta pazartesi–pazar.
+import type { Cat, Player, RosterSlots, ScheduleGame } from '../api/types'
+import { currentZ, DEFAULT_CATS } from './stats'
+import { positionsOf, STARTING_SLOTS } from './tradeSuggest'
+
+
+export interface TeamGame { date: string; opp: string; home: boolean; start: string; /** Arka arkaya 2. gece */ b2b: boolean }
+/** NBA takımı → sıralı maçları */
+export type TeamSchedule = Map<string, TeamGame[]>
+
+export function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** Bugün, ABD Doğu saatiyle (Yahoo'da gün o saatte değişir). */
+export function todayEt(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+}
+
+/** Haftanın günleri (pazartesi–pazar). offset: 0 bu hafta, 1 gelecek hafta. */
+export function weekDays(today: string, offset = 0): string[] {
+  const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7
+  const monday = addDays(today, -dow + 7 * offset)
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
+}
+
+export function byTeam(games: ScheduleGame[]): TeamSchedule {
+  const out: TeamSchedule = new Map()
+  const add = (team: string, g: Omit<TeamGame, 'b2b'>) => {
+    const list = out.get(team) ?? []
+    if (!out.has(team)) out.set(team, list)
+    list.push({ ...g, b2b: list.length > 0 && addDays(list[list.length - 1].date, 1) === g.date })
+  }
+  for (const [date, home, away, start] of [...games].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))) {
+    add(home, { date, opp: away, home: true, start })
+    add(away, { date, opp: home, home: false, start })
+  }
+  return out
+}
+
+const GAME_MS = 2.5 * 3600_000
+
+/** Maçın oynanmamış payı: 1 = başlamadı, 0 = bitti (başlangıçtan ~2,5 saat sonra). Saat bilinmiyorsa bugünkü maç oynanmamış sayılır. */
+export function unplayedShare(g: { date: string; start: string }, now: Date): number {
+  const start = Date.parse(g.start)
+  if (Number.isNaN(start)) return g.date < todayEt(now) ? 0 : 1
+  return Math.min(1, Math.max(0, 1 - (now.getTime() - start) / GAME_MS))
+}
+
+export interface PlayerGame extends TeamGame {
+  /** Oynanmamış pay (bitmiş maç 0) */
+  left: number
+  /** Sakatlık yüzünden kaçırması bekleniyor */
+  out: boolean
+}
+
+/** Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır. */
+export function gamesOut(p: Player): number {
+  const s = String(p.INJ_STATUS || '').toLowerCase()
+  if (!s) return 0
+  if (s.includes('season')) return Infinity
+  if (!s.startsWith('out')) return 0
+  return Math.max(1, p.INJ_GAMES_LEFT ?? Math.round(Number(p.GP_MISSED_INJ) || 0))
+}
+
+/** Oyuncunun verilen günlerdeki maçları. */
+export function playerGames(p: Player, sched: TeamSchedule, days: string[], now: Date): PlayerGame[] {
+  const all = sched.get(String(p.TEAM_ABBREVIATION || '')) ?? []
+  const today = todayEt(now)
+  const missing = gamesOut(p)
+  let upcoming = 0
+  const out: PlayerGame[] = []
+  const last = days[days.length - 1]
+  for (const g of all) {
+    if (g.date > last) break
+    const left = unplayedShare(g, now)
+    const isUpcoming = g.date >= today && left > 0
+    const skip = isUpcoming && upcoming < missing
+    if (isUpcoming) upcoming++
+    if (g.date >= days[0]) out.push({ ...g, left, out: skip })
+  }
+  return out
+}
+
+/** Ligin başlangıç slotları (BN/IL hariç) → G / F / C / U. Lig ayarı yoksa standart 10 yer. */
+export function startingSlots(slots: RosterSlots | null | undefined): string[] {
+  if (!slots?.positions?.length) return [...STARTING_SLOTS]
+  const map: Record<string, string> = { PG: 'G', SG: 'G', G: 'G', SF: 'F', PF: 'F', F: 'F', C: 'C' }
+  return slots.positions
+    .filter((s) => !/^(BN|IL\+?|IR\+?|NA)$/i.test(s))
+    .map((s) => map[s.toUpperCase()] ?? 'U')
+}
+
+/** Öncelik sırasındaki oyunculardan başlangıç yerine girenler (açgözlü + artıran yol: üstteki oyuncu alttaki yüzünden çıkmaz). */
+export function lineup(players: Player[], slots: string[]): Set<number> {
+  const pos = players.map(positionsOf)
+  const owner = slots.map(() => -1)
+  const assign = (pi: number, seen: boolean[]): boolean => {
+    for (let si = 0; si < slots.length; si++) {
+      if (seen[si] || !(slots[si] === 'U' || pos[pi].has(slots[si]))) continue
+      seen[si] = true
+      if (owner[si] === -1 || assign(owner[si], seen)) {
+        owner[si] = pi
+        return true
+      }
+    }
+    return false
+  }
+  players.forEach((_, i) => assign(i, slots.map(() => false)))
+  return new Set(owner.filter((i) => i >= 0).map((i) => players[i].PLAYER_ID))
+}
+
+export interface DayPlan {
+  day: string
+  /** O gün maçı olan (sakat olmayan) oyuncular, Z'ye göre */
+  playing: Player[]
+  starters: Set<number>
+  /** Boş kalan başlangıç yeri */
+  empty: number
+  /** Maçı olduğu hâlde yedekte kalan */
+  benched: Player[]
+}
+
+export interface WeekPlan {
+  days: DayPlan[]
+  games: Map<number, PlayerGame[]>
+  /** Sakatlık hariç toplam maç / kadroya sığan maç */
+  total: number
+  usable: number
+}
+
+/** Fantazi kadrosunun haftası: her gün maçı olanlar Z sırasıyla uygun yerlere dizilir. */
+export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS): WeekPlan {
+  const sorted = [...roster].sort((a, b) => currentZ(b, [], 'avg', cats) - currentZ(a, [], 'avg', cats))
+  const games = new Map(sorted.map((p) => [p.PLAYER_ID, playerGames(p, sched, days, now)]))
+  const plans = days.map((day): DayPlan => {
+    const playing = sorted.filter((p) => games.get(p.PLAYER_ID)!.some((g) => g.date === day && !g.out))
+    const starters = lineup(playing, slots)
+    return { day, playing, starters, empty: slots.length - starters.size, benched: playing.filter((p) => !starters.has(p.PLAYER_ID)) }
+  })
+  return {
+    days: plans, games,
+    total: plans.reduce((s, d) => s + d.playing.length, 0),
+    usable: plans.reduce((s, d) => s + d.starters.size, 0),
+  }
+}
+
+const DAY_FMT = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' })
+const DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+export const dayName = (day: string) => DAY_FMT.format(new Date(`${day}T12:00:00Z`))
+export const dayDate = (day: string) => DATE_FMT.format(new Date(`${day}T12:00:00Z`))

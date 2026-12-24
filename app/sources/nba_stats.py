@@ -81,3 +81,17 @@ def season_schedule(season):
     for side in ("homeTeam_teamId", "awayTeam_teamId"):
         rows.append(pd.DataFrame({"TEAM_ID": df[side], "GAME_ID": df["gameId"], "GAME_DATE": df[date_col]}))
     return pd.concat(rows, ignore_index=True)
+
+
+def season_games(season):
+    """Normal sezonun tüm maçları, maç başına satır. Sütunlar: DATE (ABD Doğu, YYYY-AA-GG), HOME, AWAY (takım kısaltması),
+    START (UTC, ISO; kaynakta yoksa boş). Rakibi belli olmayan maçlar (NBA Kupası yer tutucuları) atlanır."""
+    df = scheduleleaguev2.ScheduleLeagueV2(season=season, timeout=GAME_LOG_TIMEOUT).get_data_frames()[0]
+    df = df[df["gameId"].astype(str).str.startswith("002")]
+    date_col = "gameDateEst" if "gameDateEst" in df else "gameDate"
+    out = pd.DataFrame({
+        "DATE": pd.to_datetime(df[date_col].astype(str).str[:10], errors="coerce").dt.strftime("%Y-%m-%d"),
+        "HOME": df["homeTeam_teamTricode"].fillna(""), "AWAY": df["awayTeam_teamTricode"].fillna(""),
+        "START": df["gameDateTimeUTC"].fillna("").astype(str) if "gameDateTimeUTC" in df else "",
+    })
+    return out[(out["HOME"] != "") & (out["AWAY"] != "") & out["DATE"].notna()].reset_index(drop=True)

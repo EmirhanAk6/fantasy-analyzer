@@ -323,6 +323,14 @@ def player_games(player_id, limit, league_id=None):
     return limit_rows(data.get(str(player_id)) or [], limit)
 
 
+def schedule():
+    """Yayındaki NBA takvimi (ortak kayıt)."""
+    data = get("schedule", PUBLISH_SHARED_ID, required=False)
+    if data is None:
+        raise NotPublished("Maç takvimi henüz yayınlanmadı.")
+    return data
+
+
 def last_published():
     meta = _shared("meta", required=False) or {}
     return meta.get("published_at")

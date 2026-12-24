@@ -354,6 +354,11 @@ class VoterMe(BaseModel):
     polls: list[Poll]
 
 
+class Schedule(BaseModel):
+    season: str
+    games: list[tuple[str, str, str, str]] = Field(description="[tarih, ev, deplasman, başlangıç UTC]")
+
+
 class VoteIn(BaseModel):
     vote: Literal["approve", "veto"]
     reason: str | None = Field(None, max_length=280)
