@@ -182,6 +182,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Haftalık takvim (`lib/schedule.ts`):** hafta pazartesi–pazar, günler ABD Doğu saatiyle (`todayEt`). Yahoo'nun birleştirdiği haftalar
   (All-Star) ayrıca ele alınmaz. Out oyuncu dönüşüne kadarki maçları (`INJ_GAMES_LEFT`) kaçırır, Day-To-Day oynar sayılır (`gamesOut`).
   Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`; pozisyon NBA'den G/F/C, Yahoo pozisyonu değil); sığmayan yedekte kalır.
+- **Haftalık tahmin (`lib/projection.ts`, `lib/useWeekProjection.ts`):** sadece güncel hafta. Şu anki eşleşme değeri + kadroya sığan kalan maçlar
+  (`weekPlan`) × kalan sezon maç başı değeri (`X_ROS / GP_ROS`) × oynama oranı (`AV_OTHER` / `AV_B2B`; Day-To-Day ilk maçta ×0.7). Süren maç kalan süresi
+  kadar sayılır (`unplayedShare`). Varyans ≈ ortalama × `DISPERSION` (yaklaşık katsayılar, geçmiş haftalarla kalibre edilmedi); oranlarda kalan
+  şutların binom varyansı. Kategori ihtimali normal dağılımdan (sayaçlarda yarım puan berabere payı), hafta ihtimali kategoriler bağımsız sayılarak.
+  Eşleşmeler ve Karşılaştır'da "Şu an / Tahmini sonuç" anahtarı (`fp.forecast`). Karşılaştır'da rakip seçilmemişse haftanın gerçek rakibi.
 - **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).

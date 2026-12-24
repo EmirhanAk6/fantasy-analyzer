@@ -67,6 +67,9 @@ export default function App() {
   useEffect(() => { setRosterSlots(players.data?.roster_slots) }, [players.data, setRosterSlots])
   const weekly = view === 'matchups' || view === 'compare'
   const matchups = useMatchups(ready ? leagueId : '', week, weekly)
+  // Güncel hafta (tahmin sadece onun için): hafta elle güncel haftanın numarasına getirilse de tanınır
+  const currentWeek = useMatchups(ready ? leagueId : '', '', weekly).data?.week ?? null
+  const isCurrent = !week || week === currentWeek
   // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde
   const voteEnabled = !!leagueId && !!config.data?.vote_league_ids?.includes(leagueId)
   const [voteToken, setVoteToken] = useStoredState<string | null>('fp.voteToken', null)
@@ -209,8 +212,9 @@ export default function App() {
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}
                 updatedAt={isPublic ? 0 : matchups.dataUpdatedAt} submitText={isPublic ? 'Göster' : 'Yenile'} onRefresh={() => matchups.refetch()} />
-              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} />}
-              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} />}
+              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} players={allPlayers}
+                leagueId={leagueId} isCurrent={isCurrent} myTeamId={league?.my_team_id ?? null} />}
+              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} players={allPlayers} isCurrent={isCurrent} />}
             </>
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}

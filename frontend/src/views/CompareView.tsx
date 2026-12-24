@@ -1,36 +1,67 @@
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 
-import type { MatchupList, MatchupTeam } from '../api/types'
-import { categoryRank, flip, headToHead, powerRanking, weekData, type HeadToHead, type Result } from '../lib/matchups'
+import type { MatchupList, MatchupTeam, Player } from '../api/types'
+import { HeatStrip } from '../components/HeatStrip'
+import { WinBar } from '../components/WinBar'
+import { categoryRank, headToHead, LOWER_BETTER, numVal, powerRanking, weekData, type Result } from '../lib/matchups'
+import { catOf, isTossUp, pctText, projectedStats, type DuelProjection } from '../lib/projection'
 import { useStoredState } from '../lib/storage'
 import { stripValue } from '../lib/strip'
-import { HeatStrip } from '../components/HeatStrip'
+import { useWeekProjection } from '../lib/useWeekProjection'
+import { ForecastNote, ForecastToggle } from './MatchupsView'
 
-/** Şeritte sonuç rengi: kazanır teal, kaybeder gül, berabere nötr. */
-const resultHeat = (r: Result) => (r === 'W' ? 'fp-heat-p1' : r === 'L' ? 'fp-heat-n1' : '')
+const heat = (r: Result) => (r === 'W' ? 'fp-heat-p1' : r === 'L' ? 'fp-heat-n1' : '')
+const scoreText = (h: { w: number; l: number; t: number }) => `${h.w}-${h.l}${h.t ? `-${h.t}` : ''}`
 
-const resultCls = (r: Result) =>
-  r === 'W' ? 'text-success fw-bold' : r === 'L' ? 'text-danger' : r === 'T' ? 'text-warning' : 'text-secondary'
-
-function ScoreBadge({ h }: { h: Pick<HeadToHead, 'w' | 'l' | 't'> }) {
-  const cls = h.w > h.l ? 'bg-success' : h.w < h.l ? 'bg-danger' : 'bg-secondary'
-  return <span className={`badge ${cls}`}>{h.w}-{h.l}-{h.t}</span>
+/** Kategori çubuğu: 0.5 eşit, 1 tamamen benden yana. Yüzdelerde fark küçük olduğu için 12 puanlık fark çubuğu doldurur. */
+export function share(cat: string, a: number | null, b: number | null): number {
+  if (a === null || b === null) return 0.5
+  const span = cat.includes('%') ? 0.12 : Math.max(Math.abs(a), Math.abs(b)) * 0.8
+  if (!span) return 0.5
+  const d = ((a - b) / span) * (LOWER_BETTER.has(cat) ? -1 : 1)
+  return 0.5 + Math.max(-0.5, Math.min(0.5, d / 2))
 }
 
-export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; leagueId: string; myTeamId: string | null }) {
-  const { cats, teams } = useMemo(() => weekData(data?.items ?? []), [data])
+function DuelRow({ cat, me, opp, res, odds }: {
+  cat: string; me: MatchupTeam; opp: MatchupTeam; res: Result; odds?: NonNullable<DuelProjection['cats'][keyof DuelProjection['cats']]>
+}) {
+  const s = share(cat, numVal(me.stats[cat]), numVal(opp.stats[cat]))
+  const open = isTossUp(odds)
+  return (
+    <div className={`fp-duel-row ${res ?? ''}`} role="row">
+      <span className="v a" role="cell">{me.stats[cat] ?? '-'}</span>
+      <div className="fp-duel-mid">
+        <span className="n" role="rowheader">{cat}{odds && <small className={open ? 'open' : ''}>{pctText(odds.win)}</small>}</span>
+        <div className="fp-duel-bar" aria-hidden="true">
+          {s >= 0.5 ? <i className="a" style={{ right: '50%', width: `${(s - 0.5) * 100}%` }} /> : <i className="b" style={{ left: '50%', width: `${(0.5 - s) * 100}%` }} />}
+        </div>
+      </div>
+      <span className="v b" role="cell">{opp.stats[cat] ?? '-'}</span>
+    </div>
+  )
+}
+
+/** Takım karşılaştırması: üstte iki takımın düellosu, altta tüm ligle karşılaştırma (satıra dokununca rakip değişir). */
+export function CompareView({ data, leagueId, myTeamId, players, isCurrent }: {
+  data?: MatchupList; leagueId: string; myTeamId: string | null; players: Player[]; isCurrent: boolean
+}) {
+  const { cats, teams: rawTeams } = useMemo(() => weekData(data?.items ?? []), [data])
   const [savedName, setSavedName] = useStoredState<Record<string, string>>('fp.compareTeam', {})
   const [oppKeys, setOppKeys] = useStoredState<Record<string, string>>('fp.compareOpp', {})
-  const oppKey = oppKeys[leagueId] ?? '__ALL__'
-  const setOppKey = (k: string) => setOppKeys((o) => ({ ...o, [leagueId]: k }))
-
-  // Seçili takım: kaydedilen isim → Yahoo'daki kendi takımın → ilk takım
-  const me: MatchupTeam | undefined =
-    teams.find((t) => t.name === savedName[leagueId]) ?? teams.find((t) => t.team_key === myTeamId) ?? teams[0]
-  const others = teams.filter((t) => t.team_key !== me?.team_key)
-  const opp = others.find((t) => t.team_key === oppKey)
+  const [forecastOn, setForecast] = useStoredState('fp.forecast', false)
+  const proj = useWeekProjection(data, players, isCurrent)
+  const forecast = forecastOn && !!proj
+  const teams = useMemo(
+    () => (forecast ? rawTeams.map((t) => {
+      const p = proj!.teams.get(t.team_key)
+      return p ? { ...t, ...projectedStats(t, p, cats) } : t
+    }) : rawTeams),
+    [forecast, rawTeams, proj, cats],
+  )
   const ranking = useMemo(() => powerRanking(teams, cats), [teams, cats])
 
+  // Seçili takım: kaydedilen isim → Yahoo'daki kendi takımın → ilk takım. Rakip: seçilen → haftanın gerçek rakibi → ilk takım
+  const me = teams.find((t) => t.name === savedName[leagueId]) ?? teams.find((t) => t.team_key === myTeamId) ?? teams[0]
   if (!me || teams.length < 2 || !cats.length) {
     return (
       <div className="card fp-card mb-4">
@@ -38,143 +69,109 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
       </div>
     )
   }
-  const meTeam = teams.find((t) => t.team_key === me.team_key)!
+  const others = teams.filter((t) => t.team_key !== me.team_key)
+  const opp = others.find((t) => t.team_key === oppKeys[leagueId]) ?? others.find((t) => t.team_key === me.opp) ?? others[0]
+  const setOpp = (k: string) => setOppKeys((o) => ({ ...o, [leagueId]: k }))
+  const setMe = (k: string) => {
+    const t = teams.find((x) => x.team_key === k)
+    if (!t) return
+    setSavedName((s) => ({ ...s, [leagueId]: t.name }))
+    // Yeni takım kendi haftalık rakibiyle açılır
+    setOppKeys((o) => { const next = { ...o }; delete next[leagueId]; return next })
+  }
 
-  let result: React.ReactNode
-  if (opp) {
-    const h = headToHead(me, opp, cats)
-    result = (
-      <div className="border border-secondary rounded p-3">
-        <div className="d-flex justify-content-between align-items-center mb-2">
-          <strong>{me.name}</strong><span className="fs-5"><ScoreBadge h={h} /></span><strong className="text-end">{opp.name}</strong>
+  const h = headToHead(me, opp, cats)
+  const d = proj?.duel(me.team_key, opp.team_key) ?? null
+  const oddsOf = (cat: string) => { const c = catOf(cat); return c ? d?.cats[c] : undefined }
+  const open = cats.filter((c) => isTossUp(oddsOf(c)))
+  const real = me.opp === opp.team_key
+  const left = (k: string) => { const g = proj?.teams.get(k)?.gamesLeft; return g === undefined ? null : `${Math.round(g)} maç kaldı` }
+  const picker = (value: string, onChange: (k: string) => void, list: MatchupTeam[], label: string): ReactNode => (
+    <select className="fp-duel-pick" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
+      {list.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
+    </select>
+  )
+  const rows = ranking.map((r, i) => ({ ...r, rank: i + 1, h: r.team.team_key === me.team_key ? null : headToHead(me, r.team, cats) }))
+  const tag = (k: string) => (k === me.opp ? <span className="fp-win small ms-2">bu hafta</span> : null)
+
+  return (
+    <>
+      {proj && <ForecastToggle on={forecastOn} set={setForecast} />}
+      <section className="card fp-card fp-duel mb-4" aria-label="İki takımın karşılaştırması">
+        <div className="fp-board fp-duel-head">
+          <div>{picker(me.team_key, setMe, teams, 'Takımın')}<small>{left(me.team_key)}</small></div>
+          <div className="fp-duel-score">
+            <span className="fp-display" aria-label={`Skor ${h.w} ${h.l}`}>{h.w}<i>–</i>{h.l}</span>
+            <small>{h.t > 0 && `${h.t} berabere · `}{forecast ? 'tahmini sonuç' : real ? 'şu anki skor' : 'bu hafta oynasalardı'}</small>
+          </div>
+          <div className="end">{picker(opp.team_key, setOpp, others, 'Rakip')}<small>{left(opp.team_key)}</small></div>
         </div>
-        <div className="text-center small text-secondary mb-2">
-          {h.w > h.l ? <><strong>{me.name}</strong> kazanırdı</> : h.w < h.l ? <><strong>{opp.name}</strong> kazanırdı</> : 'Berabere biterdi'}
-          {meTeam.opp === opp.team_key && <span className="badge bg-info text-dark ms-2">Gerçek rakip</span>}
-        </div>
-        <table className="table table-sm text-center mb-0">
-          <tbody>
-            {cats.map((cat) => (
-              <tr key={cat}>
-                <td className={resultCls(h.res[cat])}>{me.stats[cat] ?? '-'}</td>
-                <td className="text-secondary">{cat}</td>
-                <td className={resultCls(flip(h.res[cat]))}>{opp.stats[cat] ?? '-'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    )
-  } else {
-    let W = 0, L = 0, T = 0, mw = 0, ml = 0, mt = 0
-    const rows = others.map((o) => {
-      const h = headToHead(me, o, cats)
-      W += h.w; L += h.l; T += h.t
-      if (h.w > h.l) mw++
-      else if (h.w < h.l) ml++
-      else mt++
-      return { o, h }
-    })
-    result = (
-      <>
-        <div className="mb-2">
-          Herkese karşı: <span className="fs-6"><ScoreBadge h={{ w: mw, l: ml, t: mt }} /></span>
-          <small className="text-secondary ms-2">(kategori bazında {W}-{L}-{T})</small>
-        </div>
-        {/* Telefon: rakip başına ısı şeridi (yatay kaydırma yok) */}
-        <div className="d-lg-none mb-2">
-          <div className="small fw-semibold mb-1">{me.name} <span className="text-secondary fw-normal">(senin değerlerin)</span></div>
-          <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: <>{stripValue(me.stats[c] ?? null)}<span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span></> }))} />
-          <div className="d-flex flex-column gap-2 mt-3">
-            {rows.map(({ o, h }) => (
-              <div key={o.team_key} className="fp-strip-card">
-                <div className="d-flex align-items-center gap-2 mb-2 small">
-                  <strong className="text-truncate">{o.name}</strong>
-                  {meTeam.opp === o.team_key && <span className="badge bg-info text-dark">gerçek</span>}
-                  <span className="ms-auto"><ScoreBadge h={h} /></span>
-                </div>
-                <HeatStrip labels={cats} cells={cats.map((c) => ({ key: c, value: stripValue(o.stats[c] ?? null), cls: resultHeat(h.res[c]),
-                  title: `${me.name}: ${me.stats[c] ?? '-'} / ${o.name}: ${o.stats[c] ?? '-'}` }))} />
-              </div>
-            ))}
+        <div className="p-3">
+          {d && (
+            <>
+              <WinBar odds={d.match} left={me.name} right={opp.name} />
+              <p className="text-center small text-secondary mb-3">
+                Haftayı kazanma ihtimali{open.length > 0 ? <> · Ortadaki kategoriler: <strong className="text-body">{open.join(', ')}</strong></> : ''}
+              </p>
+            </>
+          )}
+          <div className="fp-duel-rows" role="table" aria-label="Kategoriler">
+            {cats.map((c) => <DuelRow key={c} cat={c} me={me} opp={opp} res={h.res[c]} odds={oddsOf(c)} />)}
           </div>
         </div>
-        <div className="table-responsive d-none d-lg-block">
-          <table className="table table-sm table-hover text-center align-middle mb-0 small">
-            <thead>
-              <tr><th className="text-start">Rakip</th><th>Skor</th>{cats.map((c) => <th key={c}>{c}</th>)}</tr>
-              <tr className="table-active">
-                <td className="text-start fw-bold">{me.name}</td><td />
-                {cats.map((c) => <td key={c} className="fw-bold">{me.stats[c] ?? '-'}</td>)}
-              </tr>
-              <tr>
-                <td className="text-start text-secondary">Ligdeki sıra</td><td />
-                {cats.map((c) => <td key={c} className="text-secondary">{categoryRank(me, teams, c)}</td>)}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ o, h }) => (
-                <tr key={o.team_key}>
-                  <td className="text-start text-nowrap">
-                    {o.name}{meTeam.opp === o.team_key && <span className="badge bg-info text-dark ms-1">gerçek</span>}
+      </section>
+
+      <h2 className="fs-4 mb-1">Tüm lige karşı</h2>
+      <p className="small text-secondary">
+        Yeşil kategorilerde {me.name} önde. Bir takıma dokununca yukarıda karşılaştırılır. Sıra, herkes herkesle oynasaydı oluşacak galibiyete göre.
+      </p>
+      <div className="card fp-card d-none d-lg-block mb-3">
+        <table className="table fp-league text-center align-middle mb-0">
+          <thead><tr><th>#</th><th className="text-start">Takım</th><th title="Herkes herkesle oynasaydı">Lige karşı</th><th>Sen</th>{cats.map((c) => <th key={c}>{c}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r) => {
+              const mine = !r.h
+              const k = r.team.team_key
+              return (
+                <tr key={k} className={mine ? 'mine' : k === opp.team_key ? 'sel' : ''} onClick={mine ? undefined : () => { setOpp(k); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+                  <td className="text-secondary">{r.rank}</td>
+                  <td className="text-start">
+                    {mine ? <strong>{r.team.name}</strong> : <button type="button" aria-pressed={k === opp.team_key}>{r.team.name}</button>}{tag(k)}
                   </td>
-                  <td><ScoreBadge h={h} /></td>
+                  <td>{scoreText({ w: r.mw, l: r.ml, t: r.mt })} <small className="text-secondary">%{Math.round(r.pct * 100)}</small></td>
+                  <td className={`fw-bold ${r.h ? (r.h.w > r.h.l ? 'text-success' : r.h.w < r.h.l ? 'text-danger' : '') : ''}`}>{r.h ? scoreText(r.h) : ''}</td>
                   {cats.map((c) => (
-                    <td key={c} className={resultCls(h.res[c])} title={`${me.name}: ${me.stats[c] ?? '-'} / ${o.name}: ${o.stats[c] ?? '-'}`}>
-                      {o.stats[c] ?? '-'}
+                    <td key={c}>
+                      <span className={`fp-heat ${r.h ? heat(r.h.res[c]) : ''}`}>{r.team.stats[c] ?? '-'}</span>
+                      {mine && <small className="d-block text-secondary">{categoryRank(me, teams, c)}</small>}
                     </td>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </>
-    )
-  }
-
-  return (
-    <div className="card fp-card mb-4">
-      <div className="card-body">
-        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
-          <h4 className="mb-0 me-2">🔍 Bu Haftanın Sonuçlarıyla Karşılaştır</h4>
-          <select className="form-select form-select-sm w-auto" value={me.team_key} aria-label="Takımın"
-            onChange={(e) => {
-              const t = teams.find((x) => x.team_key === e.target.value)
-              if (t) setSavedName((s) => ({ ...s, [leagueId]: t.name }))
-              if (e.target.value === oppKey) setOppKey('__ALL__')
-            }}>
-            {teams.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
-          </select>
-          <span className="text-secondary">vs</span>
-          <select className="form-select form-select-sm w-auto" value={opp ? opp.team_key : '__ALL__'}
-            onChange={(e) => setOppKey(e.target.value)} aria-label="Rakip">
-            <option value="__ALL__">Tüm lig</option>
-            {others.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
-          </select>
-        </div>
-        <div className="row g-3">
-          <div className="col-lg-8">{result}</div>
-          <div className="col-lg-4">
-            <div className="border border-secondary rounded p-2">
-              <div className="fw-bold mb-1">📊 Haftanın güç sıralaması</div>
-              <small className="text-secondary d-block mb-2">Herkes herkesle oynasaydı (maç W-L-T, kategori kazanma %)</small>
-              <table className="table table-sm mb-0 small align-middle">
-                <tbody>
-                  {ranking.map((r, i) => (
-                    <tr key={r.team.team_key} className={r.team.team_key === me.team_key ? 'table-active fw-bold' : ''}>
-                      <td>{i + 1}</td>
-                      <td className="text-truncate" style={{ maxWidth: 150 }}>{r.team.name}</td>
-                      <td className="text-nowrap">{r.mw}-{r.ml}-{r.mt}</td>
-                      <td className="text-secondary">{(r.pct * 100).toFixed(0)}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
-    </div>
+      <div className="d-lg-none d-flex flex-column gap-2 mb-3">
+        {rows.map((r) => {
+          const k = r.team.team_key
+          return (
+            <button key={k} type="button" className={`fp-strip-card ${!r.h || k === opp.team_key ? 'open' : ''}`} disabled={!r.h}
+              onClick={() => { setOpp(k); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
+              <div className="d-flex align-items-center gap-2 mb-2 small">
+                <span className="text-secondary">{r.rank}</span><strong className="text-truncate">{r.team.name}</strong>{tag(k)}
+                <span className="ms-auto text-nowrap">{r.h ? <>Sen <b>{scoreText(r.h)}</b></> : <span className="text-secondary">lige karşı {scoreText({ w: r.mw, l: r.ml, t: r.mt })}</span>}</span>
+              </div>
+              <HeatStrip labels={cats} cells={cats.map((c) => ({
+                key: c, cls: r.h ? heat(r.h.res[c]) : '',
+                value: <>{c.includes('%') ? r.team.stats[c] ?? '-' : stripValue(r.team.stats[c] ?? null)}{!r.h && <span className="d-block opacity-75" style={{ fontSize: 9 }}>{categoryRank(me, teams, c)}</span>}</>,
+              }))} />
+            </button>
+          )
+        })}
+      </div>
+      {proj && <ForecastNote />}
+    </>
   )
 }
+
