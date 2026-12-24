@@ -1,5 +1,5 @@
 """Yahoo ana sayfasından lig ve takım adı ayrıştırma."""
-from app.sources import yahoo_web
+from app.sources import yahoo_redzone, yahoo_web
 
 HOME = """
 <a href="/nba/111">DÜZGÜN LİG</a>
@@ -50,3 +50,40 @@ def test_league_page_error_keeps_name_empty(monkeypatch):
     monkeypatch.setattr(yahoo_web, "get_html", fake_get)
     leagues = {lg["id"]: lg for lg in yahoo_web.my_leagues()}
     assert leagues["111"]["my_team_name"] is None
+
+
+LEAGUE_PAGE = """
+<nav><a href="/nba/37808/1">My Team</a></nav>
+<table>
+<tr><td>1</td><td><a href="/nba/37808/1">Gerçek Ad</a></td><td>5-2-0</td></tr>
+<tr><td>2</td><td><a href="/nba/37808/2">Reis</a></td><td>4-3-0</td></tr>
+</table>
+"""
+
+
+def _league_page(monkeypatch, page, redzone):
+    monkeypatch.setattr(yahoo_web, "session", lambda: None)
+    monkeypatch.setattr(yahoo_web, "get_html", lambda s, url: page if url.endswith("/37808") else "")
+    monkeypatch.setattr(yahoo_redzone, "fetch", redzone)
+
+
+def _no_redzone(*args):
+    raise RuntimeError("redzone kapalı")
+
+
+def test_rosters_skip_my_team_menu_link(monkeypatch):
+    _league_page(monkeypatch, LEAGUE_PAGE, _no_redzone)
+    rosters = yahoo_web.league_rosters("37808")
+    assert list(rosters) == ["Gerçek Ad", "Reis"]
+    assert (rosters["Gerçek Ad"]["rank"], rosters["Gerçek Ad"]["record"]) == (1, "5-2-0")
+
+
+def test_rosters_take_name_from_redzone_when_page_has_none(monkeypatch):
+    data = {"service": {"leagues": {"x": {"teams": {"1": {"name": "Redzone Adı"}, "2": {"name": "Reis"}}}}}}
+    _league_page(monkeypatch, LEAGUE_PAGE.replace("Gerçek Ad", "My Team"), lambda *a: data)
+    assert list(yahoo_web.league_rosters("37808")) == ["Redzone Adı", "Reis"]
+
+
+def test_rosters_keep_team_when_redzone_fails(monkeypatch):
+    _league_page(monkeypatch, LEAGUE_PAGE.replace("Gerçek Ad", "My Team"), _no_redzone)
+    assert list(yahoo_web.league_rosters("37808")) == ["My Team", "Reis"]

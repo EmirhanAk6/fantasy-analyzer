@@ -27,7 +27,7 @@ from app.config import (
     LEAGUE_ROSTERS_FILE,
     YAHOO_COOKIE_FILE as COOKIE_FILE,
 )
-from app.sources.yahoo_web import parse_players, parse_teams
+from app.sources.yahoo_web import fix_generic_names, parse_players, parse_teams
 
 BASE = "https://basketball.fantasysports.yahoo.com"
 
@@ -101,6 +101,8 @@ def scrape(league_id=None):
     if not teams:
         driver.quit()
         raise SystemExit("❌ Takım bulunamadı. Lig ana sayfasında puan durumu görünüyor mu?")
+
+    fix_generic_names(session, league_id, teams)
 
     # 2) Kadrolar: paralel indir
     urls = {tid: f"{league_url}/{tid}" for tid in teams}
