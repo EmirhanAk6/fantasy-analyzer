@@ -65,15 +65,29 @@ def get_html(s, url):
     return r.text
 
 
+# Yahoo sayfalarında takım linkinin metni bazen takım adı değil, genel bir etikettir (menüdeki "My Team").
+GENERIC_TEAM_TEXTS = {"my team", "my teams", "team", "view team", "go to team", "roster", "takımım", "takım"}
+
+
+def is_generic_team_text(text):
+    return _clean(text).lower() in GENERIC_TEAM_TEXTS
+
+
 def parse_teams(html, league_id):
-    """Lig ana sayfasından {team_id: {name, rank, record}}."""
+    """Lig ana sayfasından {team_id: {name, rank, record}}.
+
+    Menüdeki "My Team" linki de giriş yapanın takımına gider; genel etiket sadece gerçek ad sayfada yoksa kalır
+    (`fix_generic_names` tamamlar)."""
     soup = BeautifulSoup(html, "html.parser")
     team_link_re = re.compile(rf"/nba/{league_id}/(\d+)/?$")
-    teams = {}
+    teams, generic = {}, {}
     for a in soup.find_all("a", href=True):
         m = team_link_re.search(a["href"].split("?")[0])
         name = _clean(a.get_text())
         if not m or not name or m.group(1) in teams:
+            continue
+        if is_generic_team_text(name):
+            generic.setdefault(m.group(1), {"name": name, "rank": None, "record": None})
             continue
         info = {"name": name, "rank": None, "record": None}
         row = a.find_parent("tr")
@@ -84,6 +98,25 @@ def parse_teams(html, league_id):
                 info["rank"] = int(rank.group()) if rank else None
             info["record"] = next((c for c in cells if RECORD_RE.match(c)), None)
         teams[m.group(1)] = info
+    for tid, info in generic.items():
+        teams.setdefault(tid, info)
+    return teams
+
+
+def fix_generic_names(s, league_id, teams):
+    """Adı genel etiket ("My Team") kalan takımların gerçek adını redzone verisinden yazar; alınamazsa dokunmaz."""
+    missing = [tid for tid, info in teams.items() if is_generic_team_text(info["name"])]
+    if not missing:
+        return teams
+    from app.sources import yahoo_redzone  # döngüsel içe aktarma olmasın
+
+    try:
+        league = next(iter(yahoo_redzone.fetch(league_id, s)["service"]["leagues"].values()))
+        real = {str(tid): _clean(t.get("name")) for tid, t in (league.get("teams") or {}).items()}
+        for tid in missing:
+            teams[tid]["name"] = real.get(tid) or teams[tid]["name"]
+    except Exception as e:
+        print(f"⚠️  Lig {league_id} takım adı redzone'dan alınamadı: {e}")
     return teams
 
 
@@ -101,14 +134,6 @@ def parse_players(html):
         if p and p not in players:
             players.append(p)
     return players
-
-
-# Yahoo ana sayfasında takım linkinin metni bazen takım adı değil, genel bir etikettir ("My Team").
-GENERIC_TEAM_TEXTS = {"my team", "my teams", "team", "view team", "go to team", "roster", "takımım", "takım"}
-
-
-def is_generic_team_text(text):
-    return _clean(text).lower() in GENERIC_TEAM_TEXTS
 
 
 def parse_my_leagues(html):
@@ -145,7 +170,9 @@ def _fill_team_name(s, entry):
     """Takım adı ana sayfada yoksa lig sayfasındaki takım listesinden alınır."""
     try:
         html = get_html(s, f"{BASE}/nba/{entry['id']}")
-        name = (parse_teams(html, entry["id"]).get(entry["my_team_id"]) or {}).get("name")
+        tid = entry["my_team_id"]
+        own = {tid: parse_teams(html, entry["id"]).get(tid) or {"name": "My Team"}}
+        name = fix_generic_names(s, entry["id"], own)[tid]["name"]
         if name and not is_generic_team_text(name):
             entry["my_team_name"] = name
         if entry["name"] == f"Lig {entry['id']}":
@@ -257,6 +284,7 @@ def league_rosters(league_id):
         raise RuntimeError(
             f"Ligde takım bulunamadı. Lig ID doğru mu, hesabın bu ligde mi? (sayfa {DEBUG_FILE} dosyasına kaydedildi)"
         )
+    fix_generic_names(s, league_id, teams)
 
     def fetch(tid):
         try:
