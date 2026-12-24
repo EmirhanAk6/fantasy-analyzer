@@ -470,7 +470,7 @@ function SuggestionCard({ s, cats, weights, mode, onOpen, onHide, wanted }: {
         )}
       </div>
       <div className="card-footer text-end">
-        <button className="btn btn-sm btn-accent" onClick={onOpen}>⚖️ Takas Analizörü'nde aç</button>
+        <button className="btn btn-sm btn-accent" onClick={onOpen}>⚖️ Takas Analizi'nde aç</button>
       </div>
     </div>
   )

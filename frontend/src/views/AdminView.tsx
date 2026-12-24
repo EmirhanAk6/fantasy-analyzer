@@ -140,7 +140,7 @@ function RuleEditor({ leagueId, adminKey, voters }: { leagueId: string; adminKey
   )
 }
 
-/** Oylama yönetimi: yönetici anahtarı, kişisel linkler ve oylamalar. Oylamayı Takas Analizörü'nden açarsın. */
+/** Oylama yönetimi: yönetici anahtarı, kişisel linkler ve oylamalar. Oylamayı Takas Analizi sayfasından açarsın. */
 export function AdminView({ leagueId }: { leagueId: string }) {
   const [adminKey, setAdminKey] = useStoredState('fp.adminKey', '')
   const [draft, setDraft] = useState('')
@@ -200,7 +200,7 @@ export function AdminView({ leagueId }: { leagueId: string }) {
 
       <h5>Oylamalar</h5>
       <p className="small text-secondary">
-        Yeni oylama: <strong>⚖️ Takas Analizi</strong> penceresinde iki takımı ve oyuncuları seç, <strong>🗳️ Oylamaya aç</strong>.
+        Yeni oylama: <strong>⚖️ Takas Analizi</strong> sayfasında iki takımı ve oyuncuları seç, <strong>🗳️ Oylamaya aç</strong>.
         Süreyi açarken sen belirlersin. Açık oylamada kimin oy kullandığını görürsün; kimin ne oy verdiğini göremezsin.
         <strong>Şu an geçer mi?</strong> ile oylama o anda bitse geçip geçmeyeceğini öğrenirsin (sadece sen; onay/veto sayısı gösterilmez).
       </p>

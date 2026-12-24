@@ -5,6 +5,9 @@ import type { Cat, Player } from './api/types'
 import { useStoredState } from './lib/storage'
 import { DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type RosterSlots, type StatMode } from './lib/stats'
 
+/** Takas analizi sayfasının adresteki sekmesi */
+export const TRADE_HASH = 'takas-analizi'
+
 interface AppState {
   leagueId: string
   setLeagueId: (id: string) => void
@@ -21,12 +24,10 @@ interface AppState {
   giveTo: Record<number, string>
   addToTrade: (side: 'A' | 'B', playerId: number) => void
   removeFromTrade: (side: 'A' | 'B', playerId: number) => void
-  /** Takas penceresinde her tarafta seçili fantazi takımı */
+  /** Takas analizinde her tarafta seçili fantazi takımı */
   tradeTeams: { A: string; B: string }
   setTradeTeam: (side: 'A' | 'B', team: string) => void
-  tradeOpen: boolean
-  setTradeOpen: (v: boolean) => void
-  /** Takası baştan kurar ve analizörü açar (takas önerisinden): alınanlar, verilenler, benim takımım, karşı takım */
+  /** Takası baştan kurar ve takas analizi sayfasını açar (takas önerisinden): alınanlar, verilenler, benim takımım, karşı takım */
   loadTrade: (receive: number[], give: number[], myTeam: string, otherTeam: string) => void
   playerModal: number | null
   openPlayer: (id: number | null) => void
@@ -66,7 +67,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [tradeB, setTradeB] = useState<number[]>([])
   const [tradeTeams, setTradeTeams] = useState<{ A: string; B: string }>({ A: '', B: '' })
   const [giveTo, setGiveTo] = useState<Record<number, string>>({})
-  const [tradeOpen, setTradeOpen] = useState(false)
   const [playerModal, openPlayer] = useState<number | null>(null)
   const [includeInjured, setIncludeInjured] = useStoredState('fp.includeInjured', false)
   const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
@@ -140,7 +140,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setTradeB(give)
     setGiveTo(Object.fromEntries(give.map((id) => [id, otherTeam])))
     setTradeTeams({ A: otherTeam, B: myTeam })
-    setTradeOpen(true)
+    window.location.hash = TRADE_HASH
   }, [])
   const removeFromTrade = useCallback((side: 'A' | 'B', id: number) => {
     const set = side === 'A' ? setTradeA : setTradeB
@@ -151,11 +151,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats,
-      tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, setTradeOpen, loadTrade, playerModal, openPlayer,
+      tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, openPlayer,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
       rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, tradeOpen, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

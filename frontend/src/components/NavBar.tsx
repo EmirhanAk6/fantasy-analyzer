@@ -3,15 +3,15 @@ import { useState } from 'react'
 import type { League } from '../api/types'
 import { useStoredState } from '../lib/storage'
 import { useTheme } from '../lib/theme'
-import { useAppState } from '../state'
+import { TRADE_HASH, useAppState } from '../state'
 
-export type View = 'players' | 'matchups' | 'compare' | 'suggest' | 'vote' | 'admin'
+export type View = 'players' | 'matchups' | 'compare' | 'trade' | 'suggest' | 'vote' | 'admin'
 export const VIEW_HASH: Record<View, string> = {
-  players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', suggest: 'takas-onerileri', vote: 'oylama', admin: 'yonetim',
+  players: 'oyuncular', matchups: 'eslesmeler', compare: 'karsilastir', trade: TRADE_HASH, suggest: 'takas-onerileri', vote: 'oylama', admin: 'yonetim',
 }
-export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare', 'suggest']
+export const BASE_VIEWS: View[] = ['players', 'matchups', 'compare', 'trade', 'suggest']
 
-const ICONS: Record<View | 'trade' | 'theme' | 'menu' | 'collapse', string> = {
+const ICONS: Record<View | 'theme' | 'menu' | 'collapse', string> = {
   players: 'M16 11a4 4 0 1 0-8 0M4 20a8 8 0 0 1 16 0',
   matchups: 'M4 5h16v14H4zM12 5v14',
   compare: 'M7 4v16M17 4v16M3 8h8M13 16h8',
@@ -31,8 +31,8 @@ export function Icon({ name, size = 18 }: { name: keyof typeof ICONS; size?: num
   )
 }
 
-const VIEW_ICON: Record<View, keyof typeof ICONS> = { players: 'players', matchups: 'matchups', compare: 'compare', suggest: 'suggest', vote: 'vote', admin: 'admin' }
-export const VIEW_TEXT: Record<View, string> = { players: 'Oyuncular', matchups: 'Eşleşmeler', compare: 'Karşılaştır', suggest: 'Takas Önerileri', vote: 'Oylama', admin: 'Yönetim' }
+const VIEW_ICON: Record<View, keyof typeof ICONS> = { players: 'players', matchups: 'matchups', compare: 'compare', trade: 'trade', suggest: 'suggest', vote: 'vote', admin: 'admin' }
+export const VIEW_TEXT: Record<View, string> = { players: 'Oyuncular', matchups: 'Eşleşmeler', compare: 'Karşılaştır', trade: 'Takas Analizi', suggest: 'Takas Önerileri', vote: 'Oylama', admin: 'Yönetim' }
 
 /** Kenar menüsü: masaüstünde solda, açılır kapanır (fp.sidebarOpen); telefonda üst çubuktaki ☰ ile açılan çekmece. */
 export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, leagueName, onSelectLeague, showViews = true, badges = {} }: {
@@ -47,7 +47,7 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
   /** Sekme yanında sayı (ör. oyunu bekleyen oylama) */
   badges?: Partial<Record<View, number>>
 }) {
-  const { tradeA, tradeB, setTradeOpen } = useAppState()
+  const { tradeA, tradeB } = useAppState()
   const [expanded, setExpanded] = useStoredState('fp.sidebarOpen', true)
   const [drawer, setDrawer] = useState(false)
   const [theme, setTheme] = useTheme()
@@ -64,10 +64,10 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
       <header className="fp-topbar">
         <button className="fp-icon-btn" aria-label="Menüyü aç" aria-expanded={drawer} onClick={() => setDrawer(true)}><Icon name="menu" /></button>
         {brand}
-        {showViews && (
-          <button className="btn btn-accent btn-sm ms-auto text-nowrap" onClick={() => setTradeOpen(true)} title={leagueName}>
+        {showViews && view !== 'trade' && (
+          <a className="btn btn-accent btn-sm ms-auto text-nowrap" href={`#${TRADE_HASH}`} title={leagueName}>
             Takas ({tradeCount})
-          </button>
+          </a>
         )}
       </header>
       {drawer && <div className="fp-backdrop d-lg-none" onClick={close} />}
@@ -86,16 +86,10 @@ export function NavBar({ view, views = BASE_VIEWS, leagues, isPublic = false, le
             href={`#${VIEW_HASH[v]}`} title={VIEW_TEXT[v]} onClick={close}>
             <Icon name={VIEW_ICON[v]} />
             <span className="fp-label flex-grow-1">{VIEW_TEXT[v]}</span>
+            {v === 'trade' && tradeCount > 0 && <span className="badge rounded-pill text-bg-secondary" title="Takastaki oyuncu">{tradeCount}</span>}
             {!!badges[v] && <span className="badge rounded-pill" style={{ background: 'var(--fp-accent)', color: 'var(--fp-on-accent)' }}>{badges[v]}</span>}
           </a>
         ))}
-        {showViews && (
-          <button className="fp-nav-item mt-2" onClick={() => { close(); setTradeOpen(true) }} title="Takas analizi">
-            <Icon name="trade" />
-            <span className="fp-label flex-grow-1">Takas analizi</span>
-            {tradeCount > 0 && <span className="badge rounded-pill text-bg-secondary">{tradeCount}</span>}
-          </button>
-        )}
         <button className="fp-nav-item mt-auto" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           title={theme === 'dark' ? 'Açık temaya geç' : 'Koyu temaya geç'}>
           <Icon name="theme" />

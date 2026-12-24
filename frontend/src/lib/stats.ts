@@ -244,6 +244,11 @@ export function teamRoster(players: Player[], team: string, punts: Cat[], mode: 
     .sort((a, b) => currentZ(b, punts, mode, cats) - currentZ(a, punts, mode, cats))
 }
 
+/** Kısaltılmış kadro: ilk n oyuncu + sıralamada geride kalan seçililer (seçili oyuncu gizlenmesin). */
+export function shortRoster(roster: Player[], picked: Set<number>, n: number): Player[] {
+  return roster.filter((p, i) => i < n || picked.has(p.PLAYER_ID))
+}
+
 /** Oyuncu grubunun kategori değeri: sayaçlarda toplam, oranlarda pay/payda toplamı (payda yoksa null). */
 export function groupVal(group: Player[], cat: Cat, mode: StatMode): number | null {
   const sum = (key: string) => group.reduce((s, p) => s + statVal(p, key, mode), 0)
