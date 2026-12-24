@@ -208,7 +208,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (std) lig tablosu / Takas Analizi gibi sınırla kırpılmış takım değerlerinden (`teamTotals`, `opts.punts`); takastaki takımın kendi değişimi kırpılmamış değerlerden.
   Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
-  elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.
+  elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut` (arayüzde gösterilmez).
   Kapatılan öneriler (kartta ✕): `opts.hidden` (`tradeKey` listesi) listeye girmez, yerine sıradaki gelir; `SuggestResult.hiddenCount`.
   Takaslamak istediğim oyuncular (🎯): `opts.mustGive` seçiliyse her öneride en az biri verilir; ikili/üçlü havuzlarına öncelikle girer
   (değeri düşük olsa da), bırakılacaklar arasına girmez, oyuncu başına 3 öneri sınırına takılmaz (`pickDiverse` `uncapped`).

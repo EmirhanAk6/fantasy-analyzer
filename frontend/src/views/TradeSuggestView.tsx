@@ -278,9 +278,6 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
           </div>
           {showWant && (
             <div className="mt-2">
-              <div className="small text-secondary mb-1">
-                Seçtiğin oyunculardan en az biri her öneride verilir; birden fazla seçersen biri ya da birkaçı birlikte. Seçim yoksa bütün kadro.
-              </div>
               <div className="d-flex flex-wrap gap-2">
                 {myRoster.map((p) => (
                   <label key={p.PLAYER_ID} className={`btn btn-sm ${want.includes(p.PLAYER_ID) ? 'btn-accent' : 'btn-outline-secondary'}`}>
@@ -301,39 +298,9 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
               ))}
             </div>
           )}
-          <details className="small text-secondary mt-2">
-            <summary>Nasıl hesaplanıyor?</summary>
-            Her kategoride takımının <strong>ortalaması</strong> (oyuncuların maç başı / son 15 gün / kalan sezon değerlerinin toplamı) takastan
-            önce ve sonra karşılaştırılır. Değişim, o kategoride ligdeki takımlar arasındaki tipik farka bölünür: <strong>1 puan</strong> = takımlar
-            arasındaki tipik fark kadar iyileşme. Böylece AST'deki +2 ile FG%'deki +0.5 puan aynı ölçüye gelir. <strong>Öncelikli</strong> kategori
-            2 katı sayılır, <strong>Punt</strong> sayılmaz, TOV'da azalış artıdır. Örnek: takımların AST'leri arasında tipik fark 2.5, takas AST'ni
-            2.0 artırıyor → +0.8; öncelikliyse +1.6. Kartta "Sen" bu puanların toplamıdır; öneriler buna göre sıralanır.
-            <strong>Rakip kabul eder mi?</strong> Bunu oyuncu değeri belirler: oyuncunun ligin kategorilerindeki Z toplamı (oyuncu sıralamasındaki
-            değer; kalan sezonda oynayacağı maç payıyla). Pakette sadece <strong>serbest oyuncu seviyesinin</strong> (en iyi 5. serbest oyuncu)
-            üstü sayılır ve yıldız ağırlıklıdır (üs 1.5): 10'luk bir oyuncu iki 5'likten değerlidir, iki vasat oyuncu bir yıldız etmez.
-            Rakibin değer farkı = aldığı − verdiği paket değeri; kaydırıcıdaki kadar kaybedebilir. Rakip ayrıca kendi kategori ortalamalarında
-            (aynı puan hesabı) çok kaybetmemeli. Kabul ihtimali asıl değer farkından, biraz da rakibin kategori puanından tahmin edilir.
-            Lig sırası değişimi bilgi olarak gösterilir. Takaslar 1 ile 3 oyuncu
-            arası; oyuncu sayısı eşit değilse sadece <strong>kapasitesini</strong> aşan takım fazlası kadar en zayıf oyuncusunu bırakır; boş yeri olan takım
-            bırakmadan alır. Kapasite = ligin aktif kadro yeri (Yahoo lig ayarındaki başlangıç + BN yerleri) + IL'e konabilecek sakatlar (ligin IL
-            ayarındaki durumlara göre, en fazla IL yeri kadar). Kadrosu azalan takım eksik kalan yer kadar en iyi uygun serbest oyuncuyu ekler. "Hepsi" seçiliyken liste takas tiplerine sırayla paylaştırılır. Takas sonrası iki kadro da standart slotları doldurabilmeli.
-            Ortalamaya katılmayan (Σ ✗) oyuncular sayılmaz. 3 maçtan fazla kaçıracak sakatlar (ör. sezonu kapatanlar) takasa hiç katılmaz:
-            verilmez, alınmaz, bırakılmaz (Σ ile elle toplama katılanlar hariç). <strong>Takaslamak istediklerin</strong> seçiliyse her öneride
-            en az biri verilir (bırakılmaz, değeri düşük olsa da ikili/üçlü paketlere girer).
-            Beğenmediğin öneriyi kartın sağ üstündeki ✕ ile kapatırsan listeden çıkar, yerine sıradaki öneri gelir (bu tarayıcıda hatırlanır). Oyuncu yanındaki sayı takas değeridir (Z toplamı).
-          </details>
         </div>
       </div>
 
-      {result && result.injuredOut.length > 0 && (
-        <div className="small text-secondary mb-2" title="Bundan fazla maç kaçıracak sakatlar önerilerde verilmez, alınmaz, bırakılmaz. Bir oyuncuyu Oyuncular sekmesinde Σ ile elle toplama katarsan takasa da katılır.">
-          🩹 Uzun süre sakat oldukları için takasa katılmıyor:{' '}
-          {result.injuredOut.map((p, i) => (
-            <span key={p.PLAYER_ID}>{i > 0 && ', '}<span className="text-body">{p.PLAYER_NAME}</span>
-              {' '}({p.FANTASY_TEAM === team ? 'senin' : p.FANTASY_TEAM}{p.GP_MISSED_INJ ? `, ~${Math.round(p.GP_MISSED_INJ)} maç` : ''})</span>
-          ))}
-        </div>
-      )}
       {result && result.mustGive.length > 0 && (
         <div className="small mb-2">
           🎯 Sadece <strong>{result.mustGive.map((p) => p.PLAYER_NAME).join(', ')}</strong>

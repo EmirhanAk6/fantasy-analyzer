@@ -6,12 +6,12 @@ import { CatThresholdFilters, ModeToggle, PuntFilters } from '../components/Filt
 import { LeagueTable } from '../components/LeagueTable'
 import { PlayersTable, type InjuryFilter } from '../components/PlayersTable'
 import { normalizeConditions } from '../lib/catFilters'
-import { fantasyTeams, MODE_HINTS } from '../lib/stats'
+import { fantasyTeams } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 
 export function PlayersView({ data, loading, error }: { data?: PlayerList; loading: boolean; error: Error | null }) {
-  const { statMode, leagueId } = useAppState()
+  const { leagueId } = useAppState()
   // Seçimler tarayıcıda hatırlanır; takım filtresi lige göre
   const [teamFilters, setTeamFilters] = useStoredState<Record<string, string>>('fp.teamFilter', {})
   const teamFilter = teamFilters[leagueId] ?? ''
@@ -61,7 +61,6 @@ export function PlayersView({ data, loading, error }: { data?: PlayerList; loadi
           </select>
         </div>
         <div className="col-12"><CatThresholdFilters conditions={catFilters} onChange={setCatFilters} /></div>
-        {MODE_HINTS[statMode] && <div className="col-12"><small className="text-secondary">{MODE_HINTS[statMode]}</small></div>}
       </div>
 
       <LeagueTable players={players} />

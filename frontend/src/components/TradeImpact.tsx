@@ -159,12 +159,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
   return (
     <div className="mt-4">
-      <h2 className="fs-4 mb-1">Takas sonrası takım durumu</h2>
-      <p className="small text-secondary mb-2">
-        Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
-        Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine, maç başı ve
-        kalan sezon toplamlarına katılmaz; Σ düğmesiyle oyuncu bazında, menüdeki Ayarlar'dan hepsi için değiştirebilirsin.
-      </p>
+      <h2 className="fs-4 mb-2">Takas sonrası takım durumu <small className="text-secondary fs-6">({MODE_SHORT[mode]})</small></h2>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (
