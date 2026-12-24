@@ -129,9 +129,6 @@ export function CompareView({ data, leagueId, myTeamId }: { data?: MatchupList; 
             </tbody>
           </table>
         </div>
-        <small className="text-secondary">
-          Renk {me.name} açısından: yeşil (teal) = kazanır, kırmızı = kaybeder, sarı/renksiz = berabere. Rakibin değerleri gösterilir.
-        </small>
       </>
     )
   }

@@ -45,13 +45,6 @@ export const MODES: { id: StatMode; label: string }[] = [
 export const MODE_SHORT: Record<StatMode, string> = {
   avg: 'maç başı', l15: 'son 15 gün, maç başı', tot: 'toplam', ros: 'kalan sezon tahmini',
 }
-export const MODE_HINTS: Record<StatMode, string> = {
-  avg: '',
-  tot: 'Bu sezon şu ana kadar yapılan toplam istatistikler. Renkler ve Z-skor maç başı performansa göre.',
-  l15: 'Son 15 günün maç başı ortalamaları. Z-skor ve renkler de son 15 güne göre. GP: son 15 gündeki maç sayısı.',
-  ros: 'Kalan sezon tahmini = (sezon ortalaması ile son 15 gün formunun karışımı) × beklenen maç. Form ağırlığı son 15 günde oynanan maça göre %0-40 arası. Sakat oyuncuların dönüş tarihine kadar kaçıracağı maçlar düşülür. GP: beklenen / kalan maç.',
-}
-
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 
 /** Seçili görünüme göre sayaç istatistiği (PTS, FGM, MIN ...). */
