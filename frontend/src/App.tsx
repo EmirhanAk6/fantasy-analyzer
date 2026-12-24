@@ -7,6 +7,7 @@ import { useConfig, useLeague, useLeagues, useMatchups, usePlayers, useVoterMe }
 import { Alert } from './components/Badges'
 import { BASE_VIEWS, NavBar, VIEW_HASH, VIEW_TEXT, type View } from './components/NavBar'
 import { RefreshBar } from './components/RefreshBar'
+import { SettingsModal } from './components/SettingsModal'
 import { WeekBar } from './components/WeekBar'
 import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
 import { readStorage, useStoredState, writeStorage } from './lib/storage'
@@ -42,7 +43,7 @@ function viewFromHash(): View {
 }
 
 export default function App() {
-  const { leagueId, setLeagueId, playerModal, setLeagueCats, setRosterSlots } = useAppState()
+  const { leagueId, setLeagueId, playerModal, setLeagueCats, setRosterSlots, settingsOpen } = useAppState()
   const [view, setView] = useState<View>(viewFromHash)
   const [week, setWeek] = useState('')
 
@@ -177,11 +178,12 @@ export default function App() {
 
         {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'trade' && <TradeHeader />}
-        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={leagueId} leagueId={leagueId} />}
+        {/* Yan yana bileşenlerin key'i farklı olmalı: aynı key (leagueId) React'in eski satırı silmeyip çoğaltmasına yol açıyordu */}
+        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
         {view === 'trade' && (
-          <TradeView key={leagueId} players={allPlayers} loading={players.isLoading} error={players.error}
+          <TradeView key={`trade-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
             myTeamName={league?.my_team_name ?? null} />
         )}
 
@@ -210,6 +212,7 @@ export default function App() {
       </main>
       </div>
 
+      {settingsOpen && !gate && <SettingsModal />}
       {modalPlayer && <Suspense fallback={null}><PlayerModal player={modalPlayer} /></Suspense>}
     </>
   )

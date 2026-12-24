@@ -62,7 +62,7 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
             <div className="alert alert-warning py-1 px-2 small mb-2">
               Kadro {before.length} → {after.length}, kapasite {capAfter} ({slotText}; IL'e sadece uygun sakatlar): takası onaylamak için {drops} oyuncu
               bırakman ya da uygun bir sakatı IL'e koyman gerekir.
-              {' '}"Kadro sınırı uygula" açıksa en düşük Z'li oyuncular toplamdan otomatik çıkarılır.
+              {' '}Ayarlar'da "Kadro sınırı uygula" açıksa en düşük Z'li oyuncular toplamdan otomatik çıkarılır.
             </div>
           )}
           {drops === 0 && after.length > before.length && (
@@ -163,7 +163,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
         Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine, maç başı ve
-        kalan sezon toplamlarına katılmaz; Σ düğmesiyle oyuncu bazında, yukarıdaki anahtarla hepsi için değiştirebilirsin.
+        kalan sezon toplamlarına katılmaz; Σ düğmesiyle oyuncu bazında, menüdeki Ayarlar'dan hepsi için değiştirebilirsin.
       </p>
       {impacts.length === 0 ? (
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>

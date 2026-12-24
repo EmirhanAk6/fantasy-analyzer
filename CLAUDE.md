@@ -69,7 +69,9 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Analizi, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
   - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, altta `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Ayarlar: `components/SettingsModal` (menüde "Ayarlar", `state.settingsOpen`): uzun süreli sakatları ortalamaya kat, elle Σ seçimlerini sıfırla,
+    kadro sınırı uygula, aktif kadro yeri. Bu tür genel seçenekler sayfalara değil buraya eklenir.
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
@@ -137,7 +139,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   kategorilerle. Arayüz `categories`'i `state.cats`'e alır (`lib/stats.ts`: `orderCats`, `RATIO`, `fmtCat`, `groupVal`; fonksiyonlar `cats` parametresi alır).
 - **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine, maç başı ve kalan sezon (ROS)
   toplamlarına katılmaz; kısa süreli Out olanlar (≤3 maç) katılır. Bu varsayılan kuraldır (`services/teams.py`).
-  Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`): genel anahtar "uzun süreli sakatları da kat" ve oyuncu bazında
+  Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`): genel anahtar "uzun süreli sakatları da kat" (Ayarlar) ve oyuncu bazında
   Σ düğmesi (elle seçim kuraldan önce gelir). Katılmayan (Σ ✗) oyuncu maç başı, ROS ve takas karşılaştırmasının hepsinden çıkar.
   Lig karşılaştırması (`LeagueTable`, oyuncu listesinden `leagueRows`), takas sonrası takım durumu (`teamTotals`/`tradeImpact`) ve
   takas A/B karşılaştırması (`views/TradeView`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
