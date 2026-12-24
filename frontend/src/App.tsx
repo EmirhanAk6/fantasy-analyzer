@@ -7,7 +7,6 @@ import { useConfig, useLeague, useLeagues, useMatchups, usePlayers, useVoterMe }
 import { Alert } from './components/Badges'
 import { BASE_VIEWS, NavBar, VIEW_HASH, VIEW_TEXT, type View } from './components/NavBar'
 import { RefreshBar } from './components/RefreshBar'
-import { TradeModal } from './components/TradeModal'
 import { WeekBar } from './components/WeekBar'
 import { placeToRestore, rememberLeague, type LastPlace, type RecentLeague } from './lib/leagueUrl'
 import { readStorage, useStoredState, writeStorage } from './lib/storage'
@@ -18,6 +17,7 @@ import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
 import { StartView } from './views/StartView'
+import { TradeHeader, TradeView } from './views/TradeView'
 import { TradeSuggestView } from './views/TradeSuggestView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
@@ -42,7 +42,7 @@ function viewFromHash(): View {
 }
 
 export default function App() {
-  const { leagueId, setLeagueId, tradeOpen, playerModal, setLeagueCats, setRosterSlots } = useAppState()
+  const { leagueId, setLeagueId, playerModal, setLeagueCats, setRosterSlots } = useAppState()
   const [view, setView] = useState<View>(viewFromHash)
   const [week, setWeek] = useState('')
 
@@ -176,8 +176,14 @@ export default function App() {
         )}
 
         {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
-        {isPublic && (view === 'players' || view === 'suggest' || weekly) && <RefreshBar key={leagueId} leagueId={leagueId} />}
+        {view === 'trade' && <TradeHeader />}
+        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={leagueId} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
+
+        {view === 'trade' && (
+          <TradeView key={leagueId} players={allPlayers} loading={players.isLoading} error={players.error}
+            myTeamName={league?.my_team_name ?? null} />
+        )}
 
         {view === 'suggest' && (
           <TradeSuggestView data={players.data} loading={players.isLoading} error={players.error}
@@ -204,7 +210,6 @@ export default function App() {
       </main>
       </div>
 
-      {tradeOpen && !gate && <TradeModal players={allPlayers} myTeamName={league?.my_team_name ?? null} />}
       {modalPlayer && <Suspense fallback={null}><PlayerModal player={modalPlayer} /></Suspense>}
     </>
   )

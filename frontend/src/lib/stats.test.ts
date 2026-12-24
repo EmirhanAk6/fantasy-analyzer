@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
+  applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, shortRoster, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
   availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
 } from './stats'
@@ -70,6 +70,14 @@ describe('stats', () => {
   it('fantasyTeams Free Agent hariç takımları tekil ve sıralı döner', () => {
     const ps = [player({ FANTASY_TEAM: 'Zeta' }), player({ FANTASY_TEAM: 'Alfa' }), player({ FANTASY_TEAM: 'Zeta' }), player()]
     expect(fantasyTeams(ps)).toEqual(['Alfa', 'Zeta'])
+  })
+
+  it('shortRoster ilk n oyuncuyu ve geride kalan seçilileri sırayı bozmadan verir', () => {
+    const ps = [1, 2, 3, 4].map((id) => ({ PLAYER_ID: id }) as unknown as Player)
+    const ids = (picked: number[], n: number) => shortRoster(ps, new Set(picked), n).map((p) => p.PLAYER_ID)
+    expect(ids([], 2)).toEqual([1, 2])
+    expect(ids([4, 1], 2)).toEqual([1, 2, 4])
+    expect(ids([], 10)).toEqual([1, 2, 3, 4])
   })
 
   it('teamRoster takımın oyuncularını Z-skora göre sıralar', () => {

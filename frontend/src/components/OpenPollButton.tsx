@@ -10,7 +10,7 @@ import {
 } from '../lib/vote'
 import { useAppState } from '../state'
 
-/** Takas Analizörü: yönetici takası oylamaya açar (sadece oylama açık ligde ve yönetici anahtarı girilmişse görünür). */
+/** Takas Analizi sayfası: yönetici takası oylamaya açar (sadece oylama açık ligde ve yönetici anahtarı girilmişse görünür). */
 export function OpenPollButton({ players, teamA, teamB, gaveA, gaveB }: {
   players: Player[]; teamA: string; teamB: string; gaveA: Player[]; gaveB: Player[]
 }) {

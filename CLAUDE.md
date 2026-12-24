@@ -66,10 +66,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `frontend/src/` – React arayüzü:
   - `api/` (`client.ts` fetch + hata, `hooks.ts` TanStack Query, `types.ts` = `schemas.py` karşılığı)
   - `lib/` saf hesaplar (`stats.ts` görünüm/Z/punt/takas, `tradeSuggest.ts` takas önerileri, `matchups.ts` haftalık karşılaştırma, `storage.ts`) + vitest testleri
-  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
-  - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, takas analizi, tema düğmesi); masaüstünde açılır kapanır
+  - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Analizi, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
+  - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, altta `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
@@ -77,7 +77,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
     altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") ve oylama ekranında da aynı bileşen
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
-    (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizörü'nde, yönetici)
+    (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizi'nde, yönetici)
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
@@ -140,7 +140,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`): genel anahtar "uzun süreli sakatları da kat" ve oyuncu bazında
   Σ düğmesi (elle seçim kuraldan önce gelir). Katılmayan (Σ ✗) oyuncu maç başı, ROS ve takas karşılaştırmasının hepsinden çıkar.
   Lig karşılaştırması (`LeagueTable`, oyuncu listesinden `leagueRows`), takas sonrası takım durumu (`teamTotals`/`tradeImpact`) ve
-  takas A/B karşılaştırması (`TradeModal`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
+  takas A/B karşılaştırması (`views/TradeView`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
   (varsayılan kural) gösterir.
 - **Kadro yerleri (lig ayarı):** `services/roster_slots.py` Yahoo lig ayarları sayfasından (`/nba/{id}/settings`, `yahoo_web.parse_roster_settings`:
   "Roster Positions" + "IL-eligible statuses") okur: `{active (başlangıç + BN), il (IL/IL+/IR), positions, il_statuses}`; NA yerleri sayılmaz.
@@ -187,7 +187,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   dokunulmazlar verilmez). Kapasite (`rosterCapacity`, `lib/stats.ts`) = aktif yer (`opts.rosterSize` = `state.rosterLimit`) + IL'e konabilecek
   oyuncular (en fazla IL yeri; `ilEligible`: ESPN durumu ↔ ligin IL durumları); lig ayarı yoksa toplama katılmayanlar IL sayılır. Takas sonrası
   kapasite aşılırsa sadece takasın getirdiği fazlalık kadar en zayıf 6 oyuncudan bırakılır; boş yeri olan takım bırakmadan alır.
-  Kadrosu azalan, takas öncesi sayıya (kapasiteyi aşmadan) kadar en iyi 8 serbest oyuncudan ekler (`rosterBalance`; Takas Analizörü uyarısı da aynı hesap)
+  Kadrosu azalan, takas öncesi sayıya (kapasiteyi aşmadan) kadar en iyi 8 serbest oyuncudan ekler (`rosterBalance`; Takas Analizi uyarısı da aynı hesap)
   (2 eklenecekse en iyi 5'in ikilileri; en yüksek kazançlı ve pozisyonu geçen; `Suggestion.myDrops/myAdds/oppDrops/oppAdds`).
   Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
   (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
@@ -203,7 +203,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Sıra: benim puanım, sonra rakibin değer farkı. Kabul ihtimali = `σ(0.9·valueDelta + 0.3·rakip puanı + 0.2)`, %5–95
   (değer eşit → ~%55, −1 → ~%34, −2 → ~%17, +1 → ~%75).
   Aynı oyunculardan daha küçük bir takas en az aynı kazancı veriyorsa büyüğü elenir; bir oyuncu en fazla 3 öneride. Kapasitede sınırın sayısı (aktif yer) ve lig ayarındaki IL yerleri kullanılır. "Kadro sınırı uygula" açıksa lig sırası ve takımlar arası fark
-  (std) lig tablosu / Takas Analizörü gibi sınırla kırpılmış takım değerlerinden (`teamTotals`, `opts.punts`); takastaki takımın kendi değişimi kırpılmamış değerlerden.
+  (std) lig tablosu / Takas Analizi gibi sınırla kırpılmış takım değerlerinden (`teamTotals`, `opts.punts`); takastaki takımın kendi değişimi kırpılmamış değerlerden.
   Uzun süre sakatlar (`outForTrades`: `GP_MISSED_INJ` > `LONG_INJURY_GAMES`, ör. sezonu kapatan) takasa hiç katılmaz: verilmez, alınmaz,
   bırakılmaz, serbest oyuncu olarak eklenmez (toplama katılmadıkları için "bedava" dolgu/bırakılacak oyuncu gibi görünüyorlardı);
   elle Σ ✓ yapılan istisna. Dışarıda kalan kadro oyuncuları `SuggestResult.injuredOut`, arayüzde listelenir.

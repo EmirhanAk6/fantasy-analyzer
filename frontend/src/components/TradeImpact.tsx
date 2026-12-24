@@ -36,26 +36,23 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
 
   return (
     <div className="col-lg-6">
-      <div className={`card h-100 ${mine ? 'border-primary' : ''}`}>
-        <div className="card-header d-flex justify-content-between align-items-center">
-          <strong>{t.team}{mine && <span className="badge bg-primary ms-2">Benim</span>}</strong>
-          <span className="small text-secondary">Lig sırası (Z): <RankChange before={t.zRankBefore} after={t.zRankAfter} n={n} /></span>
-        </div>
-        <div className="card-body p-2">
-          <div className="d-flex justify-content-around text-center mb-2">
+      <div className={`fp-card h-100 ${mine ? 'fp-card-mine' : ''}`}>
+        <div className="p-3">
+          <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
             <div>
-              <div className="small text-secondary">Toplam Z</div>
-              <div className="fs-5">{t.before.z.toFixed(2)} → <strong>{t.after.z.toFixed(2)}</strong></div>
-              <div className={`small ${signCls(Math.abs(zDiff) < 0.005 ? null : zDiff > 0)}`}>{zDiff > 0 ? '+' : ''}{zDiff.toFixed(2)}</div>
+              <strong>{t.team}</strong>{mine && <span className="badge bg-primary ms-2">Benim</span>}
+              <div className="small text-secondary">
+                Lig sırası (Z) <RankChange before={t.zRankBefore} after={t.zRankAfter} n={n} />
+                {' · '}{t.before.players} → {t.after.players} oyuncu{sizeDiff !== 0 && ` (${sizeDiff > 0 ? '+' : ''}${sizeDiff})`}
+              </div>
             </div>
-            <div>
-              <div className="small text-secondary">Oyuncu</div>
-              <div className="fs-5">{t.before.players} → <strong>{t.after.players}</strong></div>
-              <div className="small text-secondary">{sizeDiff > 0 ? `+${sizeDiff}` : sizeDiff}</div>
+            <div className="text-end text-nowrap">
+              <div className="fp-display fs-3 lh-1 tabular"><span className="text-secondary">{t.before.z.toFixed(2)} →</span> {t.after.z.toFixed(2)}</div>
+              <div className={`small fw-semibold ${signCls(Math.abs(zDiff) < 0.005 ? null : zDiff > 0)}`}>{zDiff > 0 ? '+' : ''}{zDiff.toFixed(2)} toplam Z</div>
             </div>
           </div>
           {t.after.excluded > 0 && (
-            <div className="small text-secondary text-center mb-2">
+            <div className="small text-secondary mb-2">
               {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler)
               {t.after.dropped.length > 0 && <>; bunlardan {t.after.dropped.length} oyuncu kadro sınırı nedeniyle (✂){mode === 'ros' && t.after.dropped.some((d) => d.bridge > 0) ? ', sakat dönene kadar köprü olarak sayıldı' : ''}</>}.
             </div>
@@ -89,7 +86,7 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
             </div>
           )}
 
-          <table className="table table-sm text-center align-middle mb-2 small">
+          <table className="table table-sm text-center align-middle mb-2 small tabular">
             <thead>
               <tr>
                 <th className="text-start">Kat.</th>
@@ -104,7 +101,7 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
               {t.rows.map((r) => (
                 <tr key={r.cat} className={r.punted ? 'opacity-50' : ''}>
                   <td className="text-start fw-bold">{r.label}{r.punted && <small className="text-secondary"> (punt)</small>}</td>
-                  <td>{r.before}</td>
+                  <td className="text-secondary">{r.before}</td>
                   <td>{r.after}</td>
                   <td className={signCls(r.good)}>{r.diff}</td>
                   {hasLimitEffect && <td className="text-secondary">{r.limitEffect ?? '–'}</td>}
@@ -162,7 +159,7 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
   return (
     <div className="mt-4">
-      <h5 className="mb-1">📊 Takas Sonrası Takım Durumu</h5>
+      <h2 className="fs-4 mb-1">Takas sonrası takım durumu</h2>
       <p className="small text-secondary mb-2">
         Takım toplamları ({MODE_SHORT[mode]}) ve ligdeki sıralar; sıralar takastan sonra tüm lig yeniden hesaplanarak bulunur.
         Lig karşılaştırmasındaki seçimler geçerli: varsayılan olarak 3 maçtan fazla kaçıracak sakatlar takımın Z'sine, maç başı ve
