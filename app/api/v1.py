@@ -21,7 +21,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, public, schedule, votes
+from app.services import game_logs, leagues, matchups, public, schedule, trades, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
@@ -334,6 +334,16 @@ def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, p
     except Exception as e:
         raise HTTPException(502, str(e))
     return {"league_id": league_id, "week": data.get("week"), "source": data.get("source"), "items": data.get("matchups", [])}
+
+
+@router.get("/leagues/{league_id}/trades", response_model=schemas.TradeReport, tags=["ligler"])
+def league_trades(league_id: str = LEAGUE_ID):
+    """Takas karnesi: bu sezonun takasları ve oyuncuların takastan sonraki toplam istatistikleri (yeniden eskiye)."""
+    _check_league(league_id)
+    try:
+        return {"league_id": league_id, "items": trades.report(league_id)}
+    except Exception as e:
+        raise HTTPException(503 if public.enabled() else 502, f"Takaslar okunamadı: {str(e).splitlines()[0]}")
 
 
 # ---------- Geçmiş (veritabanı) ----------

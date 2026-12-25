@@ -373,3 +373,14 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .fp-pick-facts .fp-display { font-size: 1.5rem; line-height: 1; }
 .fp-pick-cat { padding: 3px 9px; border-radius: 8px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .fp-pick-prio { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+
+/* ---------- Takas karnesi ---------- */
+.fp-report-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 0 14px; align-items: start; }
+.fp-report { overflow: hidden; }
+.fp-report-head { border-radius: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; }
+.fp-report-head small { display: block; opacity: 0.75; }
+.fp-report-head strong { font-size: 1.1rem; }
+.fp-report-head .fp-display { font-size: 2.4rem; line-height: 1; white-space: nowrap; }
+.fp-report-head i { font-style: normal; opacity: 0.5; margin: 0 5px; }
+.fp-report-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px 18px 8px; }
+.fp-report-team { font-family: var(--fp-font); font-size: 0.95rem; letter-spacing: 0; margin: 0; overflow-wrap: anywhere; }
