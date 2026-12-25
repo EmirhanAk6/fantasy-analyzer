@@ -43,7 +43,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/services/schedule.py` – NBA sezon takvimi (`nba_stats.season_games`, maç başına `[tarih ABD Doğu, ev, deplasman, başlangıç UTC]`, 24 saat önbellek;
   yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
 - `app/services/trades.py` – takas karnesi: takaslar ve zamanları Yahoo işlem sayfasından (`yahoo_web.league_trades`, vetolar hariç; `at` UTC, `date` ABD Doğu günü),
-  lig başına `trades` kaydıyla yayına (okunamazsa yayındaki kayıt kalır); takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
+  lig başına `trades` kaydıyla yayına (okunamazsa yayındaki kayıt kalır); takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`;
+  Toplam / Ortalama anahtarı `fp.reportMode`, ortalama = oyuncuların maç başı değerlerinin toplamı; genel skor ve "önde" yazılmaz)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
