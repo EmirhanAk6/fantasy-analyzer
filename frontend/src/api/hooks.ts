@@ -7,7 +7,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, PollCheck, RuleTier, TeamList, VoteChoice, VoteRule, VoterMe,
+  PlayerList, Poll, PollCheck, RuleTier, Schedule, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -73,6 +73,16 @@ export const usePlayers = (leagueId: string, enabled = true) =>
     enabled,
     staleTime: 5 * 60_000,
     placeholderData: keepPreviousData,
+  })
+
+/** NBA maç takvimi (sezon boyunca neredeyse sabit) */
+export const useSchedule = (enabled = true) =>
+  useQuery({
+    queryKey: ['schedule'],
+    queryFn: () => apiGet<Schedule>('/schedule'),
+    enabled,
+    staleTime: 60 * 60_000,
+    retry: false,
   })
 
 export const useTeams = (leagueId: string) =>

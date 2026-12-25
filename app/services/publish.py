@@ -35,7 +35,7 @@ from app.config import (
 from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service
+from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service, schedule
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -108,6 +108,10 @@ def build_shared_payloads(include_history=False):
             payloads["season_games"] = game_logs.season_games(game_logs.season_box_scores(), table["PLAYER_ID"])
         except Exception as e:
             errors["season_games"] = str(e)
+    try:  # maç takvimi (ertelenen maçlar dışında değişmez)
+        payloads["schedule"] = schedule.season_schedule()
+    except Exception as e:
+        errors["schedule"] = str(e)
     if include_history and db.enabled():
         try:
             payloads["history:players"] = queries.all_player_history(PUBLISH_HISTORY_DAYS)

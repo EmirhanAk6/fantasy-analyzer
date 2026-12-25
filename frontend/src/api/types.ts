@@ -196,6 +196,10 @@ export interface PlayerInjuryHistory {
   items: InjuryHistoryItem[]
 }
 
+/** NBA normal sezon takvimi: [tarih (ABD Doğu, YYYY-AA-GG), ev, deplasman, başlangıç UTC ('' olabilir)] */
+export type ScheduleGame = [string, string, string, string]
+export interface Schedule { season: string; games: ScheduleGame[] }
+
 // ---------- Maç kayıtları ----------
 export interface GameLog {
   date: string

@@ -267,3 +267,33 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
   .fp-trade:not([data-tab='A']) .fp-trade-a, .fp-trade:not([data-tab='B']) .fp-trade-b, .fp-trade:not([data-tab='R']) .fp-trade-r { display: none; }
   .fp-trade-table small { display: block; margin-left: 0; }
 }
+
+/* ---------- Haftalık takvim ---------- */
+.fp-cal-seg button { white-space: nowrap; padding-inline: 0.9rem; }
+.fp-cal-stats { display: flex; flex-wrap: wrap; gap: 8px 28px; color: var(--bs-secondary-color); font-size: 0.9rem; }
+.fp-cal-stats > div { display: flex; align-items: baseline; gap: 6px; }
+.fp-cal-stats b { font-size: 1.8rem; line-height: 1; color: var(--bs-body-color); }
+.fp-cal { text-align: center; vertical-align: middle; font-variant-numeric: tabular-nums; min-width: 760px; }
+.fp-cal > :not(caption) > * > * { padding: 7px 6px; }
+.fp-cal thead th { font-size: 0.82rem; font-weight: 600; }
+.fp-cal thead small { display: block; font-weight: 400; color: var(--bs-secondary-color); }
+.fp-cal .fp-cal-name { position: sticky; left: 0; z-index: 1; background: var(--fp-surface); text-align: left; padding-left: 14px; font-weight: 600; width: 230px; max-width: 230px; }
+.fp-cal-name button { display: flex; align-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.fp-cal-name button > span { min-width: 0; }
+.fp-cal-name small { font-weight: 400; color: var(--bs-secondary-color); }
+.fp-cal .today { background: var(--fp-accent-soft); }
+.fp-cal-sum > * { font-weight: 600; font-size: 0.85rem; }
+.fp-cal-dim { opacity: 0.6; }
+.fp-cal > tbody > .fp-cal-mine > * { background: var(--fp-accent-soft); }
+.fp-cal-off { color: var(--fp-track); }
+.fp-cal-game { display: inline-flex; flex-direction: column; min-width: 50px; padding: 4px 6px; border-radius: 8px; background: var(--bs-tertiary-bg); font-size: 0.82rem; font-weight: 600; line-height: 1.15; border: 1px solid transparent; }
+.fp-cal-game i { font-style: normal; font-size: 0.64rem; font-weight: 600; color: var(--fp-bad); }
+.fp-cal-game.done { opacity: 0.5; }
+.fp-cal-game.bench { background: transparent; border: 1px dashed var(--bs-secondary-color); }
+.fp-cal-game.out { background: transparent; text-decoration: line-through; color: var(--bs-secondary-color); }
+@media (max-width: 767.98px) {
+  .fp-cal { min-width: 620px; }
+  .fp-cal .fp-cal-name { width: 138px; max-width: 138px; padding-left: 10px; font-size: 0.85rem; }
+  .fp-cal-name img, .fp-cal-name .rounded-circle { display: none !important; }
+  .fp-cal-seg { flex: 1 1 100%; }
+}
