@@ -194,7 +194,7 @@ export default function App() {
         )}
 
         {view === 'trade' && (
-          <TradeView key={`trade-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+          <TradeView key={`trade-${leagueId}`} leagueName={leagueName} players={allPlayers} loading={players.isLoading} error={players.error}
             myTeamName={league?.my_team_name ?? null} />
         )}
 
@@ -210,7 +210,7 @@ export default function App() {
 
         {(view === 'vote' || view === 'admin') && (
           !voteEnabled ? <Alert kind="info">Bu ligde takas oylaması kapalı.</Alert>
-            : view === 'vote' ? <VoteView token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
+            : view === 'vote' ? <VoteView leagueName={leagueName} token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
             : <AdminView leagueId={leagueId} />
         )}
 
