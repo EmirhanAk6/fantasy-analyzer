@@ -15,7 +15,7 @@ from app.db.models import FantasyTeam, InjuryReport, League, Matchup, Player, Pl
 from app.db.upsert import upsert
 from app.services import leagues, matchups
 from app.services.players import attach_owners, build_player_table, to_records
-from app.services.rosters import default_league_id, load_rosters
+from app.services.rosters import LIVE_SOURCES, default_league_id, load_rosters
 from app.services.season import current_season
 from app.services.teams import team_summaries
 
@@ -72,8 +72,8 @@ def _save_players(df, today):
 
 def _save_league(league_id, league_info, df, today):
     rosters, source = load_rosters(league_id)
-    if source == "database":
-        return {"teams": 0, "skipped": "kadrolar zaten veritabanından geldi"}
+    if source not in LIVE_SOURCES:  # yedek kaynak eski olabilir: bugünün kadrosu diye yazılmaz
+        return {"teams": 0, "skipped": f"kadrolar Yahoo'dan okunamadı (yedek kaynak: {source})"}
     owned, _ = attach_owners(df.copy(), rosters)
     totals = {row["TEAM"]: row for row in team_summaries(owned, rosters)}
     with db.session_scope() as s:

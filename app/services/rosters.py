@@ -22,6 +22,7 @@ from app.services.cache import TTLCache
 from app.sources import yahoo_web
 from app.sources.yahoo_league import YahooLeague
 
+LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _league = {"obj": None}
 _league_lock = threading.Lock()
 _api_state = {"disabled_until": 0, "error": None}

@@ -94,7 +94,7 @@ SCHEDULE = pd.DataFrame([
 def client(monkeypatch, tmp_path):
     import copy
 
-    from app.services import availability, game_logs, injuries, leagues, matchups, players, rosters
+    from app.services import availability, game_logs, injuries, leagues, matchups, players, rosters, trades
     from app.sources import espn, nba_stats, yahoo_redzone, yahoo_web
 
     def fake_player_stats(season, per_mode="PerGame", date_from=None, date_to=None):
@@ -115,6 +115,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: pd.DataFrame(columns=nba_stats.BOX_COLS))
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
     monkeypatch.setattr(yahoo_web, "league_rosters", lambda lid: copy.deepcopy(ROSTERS))
+    monkeypatch.setattr(yahoo_web, "league_trades", lambda lid, year: [])
+    trades._cache.clear()
     monkeypatch.setattr(yahoo_web, "my_leagues", lambda: [{"id": "123", "name": "Lig", "my_team_id": "1", "my_team_name": "Team 0"}])
     monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
     monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: True)

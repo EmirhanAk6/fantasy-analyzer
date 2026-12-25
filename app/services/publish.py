@@ -37,7 +37,7 @@ from app.db import requests as lreq
 from app.db import session as db
 from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service, schedule, trades
 from app.services.players import build_player_table, to_records
-from app.services.rosters import load_rosters
+from app.services.rosters import LIVE_SOURCES, load_rosters
 from app.services.season import current_season
 from app.sources import yahoo_web
 
@@ -47,7 +47,6 @@ _state = {"history_at": 0.0, "last": None}
 _slots_at = {}  # league_id -> kadro yerlerinin son okunduğu an
 PAST_WEEKS_PER_RUN = 3  # bir gönderim turunda lig başına en fazla çekilecek geçmiş hafta
 _missing = {"count": {}, "skip_until": {}}  # Yahoo'da bulunamayan (404) ligler: art arda sayı, atlanma süresi
-LIVE_SOURCES = ("yahoo_api", "yahoo_web")  # diğer kaynaklar (dosya, veritabanı) eski veridir
 _run_lock = threading.Lock()  # tam gönderim ve istek işleme aynı anda çalışmaz
 
 
@@ -155,7 +154,7 @@ def build_payloads(league_id, existing_keys=(), featured=False):
         except Exception as e:
             print(f"⚠️  Lig {league_id} kadro yerleri okunamadı: {e}")
 
-    try:  # takas karnesi (yerel veritabanındaki günlük kadro kayıtlarından); hata lig kontrolünü tetiklemesin
+    try:  # takas karnesi (Yahoo işlem sayfasından); okunamazsa yayındaki kayıt kalır, hata lig kontrolünü tetiklemesin
         found = trades.find_trades(league_id)
         if found or "trades" in existing_keys:
             payloads["trades"] = found
