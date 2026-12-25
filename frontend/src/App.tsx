@@ -17,6 +17,7 @@ import { useUrlLeague } from './urlLeague'
 import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
+import { PickupView } from './views/PickupView'
 import { ScheduleView } from './views/ScheduleView'
 import { StartView } from './views/StartView'
 import { TradeHeader, TradeView } from './views/TradeView'
@@ -68,7 +69,8 @@ export default function App() {
   const weekly = view === 'matchups' || view === 'compare'
   const matchups = useMatchups(ready ? leagueId : '', week, weekly)
   // Güncel hafta (tahmin sadece onun için): hafta elle güncel haftanın numarasına getirilse de tanınır
-  const currentWeek = useMatchups(ready ? leagueId : '', '', weekly).data?.week ?? null
+  const thisWeek = useMatchups(ready ? leagueId : '', '', weekly || view === 'pickup')
+  const currentWeek = thisWeek.data?.week ?? null
   const isCurrent = !week || week === currentWeek
   // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde
   const voteEnabled = !!leagueId && !!config.data?.vote_league_ids?.includes(leagueId)
@@ -191,10 +193,10 @@ export default function App() {
           </Alert>
         )}
 
-        {(view === 'players' || view === 'schedule' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {(view === 'players' || view === 'schedule' || view === 'suggest' || view === 'pickup' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'trade' && <TradeHeader />}
         {/* Yan yana bileşenlerin key'i farklı olmalı: aynı key (leagueId) React'in eski satırı silmeyip çoğaltmasına yol açıyordu */}
-        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
+        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || view === 'pickup' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
         {view === 'schedule' && (
@@ -210,6 +212,11 @@ export default function App() {
         {view === 'suggest' && (
           <TradeSuggestView data={players.data} loading={players.isLoading} error={players.error}
             myTeamName={league?.my_team_name ?? null} />
+        )}
+
+        {view === 'pickup' && (
+          <PickupView key={`pickup-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+            matchups={thisWeek.data} leagueId={leagueId} myTeamName={league?.my_team_name ?? null} />
         )}
 
         {(view === 'vote' || view === 'admin') && (

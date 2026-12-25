@@ -2,7 +2,7 @@
 // Kalan maç başı değer = kalan sezon tahmininin maç başı hâli (sezon + son 15 gün harmanı). Oynama ihtimali geçmişten (AV_*).
 import type { Cat, MatchupTeam, Player } from '../api/types'
 import { numVal, type Result } from './matchups'
-import { weekPlan, type TeamSchedule } from './schedule'
+import { weekPlan, type ActiveOn, type TeamSchedule } from './schedule'
 import { isPct, isRatio, lowerIsBetter, RATIO, statVal } from './stats'
 
 /** Yahoo eşleşme sütunu → iç kategori adı (backend `config.YAHOO_CATS`) */
@@ -32,8 +32,8 @@ function rate(p: Player, key: string): number {
 }
 
 /** Kalan maçların sayaç toplamları (ortalama ve varyans). */
-function remaining(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[], keys: string[]) {
-  const plan = weekPlan(roster, sched, days, slots, now, cats)
+function remaining(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[], keys: string[], active?: ActiveOn) {
+  const plan = weekPlan(roster, sched, days, slots, now, cats, active)
   const out = new Map<string, Dist>(keys.map((k) => [k, { mean: 0, var: 0 }]))
   const played = new Map<string, number>(keys.map((k) => [k, 0]))  // geçen günlerin tahmini hacmi (deneme sayısı bilinmiyorsa)
   const seen = new Set<number>()
@@ -76,10 +76,11 @@ export function currentRatio(stats: Record<string, string | null>, made: string,
 
 export function projectTeam(
   team: MatchupTeam, roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, catNames: string[],
+  active?: ActiveOn,
 ): TeamProjection {
   const cats = catNames.map(catOf).filter((c): c is Cat => !!c)
   const keys = [...new Set(cats.flatMap((c) => RATIO[c] ?? [c]))]
-  const { out, played, gamesLeft } = remaining(roster, sched, days, slots, now, cats, keys)
+  const { out, played, gamesLeft } = remaining(roster, sched, days, slots, now, cats, keys, active)
   const res: TeamProjection = { cats: {}, gamesLeft }
   for (const name of catNames) {
     const cat = catOf(name)
