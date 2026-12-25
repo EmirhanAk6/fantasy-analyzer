@@ -109,6 +109,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)
 - Arayüz geliştirme: sunucu açıkken `cd frontend && npm run dev` → http://localhost:5173 (`/api` 8000'e yönlenir)
 - Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
+- Dal deneme (canlıya dokunmadan): `dene.bat` / `python -m app.dene` → yerel DB'nin kopyası (`fantazi_dene`), yayın hedefi de o; panel 8001, site 8002
 - Geliştirirken: aynı komuta `--reload` ekle. `baslat.bat` reload kullanmaz; backend kodu değişince sunucu yeniden başlatılmalı.
 - Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
 - Test: `python -m pytest` ve `cd frontend && npm test` (tip kontrolü: `npm run typecheck`)
