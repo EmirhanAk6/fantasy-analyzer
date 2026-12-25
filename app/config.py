@@ -153,6 +153,8 @@ VOTE_REASON_MAX = 280                  # gerekçe uzunluğu
 VOTE_TOKEN_BYTES = 24                  # kişisel link anahtarı (base64url ~32 karakter)
 VOTE_MAX_OPEN_POLLS = 20               # aynı anda en fazla açık oylama
 VOTE_SNAPSHOT_MAX_BYTES = 200_000      # oylama açılırken gönderilen anlık görüntü sınırı
+NOTIFY_CLOSING_HOURS = 3               # Telegram: oylama bitmeden kaç saat önce hatırlatılsın
+NOTIFY_CODE_MINUTES = 30               # Telegram bağlama kodunun geçerlilik süresi
 VOTE_ADMIN_FAIL_LIMIT = 10             # bir adresten saatte en fazla hatalı yönetici anahtarı
 
 
@@ -188,6 +190,11 @@ def vote_league_ids():
 
 
 @cache
+def site_url():
+    """Yayındaki sitenin adresi (Telegram mesajlarındaki bağlantı). SITE_URL ile değiştirilir."""
+    return (get_env("SITE_URL") or "https://fantasy-analyzer-z6hs.onrender.com").strip().rstrip("/")
+
+
 def admin_key():
     """Oylama yöneticisi anahtarı (ADMIN_KEY). Boşsa yönetici uçları kapalıdır."""
     return (get_env("ADMIN_KEY") or "").strip()

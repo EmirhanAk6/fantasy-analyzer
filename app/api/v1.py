@@ -21,7 +21,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, public, schedule, trades, votes
+from app.services import game_logs, leagues, matchups, notify, public, schedule, trades, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
@@ -443,6 +443,23 @@ def vote_me(x_vote_token: str | None = Header(None), x_device_id: str | None = H
     """Kişisel linkin sahibi ve ligin oylamaları (açıkken sonuçlar gizli). İlk açılışta link bu cihaza bağlanır."""
     me = _voter(x_vote_token, x_device_id)
     return {**me, "polls": _vote_call(votes.list_polls, me["league_id"], me)}
+
+
+@router.get("/vote/telegram", response_model=schemas.TelegramStatus, tags=["oylama"])
+def telegram_status(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Telegram bildirimleri kurulu mu, bu üye bağlı mı."""
+    return _vote_call(notify.status, _voter(x_vote_token, x_device_id))
+
+
+@router.post("/vote/telegram", response_model=schemas.TelegramUrl, tags=["oylama"])
+def telegram_connect(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Bota bağlanma adresi (tek kullanımlık, 30 dakika geçerli)."""
+    return _vote_call(notify.create_link, _voter(x_vote_token, x_device_id))
+
+
+@router.post("/vote/telegram/unlink", response_model=schemas.TelegramStatus, tags=["oylama"])
+def telegram_unlink(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    return _vote_call(notify.unlink, _voter(x_vote_token, x_device_id))
 
 
 @router.get("/polls/{poll_id}", response_model=schemas.Poll, tags=["oylama"])

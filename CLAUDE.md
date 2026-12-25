@@ -44,6 +44,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
 - `app/services/trades.py` – takas karnesi: takaslar günlük kadro kayıtlarından (art arda iki kayıtta karşılıklı oyuncu geçişi), lig başına `trades`
   kaydıyla yayına; takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
+- `app/services/notify.py` – Telegram bildirimleri (`sources/telegram.py`, `TELEGRAM_BOT_TOKEN` sadece bilgisayarda; tablolar `telegram_links`, `notify_state`).
+  Site sadece bağlama kodu üretir; mesajları yayıncı döngüsü gönderir (oylama 20 sn'de bir, sakatlık 15 dk'da bir)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -130,6 +132,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `GAME_LOG_SEASON_LIMIT`). Yayında 10'a kadar `game_logs`, üstü `season_games` kaydından (yoksa `game_logs`'a düşer)
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
+  `GET|POST /api/v1/vote/telegram`, `POST /api/v1/vote/telegram/unlink`,
   yönetici (`POST /admin/polls` gövdesinde `duration_hours`; yönetici yanıtlarında `turnout`): `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
   `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan),
   `GET /api/v1/admin/polls/{id}/check?league_id=` → şimdi bitse geçer mi (`passes`, sayılar yok; açık değilse 409)

@@ -212,6 +212,7 @@ def go_public(target, monkeypatch):
         monkeypatch.setattr(security, "public_league_id", lambda: "123")
         db.set_engine(target)
         public.clear_cache()
+        security._hits.clear()  # istek sınırı testler arasında birikmesin
         from app.main import app
         return TestClient(app)  # şifre yok
 

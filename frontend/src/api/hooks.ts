@@ -7,7 +7,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VoteChoice, VoteRule, VoterMe,
+  PlayerList, Poll, PollCheck, RuleTier, Schedule, TelegramStatus, TradeItem, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -163,6 +163,17 @@ export const useVoterMe = (token: string | null) =>
     refetchInterval: POLL_REFRESH_MS,
     retry: false,
   })
+
+/** Telegram bildirimleri: kurulu mu, bu üye bağlı mı. Bağlanırken (watch) sık sorulur. */
+export const useTelegram = (token: string, watch: boolean) =>
+  useQuery({
+    queryKey: ['telegram', token],
+    queryFn: () => apiGet<TelegramStatus>('/vote/telegram', {}, voteHeaders(token)),
+    refetchInterval: (q) => (watch && !q.state.data?.linked ? 5000 : false),
+    retry: false,
+  })
+export const connectTelegram = (token: string) => apiPost<{ url: string }>('/vote/telegram', {}, voteHeaders(token))
+export const unlinkTelegram = (token: string) => apiPost<TelegramStatus>('/vote/telegram/unlink', {}, voteHeaders(token))
 
 export const usePoll = (pollId: number | null, token: string | null) =>
   useQuery({

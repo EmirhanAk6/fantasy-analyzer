@@ -5,6 +5,7 @@ import { ApiError } from '../api/client'
 import { castVote, usePoll, useVoterMe } from '../api/hooks'
 import type { Player, Poll, VoteChoice } from '../api/types'
 import { Alert } from '../components/Badges'
+import { TelegramCard } from '../components/TelegramCard'
 import { PollCard, PollStatusBadge } from '../components/PollCard'
 import { readStorage, writeStorage } from '../lib/storage'
 import { timeLeft } from '../lib/vote'
@@ -81,6 +82,8 @@ export function VoteView({ token, setToken, leagueId, players, leagueName }: {
       <p className="text-secondary">
         {data.team_name} · {waiting ? `${waiting} oylama oyunu bekliyor.` : open.length ? 'Açık oylamalarda oyunu verdin.' : 'Şu an açık oylama yok.'}
       </p>
+
+      <TelegramCard token={token} />
 
       {open.map((p) => <PollItem leagueName={leagueName} key={p.id} summary={p} token={token} players={players} defaultOpen />)}
 
