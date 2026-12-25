@@ -7,6 +7,8 @@ Ayrıştırma sınıf adlarına değil içeriğe dayanır: kategori başlıklar�
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from bs4 import BeautifulSoup
@@ -304,6 +306,77 @@ def league_rosters(league_id):
         }
         for tid, info in sorted(teams.items(), key=lambda x: int(x[0]))
     }
+
+
+TRADES_PER_PAGE = 25
+MAX_TRADE_PAGES = 20
+PAGE_TZ_RE = re.compile(r'timezone"?\s*:\s*"([A-Za-z_]+(?:\\?/[A-Za-z_+\-0-9]+)+)"')
+
+
+def _trade_time(text, season_year, tz):
+    """"Nov 23, 11:27 pm" → zaman (sayfada yıl yok: ekim ve sonrası sezonun ilk yılı)."""
+    t = datetime.strptime(f"2000 {_clean(text)}", "%Y %b %d, %I:%M %p")
+    t = t.replace(year=season_year if t.month >= 10 else season_year + 1)
+    return t.replace(tzinfo=tz) if tz else t.astimezone()
+
+
+def parse_trades(html, league_id, season_year):
+    """İşlem sayfasından (takas filtresi) gerçekleşen takaslar ve sayfadaki işlem sayısı (vetolar dahil):
+    ([{at, sides: [{team_key, team_name, gets: [oyuncu]}, ×2]}], sayı).
+
+    Her takas, ilk hücresi rowspan=2 olan iki satırdır; satırda bir takımın aldığı oyuncular, "Traded to" (veto: "Vetoed
+    Trade to"), takım ve zaman yazar. Zaman hesabın saat dilimindedir; dilim sayfadaki ayarlardan okunur, yoksa bilgisayarınki."""
+    soup = BeautifulSoup(html, "html.parser")
+    table = soup.select_one("table.Tst-transaction-table")
+    if table is None:
+        if "Traded to" in html or "transactions" not in html:
+            raise RuntimeError("Yahoo işlem sayfası okunamadı (sayfa düzeni değişmiş olabilir).")
+        return [], 0
+    m = PAGE_TZ_RE.search(html)
+    tz = ZoneInfo(m.group(1).replace("\\", "")) if m else None
+    team_re = re.compile(rf"/nba/{league_id}/(\d+)/?$")
+
+    groups = []
+    for tr in table.find_all("tr"):
+        first = tr.find("td")
+        if first is None:
+            continue
+        if first.get("rowspan") or not groups:
+            groups.append([])
+        groups[-1].append(tr)
+
+    out = []
+    for rows in groups:
+        sides, at = [], None
+        for tr in rows:
+            if not any(_clean(td.get_text()).lower() == "traded to" for td in tr.find_all("td")):
+                continue
+            team = next((a for a in tr.find_all("a", href=True)
+                         if team_re.search(a["href"].split("?")[0]) and _clean(a.get_text())), None)
+            stamp = tr.select_one(".F-timestamp")
+            gets = [_clean(a.get_text()) for a in tr.find_all("a", href=re.compile(r"/nba/players/\d+/?$"))]
+            if team is None or stamp is None:
+                raise RuntimeError("Yahoo işlem sayfasında takas satırı okunamadı (sayfa düzeni değişmiş olabilir).")
+            at = _trade_time(stamp.get_text(), season_year, tz)
+            sides.append({"team_key": team_re.search(team["href"].split("?")[0]).group(1),
+                          "team_name": _clean(team.get_text()), "gets": [p for p in gets if p]})
+        if len(sides) == 2:
+            out.append({"at": at, "sides": sides})
+        elif sides:
+            print(f"⚠️  Lig {league_id}: {len(sides)} taraflı takas atlandı.")
+    return out, len(groups)
+
+
+def league_trades(league_id, season_year):
+    """Ligin bu sezon gerçekleşen tüm takasları (işlem sayfası, sayfa başına 25 işlem)."""
+    s, out = session(), []
+    for page in range(MAX_TRADE_PAGES):
+        html = get_html(s, f"{BASE}/nba/{league_id}/transactions?transactionsfilter=trade&count={page * TRADES_PER_PAGE}")
+        found, n = parse_trades(html, league_id, season_year)
+        out += found
+        if n < TRADES_PER_PAGE:
+            break
+    return out
 
 
 def detect_week(html):

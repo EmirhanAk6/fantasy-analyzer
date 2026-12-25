@@ -41,4 +41,8 @@ export function judge(t: TradeItem, cats: Cat[]): TradeVerdict {
   return { rows, winsA, winsB, gamesA, gamesB, winner: early ? 'early' : winsA > winsB ? 'a' : winsB > winsA ? 'b' : 'tie' }
 }
 
+/** Takas günü ziyaretçinin saatiyle, Yahoo'daki gibi (ör. "23 Kasım"); takas anı yoksa kayıttaki gün */
+export const tradeDay = (t: Pick<TradeItem, 'date' | 'at'>, timeZone?: string) =>
+  new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', timeZone: t.at ? timeZone : 'UTC' }).format(new Date(t.at ?? `${t.date}T12:00:00Z`))
+
 export const fmtTotal = (v: number | null, cat: Cat) => (v === null ? '-' : isPct(cat) ? `${(v * 100).toFixed(1)}%` : cat === 'ATO' ? v.toFixed(2) : String(Math.round(v)))

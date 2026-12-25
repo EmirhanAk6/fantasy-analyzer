@@ -42,8 +42,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
 - `app/services/schedule.py` – NBA sezon takvimi (`nba_stats.season_games`, maç başına `[tarih ABD Doğu, ev, deplasman, başlangıç UTC]`, 24 saat önbellek;
   yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
-- `app/services/trades.py` – takas karnesi: takaslar günlük kadro kayıtlarından (art arda iki kayıtta karşılıklı oyuncu geçişi), lig başına `trades`
-  kaydıyla yayına; takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
+- `app/services/trades.py` – takas karnesi: takaslar ve zamanları Yahoo işlem sayfasından (`yahoo_web.league_trades`, vetolar hariç; `at` UTC, `date` ABD Doğu günü),
+  lig başına `trades` kaydıyla yayına (okunamazsa yayındaki kayıt kalır); takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -248,7 +248,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (kaybeden, çalan), `F` faul (`F`) / top kaybı (`T`) / takım ihlali (`V`). Maç günü = akış zaman damgası (Pasifik) − 3 saat.
   Tanınmayan satırlar sayılmaz, konsola yazdırılır.
 - **Önbellekler (bellekte):** istatistik 10 dk, sakatlık 30 dk, kadro 5 dk, eşleşme 2 dk, lig listesi 10 dk.
-- **Kayıt (snapshot):** Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
+- **Kayıt (snapshot):** Kadro sadece Yahoo'dan okunduysa yazılır (yedek kaynak eski olabilir). Günde bir satır; aynı gün tekrar çalışırsa güncellenir (upsert). Bölümler ayrı işlemdir, biri hata verirse diğerleri kaydedilir.
   Takım kimliği `(league_id, yahoo_team_id)`; isim değişse de geçmiş korunur. Eşleşmeler hafta boyunca güncellenir.
 - **Takas oylaması (`services/votes.py`):** Kişisel link anahtarının sadece SHA-256 özeti saklanır. Oylamayı yönetici (`ADMIN_KEY`) açar;
   seçmenler açılışta sabitlenir (ligdeki takımlar, takasın iki tarafı hariç). Takım kimliği Yahoo takım numarası (`team_id` ya da

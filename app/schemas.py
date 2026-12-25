@@ -374,7 +374,8 @@ class TradeSide(BaseModel):
 
 
 class TradeItem(BaseModel):
-    date: str
+    date: str = Field(description="Takas günü (ABD Doğu)")
+    at: str | None = Field(None, description="Takas anı (UTC); eski yayın kayıtlarında yok")
     a: TradeSide
     b: TradeSide
 
