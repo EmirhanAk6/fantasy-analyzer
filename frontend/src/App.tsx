@@ -85,6 +85,9 @@ export default function App() {
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
   const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
+  const matchupsY = useRef<number | null>(null)
+  const [fromMatchups, setFromMatchups] = useState(false)
+  const openCompare = () => { matchupsY.current = window.scrollY; setFromMatchups(true) }
   const initialTab = useRef(window.location.hash.slice(1))
   // State (ref değil): kaydetme, geri dönülen yer adrese yazıldıktan sonraki çizimde başlar; önce yapılırsa son yeri siler
   const [placeReady, setPlaceReady] = useState(false)
@@ -111,7 +114,15 @@ export default function App() {
   }, [placeReady, isPublic, urlLeague, leagueId, view, setLastPlace])
 
   useEffect(() => {
-    const onHash = () => { setView(viewFromHash()); window.scrollTo(0, 0) }
+    const onHash = () => {
+      const next = viewFromHash()
+      setView(next)
+      // "Ayrıntılı karşılaştır"dan dönünce eşleşme listesinde kalınan yere gelinir
+      const y = next === 'matchups' ? matchupsY.current : null
+      if (next !== 'compare') { matchupsY.current = null; setFromMatchups(false) }
+      if (y === null) window.scrollTo(0, 0)
+      else requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)))
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -222,9 +233,9 @@ export default function App() {
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}
                 updatedAt={isPublic ? 0 : matchups.dataUpdatedAt} submitText={isPublic ? 'Göster' : 'Yenile'} onRefresh={() => matchups.refetch()} />
-              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} players={allPlayers}
+              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} players={allPlayers} onCompare={openCompare}
                 leagueId={leagueId} isCurrent={isCurrent} myTeamId={league?.my_team_id ?? null} />}
-              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} players={allPlayers} isCurrent={isCurrent} />}
+              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} players={allPlayers} isCurrent={isCurrent} showBack={fromMatchups} />}
             </>
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}
