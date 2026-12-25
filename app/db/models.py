@@ -1,7 +1,7 @@
 """Tablolar. Şema değişince: alembic revision --autogenerate -m "açıklama" ve alembic upgrade head."""
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import JSON, BigInteger, Date, DateTime, Float, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -217,3 +217,23 @@ class VoteSetting(Base):
     league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
     approval_rule: Mapped[list] = mapped_column(JSONType)  # [{min_votes, approvals}], min_votes büyükten küçüğe
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
+class TelegramLink(Base):
+    """Takım yöneticisinin Telegram sohbeti. Bağlama kodu tek kullanımlıktır, sadece özeti saklanır."""
+    __tablename__ = "telegram_links"
+
+    league_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    team_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    chat_id: Mapped[int | None] = mapped_column(BigInteger)
+    linked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    code_hash: Mapped[str | None] = mapped_column(String(64), unique=True)
+    code_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class NotifyState(Base):
+    """Bildirim durumu: gönderilenler (tekrar gitmesin), son sakatlık durumu, bot adı (services/notify.py)."""
+    __tablename__ = "notify_state"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    value: Mapped[dict | list | str | int | bool] = mapped_column(JSONType)

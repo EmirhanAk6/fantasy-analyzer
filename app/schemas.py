@@ -384,6 +384,15 @@ class TradeReport(BaseModel):
     items: list[TradeItem]
 
 
+class TelegramStatus(BaseModel):
+    available: bool
+    linked: bool
+
+
+class TelegramUrl(BaseModel):
+    url: str
+
+
 class VoteIn(BaseModel):
     vote: Literal["approve", "veto"]
     reason: str | None = Field(None, max_length=280)

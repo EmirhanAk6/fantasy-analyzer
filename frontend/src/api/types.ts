@@ -306,6 +306,8 @@ export interface VoterMe {
   polls: Poll[]
 }
 
+export interface TelegramStatus { available: boolean; linked: boolean }
+
 export interface Manager {
   team_key: string
   team_name: string

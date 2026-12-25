@@ -22,6 +22,7 @@ panel o ligle açılır (`?lig=ID`). Sadece herkese açık (public) ligler açı
 - **Takas karnesi:** gerçekleşen takasların bugüne kadarki sonucu, iki tarafın aldığı oyuncuların toplamlarıyla
 - **Paylaşım kartı:** takası ya da biten oylamanın sonucunu tek görsel olarak paylaşma
 - **Takas oylaması:** lig üyelerine kişisel linkler, gizli oy, kademeli geçme kuralı, yönetim paneli
+- **Telegram bildirimleri:** oylama açılınca, süresi dolarken, bitince ve oyuncun sakatlanınca
 - Açık/koyu tema, telefon ve masaüstü için ayrı yerleşim
 
 ## Mimari

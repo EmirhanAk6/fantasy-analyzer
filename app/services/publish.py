@@ -35,7 +35,7 @@ from app.config import (
 from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service, schedule, trades
+from app.services import game_logs, leagues, matchups, notify, roster_slots, rosters as roster_service, schedule, trades
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -438,6 +438,18 @@ class PublishScheduler:
                           + (f", hatalar: {res['errors']}" if res["errors"] else ""))
                 except Exception as e:
                     print(f"⚠️  Yayına gönderilemedi: {e}")
+                if notify.enabled():
+                    try:
+                        notify.check_injuries(_target_engine())
+                    except Exception as e:
+                        print(f"⚠️  Sakatlık bildirimleri kontrol edilemedi: {e}")
+            if notify.enabled():
+                try:
+                    n = notify.run(_target_engine())
+                    if n:
+                        print(f"🔔 Telegram: {n} bildirim gönderildi")
+                except Exception as e:
+                    print(f"⚠️  Telegram bildirimleri işlenemedi: {e}")
             # Ziyaretçilerin açtığı ligler beklemesin: kuyruğa sık bakılır (tek küçük sorgu)
             try:
                 for league_id, status in process_requests():
