@@ -19,6 +19,7 @@ panel o ligle açılır (`?lig=ID`). Sadece herkese açık (public) ligler açı
 - **Takas analizi:** A/B karşılaştırması, takas sonrası takımın lig durumu
 - **Takas önerileri:** kategori önceliklerine (Öncelikli / Normal / Punt) göre 1-1 … 3-3 takaslar, rakip için değer dengesi ve kabul ihtimali
 - **Serbest oyuncu:** bu hafta ya da gelecek hafta için "X'i bırak, Y'yi al" önerileri, maç farkı ve kategori kazanma ihtimallerine etkisi
+- **Paylaşım kartı:** takası ya da biten oylamanın sonucunu tek görsel olarak paylaşma
 - **Takas oylaması:** lig üyelerine kişisel linkler, gizli oy, kademeli geçme kuralı, yönetim paneli
 - Açık/koyu tema, telefon ve masaüstü için ayrı yerleşim
 

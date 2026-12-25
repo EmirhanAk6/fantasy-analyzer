@@ -9,7 +9,9 @@ import {
 } from '../lib/vote'
 import { GameLogTable } from './GameLog'
 import { HeatStrip } from './HeatStrip'
+import { pollCard } from '../lib/shareCard'
 import { PlayerPhoto } from './PlayerPhoto'
+import { ShareButton } from './ShareButton'
 
 const STATUS: Record<Poll['status'], [string, string]> = {
   open: ['Oylama sürüyor', 'text-bg-warning'],
@@ -377,17 +379,19 @@ function Scoreboard({ poll }: { poll: Poll }) {
 
 /** Oylama: tabela, görünüm seçici, paket karşılaştırması, oyuncular (maç kayıtları), sakatlık, lig sırası, oy / sonuç.
  *  Telefonda bölümler sekmeli (Paket / Oyuncular / Sakatlık), masaüstünde hepsi alt alta. */
-export function PollCard({ poll, players, onVote }: {
-  poll: Poll; players: Player[]; onVote?: (v: VoteChoice, reason: string) => Promise<void>
+export function PollCard({ poll, players, onVote, leagueName }: {
+  leagueName: string; poll: Poll; players: Player[]; onVote?: (v: VoteChoice, reason: string) => Promise<void>
 }) {
   const [mode, setMode] = useState<SnapMode>('avg')
   const [section, setSection] = useState<Section>('package')
   const snap = poll.snapshot as Snapshot | undefined
   const current = new Map(players.map((p) => [p.PLAYER_ID, p]))
+  const card = pollCard(leagueName, poll)
   const show = (s: Section) => `${section === s ? '' : 'd-none'} d-md-block`
   return (
     <div className="fp-card p-3 p-md-4 mb-4">
       <Scoreboard poll={poll} />
+      {card && <ShareButton model={card} className="mb-3" />}
       {snap?.sides ? (
         <>
           <div className="d-flex flex-wrap gap-2 align-items-center mb-3">

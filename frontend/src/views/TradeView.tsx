@@ -6,10 +6,12 @@ import { ModeToggle } from '../components/Filters'
 import { InclusionToggle } from '../components/Inclusion'
 import { OpenPollButton } from '../components/OpenPollButton'
 import { PlayerPhoto } from '../components/PlayerPhoto'
+import { ShareButton } from '../components/ShareButton'
 import { TradeImpact } from '../components/TradeImpact'
 import {
   CAT_LABEL, countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories,
 } from '../lib/stats'
+import { tradeCard } from '../lib/shareCard'
 import { useAppState } from '../state'
 
 type Side = 'A' | 'B'
@@ -98,7 +100,8 @@ function RosterPanel({ side, players, team, picked, otherTeam, myTeamName }: {
 }
 
 /** Takas analizi sayfası (#takas-analizi): iki kadro, ortada canlı karşılaştırma, altta takas sonrası takım durumu. */
-export function TradeView({ players, loading, error, myTeamName }: {
+export function TradeView({ players, loading, error, myTeamName, leagueName }: {
+  leagueName: string
   players: Player[]; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
   const { tradeA, tradeB, giveTo, tradeTeams, setTradeTeam, statMode: mode, punts, cats, inclusion } = useAppState()
@@ -194,6 +197,9 @@ export function TradeView({ players, loading, error, myTeamName }: {
       </div>
 
       <div className="fp-trade-r">
+        {teamA.length > 0 && teamB.length > 0 && (
+          <ShareButton className="mt-3 me-3" model={tradeCard(leagueName, selA === FREE_AGENT ? 'Serbest oyuncu' : selA, selB, countedA, countedB, mode, MODE_SHORT[mode], cats)} />
+        )}
         {!empty && <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />}
 
         {injured.length > 0 && (
