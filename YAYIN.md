@@ -122,6 +122,35 @@ Kullanım:
   (iOS simgeyi eklerken bir kez alır). Ana ekrandan Safari'de açılır: oylama linki ve cihaz bağı aynen çalışır.
 - Oylama sonucu Yahoo'daki takası etkilemez, bilgi amaçlıdır.
 
+## Telegram bildirimleri (sadece DÜZGÜN LİG)
+
+Üyeye giden bildirimler: oylama açılınca, bitmesine 3 saat kala (oy vermediyse), bitince ve kendi oyuncusunun sakatlık durumu değişince.
+
+Kurulum (bir kez):
+1. Telegram'da **@BotFather**'a `/newbot` yaz, ad ve kullanıcı adı seç. Verdiği anahtarı kimseyle paylaşma.
+2. Bilgisayarda `.env` dosyasına ekle: `TELEGRAM_BOT_TOKEN=...` (Render'a ekleme, orada gerekmez). `VOTE_LEAGUE_ID=37808` zaten olmalı.
+3. Proje klasöründe çalıştır (Supabase'e iki tablo ekler): `python -m app.publish --migrate`
+4. `baslat.bat`'ı yeniden başlat.
+
+Kullanım: her üye kişisel linkiyle **Oylama** sayfasını açar, **Telegram'ı bağla**'ya basar ve bottaki **Başlat**'a dokunur. Kapatmak için bota `/stop`.
+
+- Bildirimleri bilgisayardaki panel gönderir: `baslat.bat` kapalıyken gitmez.
+- Oy vermek için site, kişisel linkin açıldığı tarayıcıda açılmalı; Telegram'ın kendi tarayıcısı ayrı cihaz sayılır.
+
+## Canlıya almadan deneme
+
+Dalı ayrı bir klasöre aç ve `dene.bat`'ı çalıştır (asıl panel açık kalabilir, Docker Desktop açık olmalı):
+
+```
+git fetch
+git worktree add --detach ..\fantasy-dene origin/DAL_ADI
+cd ..\fantasy-dene
+dene.bat
+```
+
+Site `http://localhost:8002`, kişisel panel `http://localhost:8001`. Yerel veritabanının kopyasıyla çalışır; Supabase'e ve asıl veritabanına yazmaz.
+Bitince: `git worktree remove --force ..\fantasy-dene` (asıl klasörde).
+
 ## Lig ekleme / kaldırma
 
 - **Öne çıkan lig (isteğe bağlı):** Başlangıç sayfasında herkese göstermek istediğin ligleri `.env`'de

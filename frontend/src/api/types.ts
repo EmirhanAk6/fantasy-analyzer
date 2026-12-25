@@ -196,6 +196,15 @@ export interface PlayerInjuryHistory {
   items: InjuryHistoryItem[]
 }
 
+/** NBA normal sezon takvimi: [tarih (ABD Doğu, YYYY-AA-GG), ev, deplasman, başlangıç UTC ('' olabilir)] */
+export type ScheduleGame = [string, string, string, string]
+export interface Schedule { season: string; games: ScheduleGame[] }
+
+/** Takas karnesi: verilen oyuncu ve takastan sonraki toplamları */
+export interface TradedPlayer { id: number | null; name: string; gp: number; team_games: number; totals: Record<string, number> }
+export interface TradeSide { team_key: string; team_name: string; gives: TradedPlayer[] }
+export interface TradeItem { date: string; a: TradeSide; b: TradeSide }
+
 // ---------- Maç kayıtları ----------
 export interface GameLog {
   date: string
@@ -296,6 +305,8 @@ export interface VoterMe {
   display_name: string
   polls: Poll[]
 }
+
+export interface TelegramStatus { available: boolean; linked: boolean }
 
 export interface Manager {
   team_key: string

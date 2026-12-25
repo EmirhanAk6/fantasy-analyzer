@@ -35,7 +35,7 @@ from app.config import (
 from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service
+from app.services import game_logs, leagues, matchups, notify, roster_slots, rosters as roster_service, schedule, trades
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -108,6 +108,10 @@ def build_shared_payloads(include_history=False):
             payloads["season_games"] = game_logs.season_games(game_logs.season_box_scores(), table["PLAYER_ID"])
         except Exception as e:
             errors["season_games"] = str(e)
+    try:  # maç takvimi (ertelenen maçlar dışında değişmez)
+        payloads["schedule"] = schedule.season_schedule()
+    except Exception as e:
+        errors["schedule"] = str(e)
     if include_history and db.enabled():
         try:
             payloads["history:players"] = queries.all_player_history(PUBLISH_HISTORY_DAYS)
@@ -150,6 +154,13 @@ def build_payloads(league_id, existing_keys=(), featured=False):
                 _slots_at[league_id] = time.time()
         except Exception as e:
             print(f"⚠️  Lig {league_id} kadro yerleri okunamadı: {e}")
+
+    try:  # takas karnesi (yerel veritabanındaki günlük kadro kayıtlarından); hata lig kontrolünü tetiklemesin
+        found = trades.find_trades(league_id)
+        if found or "trades" in existing_keys:
+            payloads["trades"] = found
+    except Exception as e:
+        print(f"⚠️  Lig {league_id} takasları okunamadı: {e}")
 
     try:
         payloads["league"] = {"name": _league_name(league_id), "featured": featured}
@@ -427,6 +438,18 @@ class PublishScheduler:
                           + (f", hatalar: {res['errors']}" if res["errors"] else ""))
                 except Exception as e:
                     print(f"⚠️  Yayına gönderilemedi: {e}")
+                if notify.enabled():
+                    try:
+                        notify.check_injuries(_target_engine())
+                    except Exception as e:
+                        print(f"⚠️  Sakatlık bildirimleri kontrol edilemedi: {e}")
+            if notify.enabled():
+                try:
+                    n = notify.run(_target_engine())
+                    if n:
+                        print(f"🔔 Telegram: {n} bildirim gönderildi")
+                except Exception as e:
+                    print(f"⚠️  Telegram bildirimleri işlenemedi: {e}")
             # Ziyaretçilerin açtığı ligler beklemesin: kuyruğa sık bakılır (tek küçük sorgu)
             try:
                 for league_id, status in process_requests():

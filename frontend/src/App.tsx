@@ -17,8 +17,11 @@ import { useUrlLeague } from './urlLeague'
 import { AdminView } from './views/AdminView'
 import { CompareView } from './views/CompareView'
 import { LeagueRequestView } from './views/LeagueRequestView'
+import { PickupView } from './views/PickupView'
+import { ScheduleView } from './views/ScheduleView'
 import { StartView } from './views/StartView'
 import { TradeHeader, TradeView } from './views/TradeView'
+import { TradeReportView } from './views/TradeReportView'
 import { TradeSuggestView } from './views/TradeSuggestView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
@@ -66,6 +69,10 @@ export default function App() {
   useEffect(() => { setRosterSlots(players.data?.roster_slots) }, [players.data, setRosterSlots])
   const weekly = view === 'matchups' || view === 'compare'
   const matchups = useMatchups(ready ? leagueId : '', week, weekly)
+  // Güncel hafta (tahmin sadece onun için): hafta elle güncel haftanın numarasına getirilse de tanınır
+  const thisWeek = useMatchups(ready ? leagueId : '', '', weekly || view === 'pickup')
+  const currentWeek = thisWeek.data?.week ?? null
+  const isCurrent = !week || week === currentWeek
   // Takas oylaması sadece VOTE_LEAGUE_ID'deki liglerde; yönetim sekmesi yönetici anahtarı girilmişse menüde
   const voteEnabled = !!leagueId && !!config.data?.vote_league_ids?.includes(leagueId)
   const [voteToken, setVoteToken] = useStoredState<string | null>('fp.voteToken', null)
@@ -78,6 +85,9 @@ export default function App() {
 
   // Son kalınan yer (lig + sekme): site tekrar açılınca oraya dönülür. Adreste lig/sekme varsa o geçerli.
   const [lastPlace, setLastPlace] = useStoredState<LastPlace | null>('fp.lastPlace', null)
+  const matchupsY = useRef<number | null>(null)
+  const [fromMatchups, setFromMatchups] = useState(false)
+  const openCompare = () => { matchupsY.current = window.scrollY; setFromMatchups(true) }
   const initialTab = useRef(window.location.hash.slice(1))
   // State (ref değil): kaydetme, geri dönülen yer adrese yazıldıktan sonraki çizimde başlar; önce yapılırsa son yeri siler
   const [placeReady, setPlaceReady] = useState(false)
@@ -104,7 +114,15 @@ export default function App() {
   }, [placeReady, isPublic, urlLeague, leagueId, view, setLastPlace])
 
   useEffect(() => {
-    const onHash = () => { setView(viewFromHash()); window.scrollTo(0, 0) }
+    const onHash = () => {
+      const next = viewFromHash()
+      setView(next)
+      // "Ayrıntılı karşılaştır"dan dönünce eşleşme listesinde kalınan yere gelinir
+      const y = next === 'matchups' ? matchupsY.current : null
+      if (next !== 'compare') { matchupsY.current = null; setFromMatchups(false) }
+      if (y === null) window.scrollTo({ top: 0, behavior: 'instant' })
+      else requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'instant' })))
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -176,14 +194,19 @@ export default function App() {
           </Alert>
         )}
 
-        {(view === 'players' || view === 'suggest' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {(view === 'players' || view === 'schedule' || view === 'suggest' || view === 'pickup' || view === 'report' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'trade' && <TradeHeader />}
         {/* Yan yana bileşenlerin key'i farklı olmalı: aynı key (leagueId) React'in eski satırı silmeyip çoğaltmasına yol açıyordu */}
-        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
+        {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || view === 'pickup' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
         {view === 'players' && <PlayersView data={players.data} loading={players.isLoading} error={players.error} />}
 
+        {view === 'schedule' && (
+          <ScheduleView key={`schedule-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+            leagueId={leagueId} myTeamName={league?.my_team_name ?? null} />
+        )}
+
         {view === 'trade' && (
-          <TradeView key={`trade-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+          <TradeView key={`trade-${leagueId}`} leagueName={leagueName} players={allPlayers} loading={players.isLoading} error={players.error}
             myTeamName={league?.my_team_name ?? null} />
         )}
 
@@ -192,9 +215,16 @@ export default function App() {
             myTeamName={league?.my_team_name ?? null} />
         )}
 
+        {view === 'report' && <TradeReportView key={`report-${leagueId}`} leagueId={leagueId} />}
+
+        {view === 'pickup' && (
+          <PickupView key={`pickup-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}
+            matchups={thisWeek.data} leagueId={leagueId} myTeamName={league?.my_team_name ?? null} />
+        )}
+
         {(view === 'vote' || view === 'admin') && (
           !voteEnabled ? <Alert kind="info">Bu ligde takas oylaması kapalı.</Alert>
-            : view === 'vote' ? <VoteView token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
+            : view === 'vote' ? <VoteView leagueName={leagueName} token={voteToken} setToken={setVoteToken} leagueId={leagueId} players={allPlayers} />
             : <AdminView leagueId={leagueId} />
         )}
 
@@ -203,8 +233,9 @@ export default function App() {
             <>
               <WeekBar leagueName={leagueName} week={week} setWeek={setWeek} currentWeek={matchups.data?.week ?? null}
                 updatedAt={isPublic ? 0 : matchups.dataUpdatedAt} submitText={isPublic ? 'Göster' : 'Yenile'} onRefresh={() => matchups.refetch()} />
-              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} />}
-              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} />}
+              {view === 'matchups' && <MatchupsView data={matchups.data} loading={matchups.isLoading} error={matchups.error} players={allPlayers} onCompare={openCompare}
+                leagueId={leagueId} isCurrent={isCurrent} myTeamId={league?.my_team_id ?? null} />}
+              {view === 'compare' && <CompareView data={matchups.data} leagueId={leagueId} myTeamId={league?.my_team_id ?? null} players={allPlayers} isCurrent={isCurrent} showBack={fromMatchups} />}
             </>
           ) : <div className="text-secondary">Önce menüden bir lig seç.</div>
         )}

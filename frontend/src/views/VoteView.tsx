@@ -5,12 +5,13 @@ import { ApiError } from '../api/client'
 import { castVote, usePoll, useVoterMe } from '../api/hooks'
 import type { Player, Poll, VoteChoice } from '../api/types'
 import { Alert } from '../components/Badges'
+import { TelegramCard } from '../components/TelegramCard'
 import { PollCard, PollStatusBadge } from '../components/PollCard'
 import { readStorage, writeStorage } from '../lib/storage'
 import { timeLeft } from '../lib/vote'
 
 /** Tek oylama: ayrıntı (anlık görüntü) ayrıca yüklenir; oy verilince liste ve ayrıntı yenilenir. */
-function PollItem({ summary, token, players, defaultOpen }: { summary: Poll; token: string; players: Player[]; defaultOpen: boolean }) {
+function PollItem({ summary, token, players, defaultOpen, leagueName }: { leagueName: string; summary: Poll; token: string; players: Player[]; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
   const detail = usePoll(open ? summary.id : null, token)
   const qc = useQueryClient()
@@ -33,11 +34,12 @@ function PollItem({ summary, token, players, defaultOpen }: { summary: Poll; tok
   }
   if (detail.error) return <Alert>{detail.error.message}</Alert>
   if (!detail.data) return <div className="text-secondary mb-3">Oylama yükleniyor…</div>
-  return <PollCard poll={detail.data} players={players} onVote={onVote} />
+  return <PollCard leagueName={leagueName} poll={detail.data} players={players} onVote={onVote} />
 }
 
 /** Kişisel linkle açılan oylama sayfası: "Merhaba Ahmet · Takım", açık oylamalar ve geçmiş sonuçlar. */
-export function VoteView({ token, setToken, leagueId, players }: {
+export function VoteView({ token, setToken, leagueId, players, leagueName }: {
+  leagueName: string
   token: string | null; setToken: (t: string | null) => void; leagueId: string; players: Player[]
 }) {
   const me = useVoterMe(token)
@@ -81,13 +83,15 @@ export function VoteView({ token, setToken, leagueId, players }: {
         {data.team_name} · {waiting ? `${waiting} oylama oyunu bekliyor.` : open.length ? 'Açık oylamalarda oyunu verdin.' : 'Şu an açık oylama yok.'}
       </p>
 
-      {open.map((p) => <PollItem key={p.id} summary={p} token={token} players={players} defaultOpen />)}
+      <TelegramCard token={token} />
+
+      {open.map((p) => <PollItem leagueName={leagueName} key={p.id} summary={p} token={token} players={players} defaultOpen />)}
 
       {closed.length > 0 && (
         <>
           <h5 className="mt-4">Biten oylamalar</h5>
           <div className="list-group mb-3">
-            {closed.map((p) => <PollItem key={p.id} summary={p} token={token} players={players} defaultOpen={false} />)}
+            {closed.map((p) => <PollItem leagueName={leagueName} key={p.id} summary={p} token={token} players={players} defaultOpen={false} />)}
           </div>
         </>
       )}

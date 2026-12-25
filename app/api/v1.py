@@ -21,7 +21,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, public, votes
+from app.services import game_logs, leagues, matchups, notify, public, schedule, trades, votes
 from app.services.injuries import injury_error
 from app.services.names import norm
 from app.services.categories import league_categories
@@ -192,6 +192,17 @@ def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
     return {"player_id": player_id, "items": items}
 
 
+@router.get("/schedule", response_model=schemas.Schedule, tags=["oyuncular"])
+def nba_schedule():
+    """Normal sezon takvimi: [tarih (ABD Doğu), ev, deplasman, başlangıç (UTC)]."""
+    try:
+        return schedule.season_schedule()
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        raise HTTPException(502, f"Maç takvimi alınamadı: {e}")
+
+
 # ---------- Ligler ----------
 @router.get("/leagues", response_model=schemas.LeagueList, tags=["ligler"])
 def list_leagues():
@@ -325,6 +336,16 @@ def league_matchups(league_id: str = LEAGUE_ID, week: str | None = Query(None, p
     return {"league_id": league_id, "week": data.get("week"), "source": data.get("source"), "items": data.get("matchups", [])}
 
 
+@router.get("/leagues/{league_id}/trades", response_model=schemas.TradeReport, tags=["ligler"])
+def league_trades(league_id: str = LEAGUE_ID):
+    """Takas karnesi: bu sezonun takasları ve oyuncuların takastan sonraki toplam istatistikleri (yeniden eskiye)."""
+    _check_league(league_id)
+    try:
+        return {"league_id": league_id, "items": trades.report(league_id)}
+    except Exception as e:
+        raise HTTPException(503 if public.enabled() else 502, f"Takaslar okunamadı: {str(e).splitlines()[0]}")
+
+
 # ---------- Geçmiş (veritabanı) ----------
 DAYS = Query(30, ge=1, le=400, description="Kaç günlük geçmiş")
 
@@ -422,6 +443,23 @@ def vote_me(x_vote_token: str | None = Header(None), x_device_id: str | None = H
     """Kişisel linkin sahibi ve ligin oylamaları (açıkken sonuçlar gizli). İlk açılışta link bu cihaza bağlanır."""
     me = _voter(x_vote_token, x_device_id)
     return {**me, "polls": _vote_call(votes.list_polls, me["league_id"], me)}
+
+
+@router.get("/vote/telegram", response_model=schemas.TelegramStatus, tags=["oylama"])
+def telegram_status(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Telegram bildirimleri kurulu mu, bu üye bağlı mı."""
+    return _vote_call(notify.status, _voter(x_vote_token, x_device_id))
+
+
+@router.post("/vote/telegram", response_model=schemas.TelegramUrl, tags=["oylama"])
+def telegram_connect(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    """Bota bağlanma adresi (tek kullanımlık, 30 dakika geçerli)."""
+    return _vote_call(notify.create_link, _voter(x_vote_token, x_device_id))
+
+
+@router.post("/vote/telegram/unlink", response_model=schemas.TelegramStatus, tags=["oylama"])
+def telegram_unlink(x_vote_token: str | None = Header(None), x_device_id: str | None = Header(None)):
+    return _vote_call(notify.unlink, _voter(x_vote_token, x_device_id))
 
 
 @router.get("/polls/{poll_id}", response_model=schemas.Poll, tags=["oylama"])

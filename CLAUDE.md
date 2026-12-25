@@ -40,6 +40,12 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
   her takım kendi döneminde; `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir (`limit_rows`); arayüzde art arda
   oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
+- `app/services/schedule.py` – NBA sezon takvimi (`nba_stats.season_games`, maç başına `[tarih ABD Doğu, ev, deplasman, başlangıç UTC]`, 24 saat önbellek;
+  yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
+- `app/services/trades.py` – takas karnesi: takaslar günlük kadro kayıtlarından (art arda iki kayıtta karşılıklı oyuncu geçişi), lig başına `trades`
+  kaydıyla yayına; takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
+- `app/services/notify.py` – Telegram bildirimleri (`sources/telegram.py`, `TELEGRAM_BOT_TOKEN` sadece bilgisayarda; tablolar `telegram_links`, `notify_state`).
+  Site sadece bağlama kodu üretir; mesajları yayıncı döngüsü gönderir (oylama 20 sn'de bir, sakatlık 15 dk'da bir)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -71,7 +77,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
   - Ayarlar: `components/SettingsModal` (menüde "Ayarlar", `state.settingsOpen`): uzun süreli sakatları ortalamaya kat, elle Σ seçimlerini sıfırla,
     kadro sınırı uygula, aktif kadro yeri. Bu tür genel seçenekler sayfalara değil buraya eklenir.
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#takvim` (`views/ScheduleView`), `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
@@ -103,6 +109,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - Arayüz: `cd frontend && npm install && npm run build` (`baslat.bat` Node.js varsa otomatik derler)
 - Arayüz geliştirme: sunucu açıkken `cd frontend && npm run dev` → http://localhost:5173 (`/api` 8000'e yönlenir)
 - Çalıştır: `baslat.bat` veya `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers`
+- Dal deneme (canlıya dokunmadan): `dene.bat` / `python -m app.dene` → yerel DB'nin kopyası (`fantazi_dene`), yayın hedefi de o; panel 8001, site 8002
 - Geliştirirken: aynı komuta `--reload` ekle. `baslat.bat` reload kullanmaz; backend kodu değişince sunucu yeniden başlatılmalı.
 - Panel: http://localhost:8000 (ilk açılışta şifre konsola yazılır), API dokümanı: http://localhost:8000/api/docs
 - Test: `python -m pytest` ve `cd frontend && npm test` (tip kontrolü: `npm run typecheck`)
@@ -114,6 +121,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/health`, `GET /api/v1/config`
 - `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
 - `GET /api/v1/players/{player_id}`
+- `GET /api/v1/leagues/{league_id}/trades` → takas karnesi
+- `GET /api/v1/schedule` → `{season, games}` (normal sezon takvimi)
 - `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
 - Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`
 - Yayın modu: `GET|POST /api/v1/leagues/{league_id}/refresh` → `{status: idle|pending|error, error, refreshed_at, retry_in, publisher_online}`
@@ -124,6 +133,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   `GAME_LOG_SEASON_LIMIT`). Yayında 10'a kadar `game_logs`, üstü `season_games` kaydından (yoksa `game_logs`'a düşer)
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
   `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
+  `GET|POST /api/v1/vote/telegram`, `POST /api/v1/vote/telegram/unlink`,
   yönetici (`POST /admin/polls` gövdesinde `duration_hours`; yönetici yanıtlarında `turnout`): `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
   `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan),
   `GET /api/v1/admin/polls/{id}/check?league_id=` → şimdi bitse geçer mi (`passes`, sayılar yok; açık değilse 409)
@@ -176,6 +186,20 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Haftalık takvim (`lib/schedule.ts`):** hafta pazartesi–pazar, günler ABD Doğu saatiyle (`todayEt`). Yahoo'nun birleştirdiği haftalar
+  (All-Star) ayrıca ele alınmaz. Out oyuncu dönüşüne kadarki maçları (`INJ_GAMES_LEFT`) kaçırır, Day-To-Day oynar sayılır (`gamesOut`).
+  Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`; pozisyon NBA'den G/F/C, Yahoo pozisyonu değil); sığmayan yedekte kalır.
+- **Haftalık tahmin (`lib/projection.ts`, `lib/useWeekProjection.ts`):** sadece güncel hafta. Şu anki eşleşme değeri + kadroya sığan kalan maçlar
+  (`weekPlan`) × kalan sezon maç başı değeri (`X_ROS / GP_ROS`) × oynama oranı (`AV_OTHER` / `AV_B2B`; Day-To-Day ilk maçta ×0.7). Süren maç kalan süresi
+  kadar sayılır (`unplayedShare`). Varyans ≈ ortalama × `DISPERSION` (yaklaşık katsayılar, geçmiş haftalarla kalibre edilmedi); oranlarda kalan
+  şutların binom varyansı. Kategori ihtimali normal dağılımdan (sayaçlarda yarım puan berabere payı), hafta ihtimali kategoriler bağımsız sayılarak.
+  Eşleşmeler ve Karşılaştır'da "Şu an / Tahmini sonuç" anahtarı (`fp.forecast`). Karşılaştır'da rakip seçilmemişse haftanın gerçek rakibi.
+- **Serbest oyuncu önerisi (`lib/pickups.ts`, `#serbest-oyuncu`):** her serbest oyuncu × bırakılabilecek oyuncu için haftalık tahmin yeniden hesaplanır;
+  puan = Σ öncelik ağırlığı × kategori kazanma ihtimalindeki değişim. Değişiklik yarından itibaren geçerli. Bu hafta gerçek rakibe, gelecek hafta
+  ligin ortalama takımına karşı. Kalan sezon değerinde 1.5 Z'den fazla kaybettiren (`MAX_LONG_TERM_LOSS`) ve dokunulmazı bırakan öneri çıkmaz;
+  kadroda yer varsa (`rosterCapacity`) kimse bırakılmaz. Takım, öncelik ve dokunulmaz ayarları Takas Önerileri ile ortak.
+- **Paylaşım kartı (`lib/shareCard.ts`, `components/ShareButton`):** takas ya da biten oylama tarayıcıda canvas'a çizilir (1080 px PNG); telefonda paylaşım
+  menüsü, bilgisayarda indirme. Açık/iptal oylamada kart yok; kartta kimin ne oy verdiği yazmaz. Oyuncu fotoğrafı yok (başka kaynaktan görsel canvas'ı kilitler).
 - **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).

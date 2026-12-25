@@ -13,10 +13,16 @@ panel o ligle açılır (`?lig=ID`). Sadece herkese açık (public) ligler açı
 - **Kalan sezon tahmini:** kalan takvim, sakatlıkla kaçacak maçlar ve oyuncunun geçmişten hesaplanan oynama oranıyla
 - **Beklenen ortalama:** sezona az maçla başlayan oyuncularda bu sezon ile geçen sezonun harmanı
 - **Lig karşılaştırması:** takımların kategori toplamları ve sıraları, kadro sınırı ve sakat dahil etme seçenekleri
-- **Eşleşmeler:** haftalık skorlar, maç sürerken canlı
+- **Eşleşmeler:** haftalık skorlar (maç sürerken canlı), kalan maçlara göre tahmini sonuç ve kazanma ihtimali
+- **Karşılaştır:** iki takımın kategori kategori düellosu ve tüm lige karşı durum
+- **Takvim:** kadronun bu hafta ve gelecek hafta maçları, back-to-back'ler, boş kalan yerler; lig ve NBA takımlarının maç sayıları
 - **Takas analizi:** A/B karşılaştırması, takas sonrası takımın lig durumu
 - **Takas önerileri:** kategori önceliklerine (Öncelikli / Normal / Punt) göre 1-1 … 3-3 takaslar, rakip için değer dengesi ve kabul ihtimali
+- **Serbest oyuncu:** bu hafta ya da gelecek hafta için "X'i bırak, Y'yi al" önerileri, maç farkı ve kategori kazanma ihtimallerine etkisi
+- **Takas karnesi:** gerçekleşen takasların bugüne kadarki sonucu, iki tarafın aldığı oyuncuların toplamlarıyla
+- **Paylaşım kartı:** takası ya da biten oylamanın sonucunu tek görsel olarak paylaşma
 - **Takas oylaması:** lig üyelerine kişisel linkler, gizli oy, kademeli geçme kuralı, yönetim paneli
+- **Telegram bildirimleri:** oylama açılınca, süresi dolarken, bitince ve oyuncun sakatlanınca
 - Açık/koyu tema, telefon ve masaüstü için ayrı yerleşim
 
 ## Mimari

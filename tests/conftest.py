@@ -84,6 +84,12 @@ SCOREBOARD = {
 }
 
 
+SCHEDULE = pd.DataFrame([
+    ["2026-12-23", "T0", "T1", "2026-12-24T00:00:00Z"],
+    ["2026-12-22", "T2", "T3", "2026-12-23T01:00:00Z"],
+], columns=["DATE", "HOME", "AWAY", "START"])
+
+
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     import copy
@@ -104,6 +110,7 @@ def client(monkeypatch, tmp_path):
 
     for name in ("player_game_logs", "team_game_logs", "season_schedule"):
         monkeypatch.setattr(nba_stats, name, no_game_logs)
+    monkeypatch.setattr(nba_stats, "season_games", lambda season: SCHEDULE.copy())
     # Kutu skorlar varsayılan olarak boş (yayında "game_logs" boş gider); test_game_logs.py kendi verisini verir
     monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: pd.DataFrame(columns=nba_stats.BOX_COLS))
     monkeypatch.setattr(espn, "fetch_injury_report", lambda: copy.deepcopy(INJURIES))
@@ -131,8 +138,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "database_url", lambda: None)
     db.set_engine(None)
 
-    from app.services import categories, roster_slots
-    for cache in (roster_slots._cache, players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
+    from app.services import categories, roster_slots, schedule
+    for cache in (schedule._cache, roster_slots._cache, players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)
 
@@ -205,6 +212,7 @@ def go_public(target, monkeypatch):
         monkeypatch.setattr(security, "public_league_id", lambda: "123")
         db.set_engine(target)
         public.clear_cache()
+        security._hits.clear()  # istek sınırı testler arasında birikmesin
         from app.main import app
         return TestClient(app)  # şifre yok
 
