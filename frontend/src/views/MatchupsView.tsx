@@ -5,7 +5,7 @@ import { catOf, isTossUp, pctText, projectedStats } from '../lib/projection'
 import { readStorage, useStoredState, writeStorage } from '../lib/storage'
 import { useWeekProjection, type WeekProjection } from '../lib/useWeekProjection'
 
-function MatchupCard({ m, proj, forecast, leagueId, mine }: { m: Matchup; proj: WeekProjection | null; forecast: boolean; leagueId: string; mine: boolean }) {
+function MatchupCard({ m, proj, forecast, leagueId, mine, onCompare }: { onCompare: () => void; m: Matchup; proj: WeekProjection | null; forecast: boolean; leagueId: string; mine: boolean }) {
   const [a, b] = m.teams
   if (!a || !b) return null
   const d = proj?.duel(a.team_key, b.team_key) ?? null
@@ -14,6 +14,7 @@ function MatchupCard({ m, proj, forecast, leagueId, mine }: { m: Matchup; proj: 
   const [sa, sb] = show ? [projectedStats(a, proj!.teams.get(a.team_key)!, names), projectedStats(b, proj!.teams.get(b.team_key)!, names)] : [a, b]
   // Karşılaştır sekmesi bu iki takımla açılır
   const compare = () => {
+    onCompare()
     writeStorage('fp.compareTeam', { ...readStorage<Record<string, string>>('fp.compareTeam', {}), [leagueId]: a.name })
     writeStorage('fp.compareOpp', { ...readStorage<Record<string, string>>('fp.compareOpp', {}), [leagueId]: b.team_key })
   }
@@ -51,7 +52,8 @@ function MatchupCard({ m, proj, forecast, leagueId, mine }: { m: Matchup; proj: 
   )
 }
 
-export function MatchupsView({ data, loading, error, players, leagueId, isCurrent, myTeamId }: {
+export function MatchupsView({ data, loading, error, players, leagueId, isCurrent, myTeamId, onCompare }: {
+  onCompare: () => void
   data?: MatchupList; loading: boolean; error: Error | null; players: Player[]; leagueId: string; isCurrent: boolean; myTeamId: string | null
 }) {
   const proj = useWeekProjection(data, players, isCurrent)
@@ -64,7 +66,7 @@ export function MatchupsView({ data, loading, error, players, leagueId, isCurren
       {proj && <ForecastToggle on={forecast} set={setForecast} />}
       <div className="row g-3 mb-3">
         {data?.items.map((m) => (
-          <MatchupCard key={m.teams.map((t) => t.team_key).join('-')} m={m} proj={proj} forecast={forecast} leagueId={leagueId}
+          <MatchupCard key={m.teams.map((t) => t.team_key).join('-')} m={m} proj={proj} forecast={forecast} leagueId={leagueId} onCompare={onCompare}
             mine={!!myTeamId && m.teams.some((t) => t.team_key === myTeamId)} />
         ))}
       </div>
