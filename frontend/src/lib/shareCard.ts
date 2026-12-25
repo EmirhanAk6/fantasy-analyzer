@@ -14,15 +14,30 @@ export interface CardModel {
   b: CardSide
   rows: CardRow[]
   note: string
+  /** Takım adının üstündeki yazı; yazılmazsa "Veren" */
+  sideLabel?: string
 }
 
-export function tradeCard(league: string, teamA: string, teamB: string, gaveA: Player[], gaveB: Player[], mode: StatMode, modeText: string, cats: Cat[]): CardModel {
+/** Takas Analizi kartı. Sütunlar sayfadaki sırayla: solda A'dan gelenler (alan `receiverA`), sağda B'den gidenler (alan: `destOf`).
+ *  Toplama katılmayan (Σ ✗) oyuncunun adı da yazılır, değeri sayılmaz. */
+export function tradeCard(o: {
+  league: string; receiverA: string; fromA: Player[]; fromB: Player[]
+  /** B'nin verdiği oyuncunun gittiği takım ('' = seçilmedi) */
+  destOf: (p: Player) => string
+  counts: (p: Player) => boolean
+  mode: StatMode; modeText: string; cats: Cat[]
+}): CardModel {
+  const name = (p: Player) => p.PLAYER_NAME + (o.counts(p) ? '' : ' (sayılmıyor)')
+  const dest = (p: Player) => o.destOf(p) || 'Takım A'
+  const dests = [...new Set(o.fromB.map(dest))]
   return {
-    league, title: 'Takas', result: null,
-    a: { team: teamA || 'Takım A', players: gaveA.map((p) => p.PLAYER_NAME) },
-    b: { team: teamB || 'Takım B', players: gaveB.map((p) => p.PLAYER_NAME) },
-    rows: tradeCategories(gaveA, gaveB, mode, cats).map((r) => ({ label: r.label, a: r.a, b: r.b, winner: r.good === null ? null : r.good ? 'a' : 'b' })),
-    note: `Verilen oyuncuların toplamı, ${modeText}`,
+    league: o.league, title: 'Takas Analizi', result: null, sideLabel: 'Alan',
+    a: { team: o.receiverA || 'Takım B', players: o.fromA.map(name) },
+    // Oyuncular farklı takımlara gidiyorsa her adın yanında gittiği takım yazar
+    b: { team: dests.join(' + '), players: o.fromB.map((p) => name(p) + (dests.length > 1 ? ` → ${dest(p)}` : '')) },
+    rows: tradeCategories(o.fromA.filter(o.counts), o.fromB.filter(o.counts), o.mode, o.cats)
+      .map((r) => ({ label: r.label, a: r.a, b: r.b, winner: r.good === null ? null : r.good ? 'a' : 'b' })),
+    note: `Alınan oyuncuların toplamı, ${o.modeText}`,
   }
 }
 
@@ -82,7 +97,7 @@ export async function drawCard(m: CardModel): Promise<HTMLCanvasElement> {
     text(m.result.detail, PAD + w + 28, 214, `600 34px ${BODY}`, '#f4f7f6')
   }
   const side = (s: CardSide, x: number) => {
-    text('Veren', x, sidesY + 6, `400 26px ${BODY}`, C.dim)
+    text(m.sideLabel ?? 'Veren', x, sidesY + 6, `400 26px ${BODY}`, C.dim)
     ctx.textAlign = 'left'
     const name = fit(ctx, s.team, 50, 32, COL, (px) => `700 ${px}px ${DISPLAY}`)
     ctx.fillStyle = C.accent; ctx.fillText(name, x, sidesY + 60)
@@ -107,24 +122,16 @@ export async function drawCard(m: CardModel): Promise<HTMLCanvasElement> {
   return canvas
 }
 
-/** Telefonda paylaşım menüsünü açar; desteklenmiyorsa PNG indirir. Kullanıcı vazgeçerse 'cancelled'. */
-export async function shareCard(m: CardModel): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const canvas = await drawCard(m)
-  const blob = await new Promise<Blob>((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Görsel oluşturulamadı.'))), 'image/png'))
-  const file = new File([blob], m.result ? 'oylama-sonucu.png' : 'takas.png', { type: 'image/png' })
-  // Bilgisayarda paylaşım menüsü yerine dosya iner (mesaja sürüklenir)
-  if (window.matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file] })
-      return 'shared'
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled'
-    }
+/** Canvas'ı PNG dosyasına çevirir. */
+function toPng(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((ok, fail) => canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Görsel oluşturulamadı.'))), 'image/png'))
+}
+
+/** Kartı görsel olarak panoya kopyalar (tarayıcı buna sadece https ve localhost'ta izin verir). */
+export async function copyCard(m: CardModel): Promise<void> {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+    throw new Error('Tarayıcı görsel kopyalamayı desteklemiyor.')
   }
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url; a.download = file.name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-  return 'downloaded'
+  const png = drawCard(m).then(toPng)  // await yok: Safari, pano isteğini tıklama anında ister
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
 }
