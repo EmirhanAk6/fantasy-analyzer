@@ -35,7 +35,7 @@ from app.config import (
 from app.db import published, queries, refreshes
 from app.db import requests as lreq
 from app.db import session as db
-from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service, schedule
+from app.services import game_logs, leagues, matchups, roster_slots, rosters as roster_service, schedule, trades
 from app.services.players import build_player_table, to_records
 from app.services.rosters import load_rosters
 from app.services.season import current_season
@@ -154,6 +154,13 @@ def build_payloads(league_id, existing_keys=(), featured=False):
                 _slots_at[league_id] = time.time()
         except Exception as e:
             print(f"⚠️  Lig {league_id} kadro yerleri okunamadı: {e}")
+
+    try:  # takas karnesi (yerel veritabanındaki günlük kadro kayıtlarından); hata lig kontrolünü tetiklemesin
+        found = trades.find_trades(league_id)
+        if found or "trades" in existing_keys:
+            payloads["trades"] = found
+    except Exception as e:
+        print(f"⚠️  Lig {league_id} takasları okunamadı: {e}")
 
     try:
         payloads["league"] = {"name": _league_name(league_id), "featured": featured}

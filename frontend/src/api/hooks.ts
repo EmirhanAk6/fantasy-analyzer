@@ -7,7 +7,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, PollCheck, RuleTier, Schedule, TeamList, VoteChoice, VoteRule, VoterMe,
+  PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -82,6 +82,16 @@ export const useSchedule = (enabled = true) =>
     queryFn: () => apiGet<Schedule>('/schedule'),
     enabled,
     staleTime: 60 * 60_000,
+    retry: false,
+  })
+
+/** Ligde gerçekleşen takaslar (takas karnesi) */
+export const useTrades = (leagueId: string) =>
+  useQuery({
+    queryKey: ['trades', leagueId],
+    queryFn: () => apiGet<{ items: TradeItem[] }>(`/leagues/${leagueId}/trades`),
+    enabled: !!leagueId,
+    staleTime: 10 * 60_000,
     retry: false,
   })
 

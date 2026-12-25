@@ -200,6 +200,11 @@ export interface PlayerInjuryHistory {
 export type ScheduleGame = [string, string, string, string]
 export interface Schedule { season: string; games: ScheduleGame[] }
 
+/** Takas karnesi: verilen oyuncu ve takastan sonraki toplamları */
+export interface TradedPlayer { id: number | null; name: string; gp: number; team_games: number; totals: Record<string, number> }
+export interface TradeSide { team_key: string; team_name: string; gives: TradedPlayer[] }
+export interface TradeItem { date: string; a: TradeSide; b: TradeSide }
+
 // ---------- Maç kayıtları ----------
 export interface GameLog {
   date: string

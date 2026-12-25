@@ -21,6 +21,7 @@ import { PickupView } from './views/PickupView'
 import { ScheduleView } from './views/ScheduleView'
 import { StartView } from './views/StartView'
 import { TradeHeader, TradeView } from './views/TradeView'
+import { TradeReportView } from './views/TradeReportView'
 import { TradeSuggestView } from './views/TradeSuggestView'
 
 // Grafik kütüphanesi büyük; sadece oyuncu penceresi açılınca yüklenir
@@ -182,7 +183,7 @@ export default function App() {
           </Alert>
         )}
 
-        {(view === 'players' || view === 'schedule' || view === 'suggest' || view === 'pickup' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
+        {(view === 'players' || view === 'schedule' || view === 'suggest' || view === 'pickup' || view === 'report' || weekly) && <h1 className="fp-page-title">{VIEW_TEXT[view]}</h1>}
         {view === 'trade' && <TradeHeader />}
         {/* Yan yana bileşenlerin key'i farklı olmalı: aynı key (leagueId) React'in eski satırı silmeyip çoğaltmasına yol açıyordu */}
         {isPublic && (view === 'players' || view === 'trade' || view === 'suggest' || view === 'pickup' || weekly) && <RefreshBar key={`refresh-${leagueId}`} leagueId={leagueId} />}
@@ -202,6 +203,8 @@ export default function App() {
           <TradeSuggestView data={players.data} loading={players.isLoading} error={players.error}
             myTeamName={league?.my_team_name ?? null} />
         )}
+
+        {view === 'report' && <TradeReportView key={`report-${leagueId}`} leagueId={leagueId} />}
 
         {view === 'pickup' && (
           <PickupView key={`pickup-${leagueId}`} players={allPlayers} loading={players.isLoading} error={players.error}

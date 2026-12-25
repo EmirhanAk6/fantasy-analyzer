@@ -42,6 +42,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
 - `app/services/schedule.py` – NBA sezon takvimi (`nba_stats.season_games`, maç başına `[tarih ABD Doğu, ev, deplasman, başlangıç UTC]`, 24 saat önbellek;
   yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
+- `app/services/trades.py` – takas karnesi: takaslar günlük kadro kayıtlarından (art arda iki kayıtta karşılıklı oyuncu geçişi), lig başına `trades`
+  kaydıyla yayına; takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -116,6 +118,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/health`, `GET /api/v1/config`
 - `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
 - `GET /api/v1/players/{player_id}`
+- `GET /api/v1/leagues/{league_id}/trades` → takas karnesi
 - `GET /api/v1/schedule` → `{season, games}` (normal sezon takvimi)
 - `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
 - Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`

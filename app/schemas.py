@@ -359,6 +359,31 @@ class Schedule(BaseModel):
     games: list[tuple[str, str, str, str]] = Field(description="[tarih, ev, deplasman, başlangıç UTC]")
 
 
+class TradedPlayer(BaseModel):
+    id: int | None = None
+    name: str
+    gp: int = Field(description="Takastan sonra oynadığı maç")
+    team_games: int = Field(description="Takastan sonra NBA takımının oynadığı maç")
+    totals: dict[str, float]
+
+
+class TradeSide(BaseModel):
+    team_key: str
+    team_name: str
+    gives: list[TradedPlayer]
+
+
+class TradeItem(BaseModel):
+    date: str
+    a: TradeSide
+    b: TradeSide
+
+
+class TradeReport(BaseModel):
+    league_id: str
+    items: list[TradeItem]
+
+
 class VoteIn(BaseModel):
     vote: Literal["approve", "veto"]
     reason: str | None = Field(None, max_length=280)
