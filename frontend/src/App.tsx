@@ -119,8 +119,8 @@ export default function App() {
       // "Ayrıntılı karşılaştır"dan dönünce eşleşme listesinde kalınan yere gelinir
       const y = next === 'matchups' ? matchupsY.current : null
       if (next !== 'compare') { matchupsY.current = null; setFromMatchups(false) }
-      if (y === null) window.scrollTo(0, 0)
-      else requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, y)))
+      if (y === null) window.scrollTo({ top: 0, behavior: 'instant' })
+      else requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'instant' })))
     }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
