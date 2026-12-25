@@ -42,7 +42,9 @@ function DuelRow({ cat, me, opp, res, odds }: {
 }
 
 /** Takım karşılaştırması: üstte iki takımın düellosu, altta tüm ligle karşılaştırma (satıra dokununca rakip değişir). */
-export function CompareView({ data, leagueId, myTeamId, players, isCurrent }: {
+export function CompareView({ data, leagueId, myTeamId, players, isCurrent, showBack }: {
+  /** Eşleşmeler'deki "Ayrıntılı karşılaştır"dan gelindi */
+  showBack: boolean
   data?: MatchupList; leagueId: string; myTeamId: string | null; players: Player[]; isCurrent: boolean
 }) {
   const { cats, teams: rawTeams } = useMemo(() => weekData(data?.items ?? []), [data])
@@ -96,6 +98,7 @@ export function CompareView({ data, leagueId, myTeamId, players, isCurrent }: {
 
   return (
     <>
+      {showBack && <a className="btn btn-outline-secondary d-table mb-3" href="#eslesmeler">← Eşleşmelere dön</a>}
       {proj && <ForecastToggle on={forecastOn} set={setForecast} />}
       <section className="card fp-card fp-duel mb-4" aria-label="İki takımın karşılaştırması">
         <div className="fp-board fp-duel-head">
