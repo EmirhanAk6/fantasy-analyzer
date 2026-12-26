@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState, type ReactNo
 
 import type { Cat, Player } from './api/types'
 import { useStoredState } from './lib/storage'
-import { DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type RosterSlots, type StatMode } from './lib/stats'
+import { activeOverrides, DEFAULT_CATS, DEFAULT_ROSTER_LIMIT, orderCats, toggleOverride, type Inclusion, type RosterSlots, type StatMode } from './lib/stats'
 
 /** Takas analizi sayfasının adresteki sekmesi */
 export const TRADE_HASH = 'takas-analizi'
@@ -39,6 +39,11 @@ interface AppState {
   setIncludeInjured: (v: boolean) => void
   togglePlayerInclusion: (p: Player) => void
   resetInclusion: () => void
+  /** Oyuncu bazında Σ düğmesi kullanılsın mı (Ayarlar; kapalıyken düğme gizli, elle seçimler hesaba girmez) */
+  manualInclusionOn: boolean
+  setManualInclusionOn: (v: boolean) => void
+  /** Kayıtlı elle seçim sayısı (ayar kapalıyken de) */
+  manualInclusionCount: number
   /** Kadro sınırı (isteğe bağlı): açık/kapalı + seçili ligin sınırı (lig başına hatırlanır, varsayılan 14) */
   rosterLimitOn: boolean
   setRosterLimitOn: (v: boolean) => void
@@ -74,6 +79,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [includeInjured, setIncludeInjured] = useStoredState('fp.includeInjured', false)
   const [overrides, setOverrides] = useStoredState<Record<number, boolean>>('fp.inclusion', {})
+  // Varsayılan kapalı; daha önce elle seçim yapmış olanın seçimleri kaybolmasın diye onda açık başlar
+  const [manualInclusionOn, setManualInclusionOn] = useStoredState('fp.manualInclusion', Object.keys(overrides).length > 0)
   const [rosterLimitOn, setRosterLimitOn] = useStoredState('fp.rosterLimitOn', false)
   const [rosterLimits, setRosterLimits] = useStoredState<Record<string, number>>('fp.rosterLimit', {})
   const [rosterSlots, setRosterSlotsRaw] = useState<RosterSlots | null>(null)
@@ -96,13 +103,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [leagueId, setRosterLimits],
   )
   const inclusion = useMemo(
-    () => ({ includeInjured, overrides, rosterLimit: rosterLimitOn ? rosterLimit : null }),
-    [includeInjured, overrides, rosterLimitOn, rosterLimit],
+    () => ({ includeInjured, overrides: activeOverrides(manualInclusionOn, overrides), rosterLimit: rosterLimitOn ? rosterLimit : null }),
+    [includeInjured, manualInclusionOn, overrides, rosterLimitOn, rosterLimit],
   )
   const togglePlayerInclusion = useCallback(
     (p: Player) => setOverrides(toggleOverride({ includeInjured, overrides, rosterLimit: null }, p)),
     [includeInjured, overrides, setOverrides],
   )
+  const manualInclusionCount = Object.keys(overrides).length
   const resetInclusion = useCallback(() => setOverrides({}), [setOverrides])
 
   const togglePunt = useCallback(
@@ -158,9 +166,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, openPlayer,
       settingsOpen, setSettingsOpen,
       inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion,
+      manualInclusionOn, setManualInclusionOn, manualInclusionCount,
       rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots,
     }),
-    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, settingsOpen, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
+    [leagueId, setLeagueId, statMode, setStatMode, punts, togglePunt, cats, setLeagueCats, tradeA, tradeB, giveTo, addToTrade, removeFromTrade, tradeTeams, setTradeTeam, loadTrade, playerModal, settingsOpen, inclusion, setIncludeInjured, togglePlayerInclusion, resetInclusion, manualInclusionOn, setManualInclusionOn, manualInclusionCount, rosterLimitOn, setRosterLimitOn, rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots, setRosterSlots],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

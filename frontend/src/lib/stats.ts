@@ -181,6 +181,11 @@ export function overrideOf(p: Player, inc: Inclusion): boolean | undefined {
   return typeof o === 'boolean' ? o : undefined
 }
 
+/** Hesaba giren elle seçimler: Σ düğmesi ayarlardan kapalıysa hiçbiri (seçimler silinmez, açılınca geri gelir). */
+export function activeOverrides(manualOn: boolean, overrides: Record<number, boolean>): Record<number, boolean> {
+  return manualOn ? overrides : {}
+}
+
 /**
  * Oyuncu takımın maç başı toplamına ve Z'sine katılır mı? Varsayılan kural lig karşılaştırmasıyla (`services/teams.py`) aynı:
  * sadece uzun süreli sakatlar katılmaz; kısa süreli Out olanlar katılır. Elle seçim ve genel anahtar bunu değiştirir.

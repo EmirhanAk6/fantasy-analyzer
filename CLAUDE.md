@@ -74,7 +74,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - `components/`, `views/` (Oyuncular, Eşleşmeler, Karşılaştır, Takas Analizi, Takas Önerileri), `state.tsx` (lig, görünüm, punt, takas)
   - Yerleşim: `components/NavBar` = sol kenar menüsü (lig seçici, sekmeler, tema düğmesi); masaüstünde açılır kapanır
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
-  - Ayarlar: `components/SettingsModal` (menüde "Ayarlar", `state.settingsOpen`): uzun süreli sakatları ortalamaya kat, elle Σ seçimlerini sıfırla,
+  - Ayarlar: `components/SettingsModal` (menüde "Ayarlar", `state.settingsOpen`): uzun süreli sakatları ortalamaya kat, Σ düğmesini aç/kapat, elle Σ seçimlerini sıfırla,
     kadro sınırı uygula, aktif kadro yeri. Bu tür genel seçenekler sayfalara değil buraya eklenir.
   - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#takvim` (`views/ScheduleView`), `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta oyuncu bazında tablo `components/TradePlayers` (üstteki görünüme bağlı; kalan sezonda toplam) ve `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
@@ -88,7 +88,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
-    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
+    ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.manualInclusion`: Σ düğmesi açık mı, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
     takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`, `fp.suggestWant` (takaslamak istediklerim): lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
@@ -147,7 +147,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - **Takım toplamları ve sakatlar:** 3 maçtan (`LONG_INJURY_GAMES`) fazla kaçıracak sakatlar takımın Z'sine, maç başı ve kalan sezon (ROS)
   toplamlarına katılmaz; kısa süreli Out olanlar (≤3 maç) katılır. Bu varsayılan kuraldır (`services/teams.py`).
   Arayüzde değiştirilebilir (`lib/stats.ts` `Inclusion`, `countsForTeam`): genel anahtar "uzun süreli sakatları da kat" (Ayarlar) ve oyuncu bazında
-  Σ düğmesi (elle seçim kuraldan önce gelir). Katılmayan (Σ ✗) oyuncu maç başı, ROS ve takas karşılaştırmasının hepsinden çıkar.
+  Σ düğmesi (elle seçim kuraldan önce gelir). Σ düğmesi isteğe bağlıdır (Ayarlar, `state.manualInclusionOn`; varsayılan kapalı, önceden elle seçimi olanda açık):
+  kapalıyken düğme görünmez ve elle seçimler hesaba girmez ama silinmez (`activeOverrides`). Katılmayan (Σ ✗) oyuncu maç başı, ROS ve takas karşılaştırmasının hepsinden çıkar.
   Lig karşılaştırması (`LeagueTable`, oyuncu listesinden `leagueRows`), takas sonrası takım durumu (`teamTotals`/`tradeImpact`) ve
   takas A/B karşılaştırması (`views/TradeView`, `countedOnly`) aynı seçimleri kullanır; oyuncu listesi yoksa lig tablosu sunucunun toplamlarını
   (varsayılan kural) gösterir.

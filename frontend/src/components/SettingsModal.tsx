@@ -10,13 +10,13 @@ const MAX_ROSTER = 20
 /** Genel hesap ayarları: tüm sayfalarda geçerli, tarayıcıda hatırlanır. */
 export function SettingsModal() {
   const {
-    setSettingsOpen, inclusion, setIncludeInjured, resetInclusion, rosterLimitOn, setRosterLimitOn,
+    setSettingsOpen, inclusion, setIncludeInjured, resetInclusion, manualInclusionOn, setManualInclusionOn, manualInclusionCount,
+    rosterLimitOn, setRosterLimitOn,
     rosterLimit, setRosterLimit, rosterLimitCustom, resetRosterLimit, rosterSlots,
   } = useAppState()
   const close = useCallback(() => setSettingsOpen(false), [setSettingsOpen])
   // Yazarken ara değerler (boş, "1") alanda kalabilsin; sadece geçerli sayı kaydedilir
   const [draft, setDraft] = useState<string | null>(null)
-  const manual = Object.keys(inclusion.overrides).length
 
   return (
     <Modal title="Ayarlar" onClose={close}>
@@ -29,9 +29,18 @@ export function SettingsModal() {
         <div id="setInjuredHelp" className="small text-secondary">
           Kapalıyken {LONG_INJURY_GAMES} maçtan fazla kaçıracak sakatlar takımın ortalamasına ve Z'sine katılmaz.
         </div>
-        {manual > 0 && (
+      </div>
+
+      <div className="form-check form-switch mt-3">
+        <input className="form-check-input" type="checkbox" role="switch" id="setManual" aria-describedby="setManualHelp"
+          checked={manualInclusionOn} onChange={(e) => setManualInclusionOn(e.target.checked)} />
+        <label className="form-check-label" htmlFor="setManual">Oyuncu bazında "ortalamaya katılıyor" düğmesi (Σ)</label>
+        <div id="setManualHelp" className="small text-secondary">
+          Açıkken oyuncuların yanındaki Σ ✓ / Σ ✗ ile kimin takım ortalamasına katılacağını tek tek seçersin. Kapalıyken düğme görünmez, sadece yukarıdaki sakat kuralı geçerlidir.
+        </div>
+        {manualInclusionCount > 0 && (
           <div className="small mt-1">
-            {manual} oyuncuda elle seçim (Σ) var.
+            {manualInclusionCount} oyuncuda elle seçim var{manualInclusionOn ? '.' : ' (şu an hesaba girmiyor).'}
             <button type="button" className="btn btn-link btn-sm p-0 ms-2 align-baseline" onClick={resetInclusion}>Sıfırla</button>
           </div>
         )}
