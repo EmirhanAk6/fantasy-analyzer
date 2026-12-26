@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  fmtAvgDiff, outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
+  fmtAvgDiff, outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, pickDiverse, packageValueOf, replacementLevel, tradeValue, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
+import { filledSlots, playsAny, positionsOf, startingSlots, type Pos } from './positions'
 import { tradeImpact } from './stats'
 
 let nextId = 1
@@ -34,7 +35,8 @@ const roster = (team: string, s: Partial<Record<string, number>> = {}) => [
 
 describe('pozisyon', () => {
   it('NBA pozisyonunu slot harflerine çevirir', () => {
-    expect([...positionsOf(pl('A', 'G-F'))].sort()).toEqual(['F', 'G'])
+    expect([...positionsOf(pl('A', 'G-F'))].sort()).toEqual(['PF', 'PG', 'SF', 'SG'])
+    expect([...positionsOf(pl('A', 'PG,SG,SF'))]).toEqual(['PG', 'SG', 'SF'])
     expect([...positionsOf(pl('A', 'Center'))]).toEqual(['C'])
     expect(positionsOf(pl('A', '')).size).toBe(0)
   })
@@ -46,6 +48,13 @@ describe('pozisyon', () => {
     expect(filledSlots(noC)).toBe(8)
     // G-F oyuncusu boşta kalan slota kaydırılır
     expect(filledSlots([pl('A', 'G'), pl('A', 'G'), pl('A', 'G'), pl('A', 'G-F')])).toBe(4)
+  })
+
+  it('Yahoo pozisyonuyla PG ve SG ayrı yerlerdir; ligin kendi yerleri kullanılır', () => {
+    const slots = startingSlots({ active: 4, il: 1, il_statuses: [], positions: ['PG', 'SG', 'G', 'C', 'BN', 'IL'] })
+    const pgs = [pl('A', 'PG'), pl('A', 'PG'), pl('A', 'PG')]
+    expect(filledSlots(pgs, slots)).toBe(2)                          // PG + G; SG boş
+    expect(filledSlots([...pgs.slice(1), pl('A', 'PG,SG')], slots)).toBe(3)
   })
 })
 
@@ -292,6 +301,27 @@ describe('suggestTrades', () => {
       const cIn = [...s.get, ...s.myAdds].some((p) => positionsOf(p).has('C'))
       expect(cIn).toBe(true)
     }
+  })
+
+  it('pozisyon tercihi: alınan / verilen paketlerde istenen pozisyon var, takaslamak istenenle birlikte çalışır', () => {
+    nextId = 1
+    const pos = ['PG', 'PG,SG', 'SG,SF', 'PG', 'SF', 'SF,PF', 'PF', 'PF,C', 'C', 'C']
+    const team = (n: string, s: Partial<Record<string, number>>) => pos.map((x, i) => pl(n, x, { ...s, PTS: 20 - i }))
+    const players = [...team('Ben', { AST: 2 }), ...team('Rakip', { AST: 5 }), ...team('X', { REB: 8 }), ...team('Y', { BLK: 2 })]
+    const run = (o: { getPos?: Pos[]; givePos?: Pos[]; mustGive?: number[] }) =>
+      suggestTrades(players, 'Ben', { mode: 'avg', limit: 100, valueMargin: 3, ...o }).items
+    const c = run({ getPos: ['C'] })
+    expect(c.length).toBeGreaterThan(0)
+    expect(c.every((s) => s.get.some((p) => playsAny(p, ['C'])))).toBe(true)
+    // Pivotlar takımın en düşük değerlileri: ikili paketlere de girebilmeli
+    expect(c.some((s) => s.get.length > 1)).toBe(true)
+    const both = run({ getPos: ['PG', 'C'], givePos: ['SF'] })
+    expect(both.length).toBeGreaterThan(0)
+    expect(both.every((s) => s.get.some((p) => playsAny(p, ['PG', 'C'])) && s.give.some((p) => playsAny(p, ['SF'])))).toBe(true)
+    const want = players[0].PLAYER_ID
+    const w = run({ givePos: ['C'], mustGive: [want] })
+    expect(w.every((s) => s.give.some((p) => p.PLAYER_ID === want) && s.give.some((p) => playsAny(p, ['C'])))).toBe(true)
+    expect(run({ getPos: [], givePos: [] }).map((s) => s.key)).toEqual(run({}).map((s) => s.key))
   })
 
   it('takım ligde yoksa boş sonuç', () => {

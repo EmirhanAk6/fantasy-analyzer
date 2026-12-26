@@ -5,6 +5,7 @@ import { Alert, InjuryBadge } from '../components/Badges'
 import { HeatStrip } from '../components/HeatStrip'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct, rosterCapacity } from '../lib/stats'
+import { POSITIONS, type Pos } from '../lib/positions'
 import { useStoredState } from '../lib/storage'
 import { scoreHeat, stripValue } from '../lib/strip'
 import {
@@ -88,6 +89,13 @@ function fmtDiff(ch: CatChange, cat: Cat, mode: SuggestMode): string {
   return `${sign}${fmtVal(d, mode)}`
 }
 
+interface PosPref { get: Pos[]; give: Pos[] }
+const NO_POS: PosPref = { get: [], give: [] }
+const POS_ROWS: { side: keyof PosPref; label: string; title: string }[] = [
+  { side: 'get', label: 'Almak istediğim pozisyon', title: 'Aldığın oyunculardan en az biri seçilen pozisyonlardan birini oynayabilir' },
+  { side: 'give', label: 'Vermek istediğim pozisyon', title: 'Verdiğin oyunculardan en az biri seçilen pozisyonlardan birini oynayabilir' },
+]
+
 export function TradeSuggestView({ data, loading, error, myTeamName }: {
   data?: PlayerList; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
@@ -111,6 +119,8 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   // Takaslamak istediğim oyuncular (lig başına): seçildiyse her öneride en az biri verilir
   const [wants, setWants] = useStoredState<Record<string, number[]>>('fp.suggestWant', {})
   const [showWant, setShowWant] = useState(false)
+  // Pozisyon tercihi (lig başına)
+  const [posPrefs, setPosPrefs] = useStoredState<Record<string, PosPref>>('fp.suggestPos', {})
 
   const team = teams.includes(savedTeam[leagueId]) ? savedTeam[leagueId]
     : myTeamName && teams.includes(myTeamName) ? myTeamName : teams[0] ?? ''
@@ -120,6 +130,13 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
   const want = wants[leagueId] ?? []
   const opponent = teams.includes(opponents[leagueId]) && opponents[leagueId] !== team ? opponents[leagueId] : ''
 
+  const posPref = posPrefs[leagueId] ?? NO_POS
+  const togglePos = (side: keyof PosPref, x: Pos) => setPosPrefs((m) => {
+    const cur = m[leagueId] ?? NO_POS
+    return { ...m, [leagueId]: { ...cur, [side]: cur[side].includes(x) ? cur[side].filter((y) => y !== x) : [...cur[side], x] } }
+  })
+  const clearPos = (side: keyof PosPref) => setPosPrefs((m) => ({ ...m, [leagueId]: { ...(m[leagueId] ?? NO_POS), [side]: [] } }))
+
   const hidden = hiddenMap[leagueId] ?? []
   const hideTrade = (key: string) => setHiddenMap((m) => ({ ...m, [leagueId]: [...(m[leagueId] ?? []).filter((k) => k !== key), key].slice(-MAX_HIDDEN) }))
   const unhideAll = () => setHiddenMap((m) => {
@@ -127,7 +144,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     delete next[leagueId]
     return next
   })
-  const current = { chosen, valueMargin, untouchable, want, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden, rosterSize: rosterLimit, rosterSlots }
+  const current = { chosen, valueMargin, untouchable, want, posPref, opponent, mode, team, size: TRADE_SIZES.includes(size) ? size : '', hidden, rosterSize: rosterLimit, rosterSlots }
   // Takımın kadrosu ve kapasitesi (aktif yer + IL'e konabilecek oyuncular)
   const myCap = rosterCapacity(players.filter((p) => p.FANTASY_TEAM === team), rosterLimit, rosterSlots, inclusion)
   const currentKey = JSON.stringify(current)
@@ -138,7 +155,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
     mode: input.mode, cats, inclusion, punts, valueMargin: input.valueMargin,
     // Seçilmeyen kategoriler otomatik (punt ya da normal) kalır; hesap otomatik punt'ları kendisi bulur
     weights: input.chosen ? priorityWeights(input.chosen as Record<string, Priority>) : undefined,
-    untouchable: input.untouchable, mustGive: input.want, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, rosterSize: input.rosterSize, rosterSlots: input.rosterSlots, limit: 20,
+    untouchable: input.untouchable, mustGive: input.want, getPos: input.posPref.get, givePos: input.posPref.give, opponent: input.opponent, sizes: input.size ? [input.size] : undefined, hidden: input.hidden, rosterSize: input.rosterSize, rosterSlots: input.rosterSlots, limit: 20,
   }), [teams.length, cats, inclusion, punts, input])
   const { result: computed, error: calcError, busy: calculating } = useSuggestions(players, input.team, opts)
   // Takım değişince önceki takımın sonucu gösterilmez
@@ -213,6 +230,21 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
                   onClick={() => setSize(t)}>{t ? t.replace('-', '–') : 'Hepsi (karışık)'}</button>
               ))}
             </div>
+          </div>
+
+          <div className="row g-3 mt-0">
+            {POS_ROWS.map(({ side, label, title }) => (
+              <div key={side} className="col-md-6">
+                <div className="small text-secondary mb-1" title={title}>{label}</div>
+                <div className="d-flex flex-wrap gap-1" role="group" aria-label={label}>
+                  <button className={`fp-chip ${posPref[side].length ? '' : 'active'}`} aria-pressed={!posPref[side].length} onClick={() => clearPos(side)}>Fark etmez</button>
+                  {POSITIONS.map((x) => (
+                    <button key={x} className={`fp-chip ${posPref[side].includes(x) ? 'active' : ''}`} aria-pressed={posPref[side].includes(x)}
+                      title={title} onClick={() => togglePos(side, x)}>{x}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="d-flex justify-content-between align-items-center mt-3 mb-2">
@@ -310,7 +342,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
       )}
       {busy && <div className="text-secondary small mb-2">Hesaplanıyor…</div>}
       {result && result.items.length === 0 && !busy && (
-        <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip ya da takas tipi filtresini kaldırmayı, takaslamak istediğin oyunculara başkalarını eklemeyi veya öncelikleri değiştirmeyi dene.</Alert>
+        <Alert kind="info">Bu ayarlarla öneri yok. Değer dengesini artırmayı, rakip, pozisyon ya da takas tipi filtresini kaldırmayı, takaslamak istediğin oyunculara başkalarını eklemeyi veya öncelikleri değiştirmeyi dene.</Alert>
       )}
       {hidden.length > 0 && (
         <div className="small text-secondary mb-2 d-flex align-items-center gap-2 flex-wrap">
@@ -337,7 +369,7 @@ export function TradeSuggestView({ data, loading, error, myTeamName }: {
 function PlayerLine({ p, note, value }: { p: Player; note?: string; value?: number }) {
   const { openPlayer } = useAppState()
   return (
-    <div className="d-flex align-items-center gap-2 small mb-1">
+    <div className="d-flex flex-wrap align-items-center column-gap-2 small mb-1">
       <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={24} />
       <button className="btn btn-link p-0 text-body fw-bold text-decoration-none text-start" onClick={() => openPlayer(p.PLAYER_ID)}>
         {p.PLAYER_NAME}

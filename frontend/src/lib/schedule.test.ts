@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Player, ScheduleGame } from '../api/types'
-import { byTeam, gamesOut, lineup, playerGames, startingSlots, todayEt, unplayedShare, weekDays, weekPlan } from './schedule'
+import { byTeam, gamesOut, lineup, playerGames, todayEt, unplayedShare, weekDays, weekPlan } from './schedule'
+import { startingSlots } from './positions'
 
 const pl = (id: number, team: string, pos: string, z = 0, over: Partial<Player> = {}): Player => ({
   PLAYER_ID: id, PLAYER_NAME: `P${id}`, TEAM_ABBREVIATION: team, FANTASY_TEAM: 'A', POSITION: pos, TOTAL_Z: z, GP: 10, GP_L15: 5,
@@ -51,7 +52,7 @@ describe('takvim', () => {
 
 describe('diziliş', () => {
   it('lig ayarından slotlar; yedek ve IL sayılmaz', () => {
-    expect(startingSlots({ active: 5, il: 1, il_statuses: [], positions: ['PG', 'SF', 'C', 'Util', 'BN', 'IL+'] })).toEqual(['G', 'F', 'C', 'U'])
+    expect(startingSlots({ active: 5, il: 1, il_statuses: [], positions: ['PG', 'SF', 'C', 'Util', 'BN', 'IL+'] })).toEqual(['PG', 'SF', 'C', 'UTIL'])
     expect(startingSlots(null)).toHaveLength(10)
   })
   it('iyi oyuncu yerini kaybetmez, çok pozisyonlu oyuncu kaydırılır', () => {

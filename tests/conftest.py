@@ -121,6 +121,7 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(yahoo_web, "league_name", lambda lid: f"Arkadaş Ligi {lid}")
     monkeypatch.setattr(yahoo_web, "league_exists", lambda lid: True)
     monkeypatch.setattr(yahoo_web, "league_roster_settings", lambda lid: copy.deepcopy(ROSTER_SETTINGS))
+    monkeypatch.setattr(yahoo_web, "player_positions", lambda lid: [])  # test_positions.py kendi verisini verir
     monkeypatch.setattr(yahoo_web, "scoreboard", lambda lid, week=None: copy.deepcopy(SCOREBOARD) | {"week": week or "4"})
 
     def no_redzone(lid):
@@ -140,7 +141,8 @@ def client(monkeypatch, tmp_path):
     monkeypatch.setattr(db, "database_url", lambda: None)
     db.set_engine(None)
 
-    from app.services import categories, roster_slots, schedule
+    from app.services import categories, positions, roster_slots, schedule
+    positions.clear_cache()
     for cache in (schedule._cache, roster_slots._cache, players._cache, players._prev_cache, availability._history_cache, availability._current_cache, rosters._cache, matchups._cache, leagues._cache, categories._cache, game_logs._cache):
         cache.clear()
     injuries._state.update(time=0, data={}, error=None)

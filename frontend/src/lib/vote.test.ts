@@ -246,6 +246,7 @@ describe('oylama ekranı', () => {
     expect(shortNames(['Jaren Jackson Jr.', 'Shai Gilgeous-Alexander'])).toEqual(['Jackson', 'Gilgeous-Alexander'])
     expect(shortNames(['Jalen Williams', 'Mark Williams', 'Luka Dončić'])).toEqual(['J. Williams', 'M. Williams', 'Dončić'])
     expect(positionText('G-F')).toBe('Guard / Forvet')
+    expect(positionText('PG,SG')).toBe('PG / SG')
   })
 
   it('katılım metni', () => {

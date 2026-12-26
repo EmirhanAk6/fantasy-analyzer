@@ -5,7 +5,8 @@ import type { MatchupList, Player } from '../api/types'
 import { useAppState } from '../state'
 import { weekData } from './matchups'
 import { duel, projectTeam, type DuelProjection, type TeamProjection } from './projection'
-import { byTeam, startingSlots, todayEt, weekDays } from './schedule'
+import { startingSlots } from './positions'
+import { byTeam, todayEt, weekDays } from './schedule'
 
 export interface WeekProjection {
   teams: Map<string, TeamProjection>

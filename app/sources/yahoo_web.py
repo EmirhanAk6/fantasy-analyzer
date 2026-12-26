@@ -308,6 +308,50 @@ def league_rosters(league_id):
     }
 
 
+PLAYERS_PER_PAGE = 25
+MAX_PLAYER_PAGES = 40
+PLAYER_PAGE_BATCH = 5  # aynı anda okunan sayfa
+MIN_POSITION_PLAYERS = 200  # bundan az oyuncu okunduysa liste eksiktir
+PLAYER_LINK_RE = re.compile(r"/nba/players/\d+/?$")
+# Oyuncu hücresindeki "OKC - PG,SG,SF" metni
+ELIGIBLE_RE = re.compile(r"\b[A-Z]{2,4}\s+-\s+((?:PG|SG|SF|PF|C)(?:\s*,\s*(?:PG|SG|SF|PF|C))*)(?![A-Za-z])", re.I)
+
+
+def parse_positions(html):
+    """Oyuncu listesi sayfasından ([(oyuncu adı, "PG,SG")], sayfadaki oyuncu sayısı). Pozisyonu okunamayan listeye girmez."""
+    soup = BeautifulSoup(html, "html.parser")
+    out, seen = [], set()
+    for a in soup.find_all("a", href=PLAYER_LINK_RE):
+        name, cell = _clean(a.get_text()), a.find_parent("td")
+        if not name or cell is None or a["href"] in seen:
+            continue
+        seen.add(a["href"])
+        m = ELIGIBLE_RE.search(_clean(cell.get_text(" ")))
+        if m:
+            out.append((name, re.sub(r"\s+", "", m.group(1)).upper()))
+    return out, len(seen)
+
+
+def player_positions(league_id):
+    """Yahoo'daki bütün oyuncuların oynayabildiği pozisyonlar: [(ad, "PG,SG")]. Pozisyonlar liglerden bağımsızdır;
+    liste herhangi bir ligin oyuncu sayfasından okunur (sayfa başına 25, `count` = başlangıç sırası)."""
+    s = session()
+
+    def fetch(page):
+        return parse_positions(get_html(s, f"{BASE}/nba/{league_id}/players?status=ALL&pos=P&count={page * PLAYERS_PER_PAGE}"))
+
+    out = []
+    with ThreadPoolExecutor(max_workers=PLAYER_PAGE_BATCH) as pool:
+        for start in range(0, MAX_PLAYER_PAGES, PLAYER_PAGE_BATCH):
+            pages = list(pool.map(fetch, range(start, start + PLAYER_PAGE_BATCH)))
+            out += [p for found, _ in pages for p in found]
+            if any(n < PLAYERS_PER_PAGE for _, n in pages):
+                break
+    if len(out) < MIN_POSITION_PLAYERS:
+        raise RuntimeError(f"Yahoo oyuncu listesinden sadece {len(out)} pozisyon okunabildi (sayfa düzeni değişmiş olabilir).")
+    return out
+
+
 TRADES_PER_PAGE = 25
 MAX_TRADE_PAGES = 20
 PAGE_TZ_RE = re.compile(r'timezone"?\s*:\s*"([A-Za-z_]+(?:\\?/[A-Za-z_+\-0-9]+)+)"')
