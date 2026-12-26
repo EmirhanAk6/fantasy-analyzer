@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { TradeItem } from '../api/types'
-import { fmtReport, reportRows, tradeDay } from './tradeReport'
+import { fmtReport, reportCard, reportRows, tradeDay } from './tradeReport'
 
 const p = (name: string, gp: number, totals: Record<string, number>) => ({ id: 1, name, gp, team_games: gp, totals })
 const trade = (ga: number, gb: number): TradeItem => ({
@@ -22,6 +22,11 @@ describe('takas karnesi', () => {
     expect([pts.a, pts.b, pts.winner]).toEqual([30, 20, 'a'])  // 100/4 + 10/2; toplamda 110 - 200 ile B iyiydi
     expect(fg.a).toBe(0.6)
     expect(fmtReport(pts.a, 'PTS', 'avg')).toBe('30.0')
+  })
+  it('kopyalanan kartta her takımın aldığı oyuncular yazar', () => {
+    const c = reportCard(trade(8, 8), ['PTS'], 'total')
+    expect([c.a.team, c.a.players]).toEqual(['A', ['Y', 'Z']])
+    expect([c.b.team, c.b.players]).toEqual(['B', ['X']])
   })
   it('kimse oynamadıysa ortalama yok', () => {
     const [r] = reportRows(trade(0, 5), ['PTS'], 'avg')

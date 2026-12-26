@@ -1,6 +1,7 @@
 // Takas karnesi: iki tarafın aldığı oyuncuların takastan sonraki toplamları ve maç başı ortalamaları (saf fonksiyonlar).
 import type { Cat, TradeItem, TradedPlayer } from '../api/types'
-import { isPct, lowerIsBetter, orderCats, RATIO } from './stats'
+import type { CardModel } from './shareCard'
+import { CAT_LABEL, isPct, lowerIsBetter, orderCats, RATIO } from './stats'
 
 /** Maç kaydından hesaplanabilen sütunlar (DD, OREB, 3PT% yok) */
 const COLS = ['PTS', 'REB', 'AST', 'STL', 'BLK', 'FG3M', 'FGM', 'FGA', 'FTM', 'FTA', 'TOV']
@@ -38,3 +39,23 @@ export const tradeDay = (t: Pick<TradeItem, 'date' | 'at'>, timeZone?: string) =
 
 export const fmtReport = (v: number | null, cat: Cat, mode: ReportMode) =>
   (v === null ? '-' : isPct(cat) ? `${(v * 100).toFixed(1)}%` : cat === 'ATO' ? v.toFixed(2) : mode === 'avg' ? v.toFixed(1) : String(Math.round(v)))
+
+
+/** Karnedeki takasın panoya kopyalanacak görsel modeli. */
+export function reportCard(t: TradeItem, cats: Cat[], mode: ReportMode): CardModel {
+  return {
+    league: 'Takas Karnesi',
+    title: `${tradeDay(t)} takası`,
+    result: null,
+    sideLabel: 'Alan',
+    a: { team: t.a.team_name, players: t.b.gives.map((p) => p.name) },
+    b: { team: t.b.team_name, players: t.a.gives.map((p) => p.name) },
+    rows: reportRows(t, cats, mode).map((r) => ({
+      label: CAT_LABEL[r.cat],
+      a: fmtReport(r.a, r.cat, mode),
+      b: fmtReport(r.b, r.cat, mode),
+      winner: r.winner,
+    })),
+    note: mode === 'avg' ? 'Takastan sonra, maç başı ortalama' : 'Takastan sonra, toplam',
+  }
+}
