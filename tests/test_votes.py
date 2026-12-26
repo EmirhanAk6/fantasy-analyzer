@@ -90,10 +90,10 @@ def test_secret_until_everyone_votes(site):
 
     # Takasın tarafı oy veremez
     assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t1), json={"vote": "approve"}).status_code == 403
-    r = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "veto", "reason": "dengesiz"})
+    r = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "veto", "veto_reason": "side_a", "reason": "dengesiz"})
     assert r.status_code == 201
     mine = r.json()
-    assert mine["my_vote"] == {"vote": "veto", "reason": "dengesiz"} and mine["can_vote"] is False
+    assert mine["my_vote"] == {"vote": "veto", "veto_reason": "side_a", "reason": "dengesiz"} and mine["can_vote"] is False
     assert (mine["approvals"], mine["vetoes"], mine["votes"]) == (None, None, None)
     # Tek oy: ikinci deneme reddedilir, oy değişmez
     assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"}).status_code == 409
@@ -108,10 +108,10 @@ def test_secret_until_everyone_votes(site):
     # Son seçmen oy verince biter; 4 onay yok → reddedildi, oylar açılır
     done = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "approve"}).json()
     assert done["status"] == "rejected" and (done["approvals"], done["vetoes"]) == (1, 1)
-    assert {v["team_name"]: (v["vote"], v["reason"]) for v in done["votes"]} == {
-        "Team 2": ("veto", "dengesiz"), "Team 3": ("approve", None)}
+    assert {v["team_name"]: (v["vote"], v["veto_reason"], v["reason"]) for v in done["votes"]} == {
+        "Team 2": ("veto", "side_a", "dengesiz"), "Team 3": ("approve", None, None)}
     assert [v["display_name"] for v in done["votes"]] == ["Ahmet", None]
-    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto"}).status_code == 409
+    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto", "veto_reason": "balance"}).status_code == 409
 
 
 def test_passes_with_required_approvals(site):
@@ -134,7 +134,7 @@ def test_closes_after_deadline(site, monkeypatch):
     assert p["status"] == "rejected" and p["approvals"] == 1 and p["votes_cast"] == 1
     detail = site.get(f"/api/v1/polls/{pid}", headers=_tok(t3)).json()
     assert [v["vote"] for v in detail["votes"]] == ["approve", None]  # Team 3 oy vermedi
-    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(_link(site, "4")), json={"vote": "veto"}).status_code == 409
+    assert site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(_link(site, "4")), json={"vote": "veto", "veto_reason": "balance"}).status_code == 409
 
 
 def test_cancel_and_validation(site):
@@ -203,7 +203,7 @@ def test_same_network_flagged_after_close(site):
     site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "approve"})
     open_view = site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()
     assert open_view["votes"] is None  # açıkken hiçbir şey sızmaz
-    done = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto"}).json()
+    done = site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "veto", "veto_reason": "balance"}).json()
     # Test istemcisinde iki oy da aynı adresten gelir
     assert [v["same_network"] for v in done["votes"]] == [True, True]
 
@@ -306,7 +306,7 @@ def test_closes_after_custom_duration(site, monkeypatch):
 def test_admin_sees_who_voted_not_what(site):
     t3, t4 = _link(site, "3", "Ahmet"), _link(site, "4")
     pid = _open(site)["id"]
-    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "veto", "reason": "dengesiz"})
+    site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t3), json={"vote": "veto", "veto_reason": "side_a", "reason": "dengesiz"})
 
     for p in (site.get("/api/v1/admin/polls?league_id=123", headers=ADMIN).json()["items"][0],
               site.get(f"/api/v1/polls/{pid}", headers=ADMIN).json()):
@@ -349,3 +349,21 @@ def test_admin_checks_result_now(site):
     assert site.get(f"/api/v1/admin/polls/{pid}/check?league_id=999", headers=ADMIN).status_code == 404
     site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(t4), json={"vote": "approve"})
     assert site.get(url, headers=ADMIN).status_code == 409
+
+
+def test_veto_needs_reason(site):
+    t3, t4 = _link(site, "3"), _link(site, "4")
+    pid = _open(site)["id"]
+    vote = lambda tok, **body: site.post(f"/api/v1/polls/{pid}/vote", headers=_tok(tok), json=body)
+    assert vote(t3, vote="veto").status_code == 400
+    assert vote(t3, vote="veto", veto_reason="uydurma").status_code == 422
+    assert vote(t3, vote="veto", veto_reason="other", reason="  ").status_code == 400   # Diğer: açıklama zorunlu
+    # Reddedilen denemeler oy sayılmaz
+    assert site.get("/api/v1/vote/me", headers=_tok(t3)).json()["polls"][0]["votes_cast"] == 0
+    r = vote(t3, vote="veto", veto_reason="injury")
+    assert r.status_code == 201 and r.json()["my_vote"] == {"vote": "veto", "veto_reason": "injury", "reason": None}
+    # Açıkken başkasının sebebi görünmez; onayda sebep saklanmaz
+    other = site.get(f"/api/v1/polls/{pid}", headers=_tok(t4)).json()
+    assert other["votes"] is None and other["my_vote"] is None
+    done = vote(t4, vote="approve", veto_reason="balance").json()
+    assert [(v["vote"], v["veto_reason"]) for v in done["votes"]] == [("veto", "injury"), ("approve", None)]

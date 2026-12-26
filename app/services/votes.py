@@ -7,6 +7,7 @@
 - Aynı ağ: her oyun geldiği adresin HMAC özeti saklanır (adresin kendisi değil). Aynı ağdan birden fazla takım oy verdiyse
   sonuçta işaretlenir; engellenmez (mobil operatörlerde ve aynı evde farklı kişiler aynı adresi paylaşabilir).
 - Oylamayı sadece yönetici (ADMIN_KEY) açar. Seçmenler açılışta sabitlenir: ligdeki takımlar, takasın iki tarafı hariç.
+- Veto için sebep seçmek zorunlu (VETO_REASONS); "other" seçilirse açıklama da zorunlu. Sebepler sonuçla birlikte açılır.
 - Her takım bir kez oy verir (değiştirilemez). Oylama açıkken kimseye (yöneticiye de) kimin ne oy verdiği ve
   onay/veto sayıları gösterilmez; sadece kaç oy kullanıldığı ve kişinin kendi oyu. Yönetici istediği an "şimdi bitse geçer mi"
   sonucunu sorabilir (check_poll): sadece geçer/geçmez, sayılar yok.
@@ -41,6 +42,8 @@ from app.services.rosters import load_rosters
 
 OPEN, PASSED, REJECTED, CANCELLED = "open", "passed", "rejected", "cancelled"
 VOTES = ("approve", "veto")
+# side_a / side_b: o taraf fazla kazanıyor; balance: lig dengesi bozuluyor; tanking: takım sezonu bıraktı; other: açıklama zorunlu
+VETO_REASONS = ("side_a", "side_b", "balance", "injury", "tanking", "other")
 
 
 class VoteError(ValueError):
@@ -336,7 +339,7 @@ def _poll_out(poll, votes, me=None, detail=False, names=None, admin=False):
         "approval_rule": _poll_rule(poll),
         "opens_at": _aware(poll.opens_at), "closes_at": _aware(poll.closes_at), "closed_at": _aware(poll.closed_at),
         "voter_count": len(voter_keys), "votes_cast": len(by_team),
-        "my_vote": ({"vote": mine.vote, "reason": mine.reason} if mine else None),
+        "my_vote": ({"vote": mine.vote, "veto_reason": mine.veto_reason, "reason": mine.reason} if mine else None),
         "can_vote": bool(me) and not closed and me["team_key"] in voter_keys and mine is None,
         "is_party": bool(me) and me["team_key"] in (poll.team_a, poll.team_b),
         "approvals": None, "vetoes": None, "votes": None,
@@ -353,6 +356,7 @@ def _poll_out(poll, votes, me=None, detail=False, names=None, admin=False):
             out["votes"] = [{"team_key": v["team_key"], "team_name": v["team_name"], "display_name": names.get(v["team_key"]),
                              "same_network": bool(v["team_key"] in by_team and nets.get(by_team[v["team_key"]].ip_hash, 0) > 1),
                              "vote": by_team[v["team_key"]].vote if v["team_key"] in by_team else None,
+                             "veto_reason": by_team[v["team_key"]].veto_reason if v["team_key"] in by_team else None,
                              "reason": by_team[v["team_key"]].reason if v["team_key"] in by_team else None}
                             for v in poll.voters]
     if admin:
@@ -401,11 +405,17 @@ def get_poll(poll_id, me=None, league_id=None, admin=False):
         return _poll_out(poll, votes, me, detail=True, names=_names(s, poll.league_id), admin=admin)
 
 
-def cast_vote(poll_id, me, vote, reason=None, ip=None):
-    """Tek seferlik oy. 409: zaten oy verdi ya da oylama bitti; 403: seçmen değil."""
+def cast_vote(poll_id, me, vote, reason=None, ip=None, veto_reason=None):
+    """Tek seferlik oy. 400: vetoda sebep yok; 409: zaten oy verdi ya da oylama bitti; 403: seçmen değil."""
     if vote not in VOTES:
         raise VoteError(400, "Oy 'approve' ya da 'veto' olmalı.")
     reason = (reason or "").strip()[:VOTE_REASON_MAX] or None
+    if vote == "approve":
+        veto_reason = None
+    elif veto_reason not in VETO_REASONS:
+        raise VoteError(400, "Veto için bir sebep seç. Sebepleri görmüyorsan sayfayı yenile.")
+    elif veto_reason == "other" and not reason:
+        raise VoteError(400, "Diğer sebebi seçtiysen kısaca açıkla.")
     with Session(_engine()) as s:
         poll, votes = _load(s, poll_id)
         if me["league_id"] != poll.league_id:
@@ -418,7 +428,7 @@ def cast_vote(poll_id, me, vote, reason=None, ip=None):
             raise VoteError(403, "Bu oylamada oy hakkın yok.")
         if any(v.team_key == me["team_key"] for v in votes):
             raise VoteError(409, "Bu oylamada zaten oy verdin.")
-        s.add(PollVote(poll_id=poll.id, team_key=me["team_key"], vote=vote, reason=reason, created_at=_now(),
+        s.add(PollVote(poll_id=poll.id, team_key=me["team_key"], vote=vote, veto_reason=veto_reason, reason=reason, created_at=_now(),
                        device_hash=me.get("device_hash"), ip_hash=hash_ip(ip)))
         try:
             s.flush()

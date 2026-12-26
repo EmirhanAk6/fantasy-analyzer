@@ -89,7 +89,7 @@ bilgisayarın (20 sn'de bir bakar) ligin kadro ve eşleşmelerini Yahoo'dan yeni
 
 ## Takas oylaması (sadece DÜZGÜN LİG)
 
-Lig üyeleri, senin açtığın takasları kişisel linkleriyle oylar. Oylama 24 saat sürer ya da herkes oy verince biter;
+Lig üyeleri, senin açtığın takasları kişisel linkleriyle oylar. Oylama, açarken seçtiğin süre (varsayılan 24 saat) dolunca ya da herkes oy verince biter;
 gereken onay **kullanılan oy sayısına** göre kademelidir: 9-10 oy → 4 onay, 6-8 oy → 3 onay, 5 ve altı → 2 onay
 (Yönetim sayfasında **Geçme kuralı** bölümünden değiştirilebilir). Oylama açıkken kimse (sen de) kimin ne oy verdiğini ve onay/veto sayılarını göremez.
 
@@ -114,6 +114,8 @@ Kullanım:
   aynı ağdan gelen oylar oylama bitince sonuçta "⚠ aynı ağ" diye işaretlenir (aynı evde ya da aynı mobil operatörde olmak da buna yol açabilir).
 - **Oylama açmak:** **⚖️ Takas Analizi** → iki takımı ve verdikleri oyuncuları seç → **🗳️ Oylamaya aç**.
   O anki istatistikler, son maçlar, sakatlıklar ve lig sırası etkisi oylamaya kaydedilir. Çıkan duyuruyu lig sohbetine at.
+- **Veto sebebi:** Veto eden bir sebep seçmek zorunda (taraflardan biri fazla kazanıyor, lig dengesi, sakatlık riski, takım sezonu bıraktı, diğer).
+  Sebepler oylama bitince sonuçta herkese görünür. Yeni sütunu Render açılışta kendisi ekler; elle: `python -m app.publish --migrate`.
 - **Geçme kuralı:** Yönetim sayfasında "Kullanılan oy en az → Gereken onay" satırları. Kural oylama açılırken oylamaya sabitlenir;
   değiştirmek sadece bundan sonra açılan oylamaları etkiler. **Varsayılana dön** ile 9/6/0 → 4/3/2 kuralına dönülür.
   Bu özelliğe geçerken bir kez `python -m app.publish --migrate` çalıştır (Supabase'e yeni sütun ve tablo).

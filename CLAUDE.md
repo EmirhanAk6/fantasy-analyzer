@@ -82,9 +82,13 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
-    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") ve oylama ekranında da aynı bileşen
-  - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı ve karşılaştırması, maç kaydı, dönüşe kalan maç), `components/PollCard`
-    (masaüstünde tablo, mobilde (`d-md-none`) kaydırmasız kartlar ve 3 sütunlu ızgara), `components/OpenPollButton` (Takas Analizi'nde, yönetici)
+    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") aynı bileşen; oylama ekranının kendi maç tablosu var (`PollWindows`)
+  - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı, sakatlık metinleri, veto sebepleri, lig sırası: `rankShift`/`leagueBars`),
+    `components/PollCard` (tek sayfa: A'nın verdikleri, genel durum, B'nin verdikleri; üç tablo aynı ızgarada; altta yapışkan oy çubuğu),
+    `components/PollWindows` (oyuncu maçları, sakatlık, lig değişimi Basit/Gelişmiş, kısaltmalar, onay/veto) ve `components/VoteWindow` (ortada açılan pencere),
+    `components/OpenPollButton` (Takas Analizi'nde, yönetici). A takımı mavi, B turuncu (`.fp-side-a/.fp-side-b`, `--fp-team-a/b`).
+    Bilerek yok: Z-skor, "tıkla" yazıları, oyuncu penceresinde ortalama. Görüntüde `tot` ve `league` (bütün takımların değerleri) eski oylamalarda bulunmaz:
+    toplam ortalama × maçtan hesaplanır, Gelişmiş görünüm gizlenir
   - Yayın modunda lig adreste (`?lig=ID`, `urlLeague.ts` + `lib/leagueUrl.ts`); lig yoksa `views/StartView`, yayında değilse `views/LeagueRequestView`
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
@@ -130,7 +134,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/players/{id}/games?league_id=&limit=` → son maçlar, yeniden eskiye; `limit` oynadığı maç (en fazla 100 = tüm sezon,
   `GAME_LOG_SEASON_LIMIT`). Yayında 10'a kadar `game_logs`, üstü `season_games` kaydından (yoksa `game_logs`'a düşer)
 - Takas oylaması (sadece `VOTE_LEAGUE_ID`; kişisel link `X-Vote-Token` + cihaz `X-Device-Id`, yönetici `X-Admin-Key` başlığıyla):
-  `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, reason}` (201; tekrar 409),
+  `GET /api/v1/vote/me`, `GET /api/v1/polls/{id}`, `POST /api/v1/polls/{id}/vote` `{vote: approve|veto, veto_reason, reason}` (201; tekrar 409; vetoda `veto_reason` zorunlu: side_a|side_b|balance|injury|tanking|other, `other` ise `reason` da),
   yönetici (`POST /admin/polls` gövdesinde `duration_hours`; yönetici yanıtlarında `turnout`): `GET|POST /api/v1/admin/managers` (`rotate: true` → yeni anahtar, yanıtta bir kez; `reset_device: true` → cihaz bağını kaldır), `GET|POST /api/v1/admin/polls`,
   `POST /api/v1/admin/polls/{id}/cancel?league_id=`, `GET|POST /api/v1/admin/vote-rule` (`rule: null` → varsayılan),
   `GET /api/v1/admin/polls/{id}/check?league_id=` → şimdi bitse geçer mi (`passes`, sayılar yok; açık değilse 409)

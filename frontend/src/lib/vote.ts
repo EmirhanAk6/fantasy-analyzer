@@ -1,18 +1,19 @@
 // Takas oylaması: kişisel link, anlık görüntü (oylama açıldığı andaki istatistikler) ve gösterim hesapları.
-import type { Cat, GameLog, Player, PollCheck, PollTurnout, RuleTier } from '../api/types'
+import type { Cat, GameLog, Player, Poll, PollCheck, PollTurnout, RuleTier, VetoReason } from '../api/types'
 import {
-  DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type StatMode, type TeamImpact,
+  DEFAULT_CATS, fmtCat, isOut, isPct, lowerIsBetter, orderCats, RATIO, statVal, type LeagueShift, type StatMode, type TeamImpact,
 } from './stats'
 
 export const VOTE_HASH = 'oylama'
 export const ADMIN_HASH = 'yonetim'
 
-/** Anlık görüntüdeki görünümler (toplam görünümü oylamada anlamsız: maç sayıları farklı) */
-export type SnapMode = 'avg' | 'l15' | 'ros'
-export const SNAP_MODES: { id: SnapMode; label: string }[] = [
-  { id: 'avg', label: 'Maç başı' },
-  { id: 'l15', label: 'Son 15 gün' },
-  { id: 'ros', label: 'Kalan sezon' },
+/** Anlık görüntüdeki görünümler: sezon ortalaması, şu ana kadarki toplam, kalan sezonun tahmini toplamı */
+export type SnapMode = 'avg' | 'tot' | 'ros'
+/** Düğme yazısı iki satır: [kalın, ince] */
+export const SNAP_MODES: { id: SnapMode; label: [string, string] }[] = [
+  { id: 'avg', label: ['Sezon', 'ortalaması'] },
+  { id: 'tot', label: ['Şu ana kadar', 'toplam'] },
+  { id: 'ros', label: ['Kalan sezon', 'tahmini toplam'] },
 ]
 
 export interface SnapInjury {
@@ -26,8 +27,8 @@ export interface SnapPlayer {
   name: string
   nba_team: string | null
   position: string
-  /** görünüm → istatistik (sayaçlar + oranların pay/paydaları + GP) */
-  stats: Record<SnapMode, Record<string, number>>
+  /** görünüm → istatistik (sayaçlar + oranların pay/paydaları + GP). `tot` eski oylamalarda yok: `snapRow` ortalama × maçtan hesaplar */
+  stats: Partial<Record<SnapMode, Record<string, number>>>
   injury: SnapInjury | null
   /** Yeniden eskiye son maçlar (alınamadıysa boş) */
   games: GameLog[]
@@ -47,6 +48,8 @@ export interface Snapshot {
   team_injuries: Record<string, SnapTeammate[]>
   /** Takasın tarafları için lig sırası etkisi (maç başı) */
   impact: { team: string; leagueSize: number; rows: SnapImpactRow[] }[]
+  /** Bütün takımların kategori değerleri, takastan önce ve sonra (maç başı). Eski oylamalarda yok. */
+  league?: LeagueShift[]
 }
 
 // ---------- Kişisel link ----------
@@ -78,10 +81,12 @@ export function newDeviceId(bytes: Uint8Array = crypto.getRandomValues(new Uint8
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function pollAnnouncement(teamA: string, teamB: string, closesAt: Date): string {
-  return `🗳️ Yeni takas oylaması: ${teamA} ⇄ ${teamB}. Kişisel linkinden oyunu ver. `
+/** Lig sohbetine duyuru; gereken onay oylamanın kendi kuralından. */
+export function pollAnnouncement(poll: Pick<Poll, 'team_a' | 'team_b' | 'closes_at' | 'approval_rule' | 'voter_count'>): string {
+  const closesAt = new Date(poll.closes_at)
+  return `🗳️ Yeni takas oylaması: ${poll.team_a.team_name} ⇄ ${poll.team_b.team_name}. Kişisel linkinden oyunu ver. `
     + `Son: ${closesAt.toLocaleString('tr-TR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}. `
-    + 'Takasın geçmesi için 4 onay gerekiyor.'
+    + `Geçmesi için gereken onay, kullanılan oya göre: ${ruleText(poll.approval_rule, poll.voter_count)}.`
 }
 
 // ---------- Anlık görüntü ----------
@@ -95,16 +100,16 @@ export function snapKeys(cats: Cat[]): string[] {
   return [...keys]
 }
 
-const MODE_SRC: Record<SnapMode, StatMode> = { avg: 'avg', l15: 'l15', ros: 'ros' }
+const MODE_SRC: Record<SnapMode, StatMode> = { avg: 'avg', tot: 'tot', ros: 'ros' }
 
 function snapPlayer(p: Player, cats: Cat[], games: GameLog[]): SnapPlayer {
   const keys = snapKeys(cats)
-  const stats = {} as SnapPlayer['stats']
+  const stats: SnapPlayer['stats'] = {}
   for (const m of SNAP_MODES) {
     const row: Record<string, number> = {}
     for (const k of keys) {
-      // GP: maç başında sezonda oynanan, son 15 günde o dönemde oynanan, kalan sezonda beklenen maç
-      row[k] = k === 'GP' ? Number((m.id === 'avg' ? p.GP : m.id === 'l15' ? p.GP_L15 : p.GP_ROS) ?? 0) : statVal(p, k, MODE_SRC[m.id])
+      // GP: ortalamada ve toplamda oynadığı, kalan sezonda beklenen maç
+      row[k] = k === 'GP' ? Number((m.id === 'ros' ? p.GP_ROS : p.GP) ?? 0) : statVal(p, k, MODE_SRC[m.id])
       row[k] = Math.round(row[k] * 1000) / 1000
     }
     stats[m.id] = row
@@ -125,24 +130,6 @@ export function gamesLeft(p: Player): number | null {
   return p.INJ_RETURN && typeof p.GP_MISSED_INJ === 'number' ? Math.round(p.GP_MISSED_INJ) : null
 }
 
-const fmtDay = (d: string) => {
-  const [, m, day] = d.slice(0, 10).split('-')
-  return m && day ? `${Number(day)}.${m}` : d
-}
-
-/** Dönüş metni: "3 maç sonra dönüyor (tahmini 12.12)", "Sonraki maçta dönebilir", "Maç günü karar" ... */
-export function returnText(inj: { status: string; return: string | null; games_left?: number | null }): string {
-  if (inj.status === 'Out For Season') return 'Sezonu kapattı'
-  const date = inj.return ? ` (tahmini ${fmtDay(inj.return)})` : ''
-  const left = inj.games_left
-  if (typeof left === 'number') {
-    if (left <= 0) return `Sonraki maçta dönebilir${date}`
-    return `${left} maç sonra dönüyor${date}`
-  }
-  if (!isOut(inj.status)) return 'Maç günü karar verilecek'
-  return 'Dönüş tarihi belirsiz'
-}
-
 /** Takastaki oyuncuların NBA takımlarındaki diğer sakatlar. */
 export function teamInjuries(all: Player[], traded: Player[]): Record<string, SnapTeammate[]> {
   const ids = new Set(traded.map((p) => p.PLAYER_ID))
@@ -158,7 +145,7 @@ export function teamInjuries(all: Player[], traded: Player[]): Record<string, Sn
 
 export function buildSnapshot(
   gaveA: Player[], gaveB: Player[], all: Player[], games: Record<number, GameLog[]>, cats: Cat[] = DEFAULT_CATS,
-  impact: TeamImpact[] = [], now = new Date(),
+  impact: TeamImpact[] = [], league: LeagueShift[] = [], now = new Date(),
 ): Snapshot {
   const ordered = orderCats(cats)
   return {
@@ -174,10 +161,22 @@ export function buildSnapshot(
       team: t.team, leagueSize: t.leagueSize,
       rows: t.rows.map((r) => ({ cat: r.cat, label: r.label, before: r.before, after: r.after, rankBefore: r.rankBefore, rankAfter: r.rankAfter, good: r.good })),
     })),
+    league: league.map((t) => ({ team: t.team, now: roundCats(t.now), after: roundCats(t.after) })),
   }
 }
 
+const roundCats = (row: LeagueShift['now']): LeagueShift['now'] =>
+  Object.fromEntries(Object.entries(row).map(([c, v]) => [c, typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : null]))
+
 // ---------- Gösterim ----------
+/** Görünümün satırı; eski oylamalarda toplam yok: maç başı × oynadığı maç. */
+export function snapRow(p: SnapPlayer, mode: SnapMode): Record<string, number> | undefined {
+  if (mode !== 'tot' || p.stats.tot) return p.stats[mode]
+  const avg = p.stats.avg
+  if (!avg) return undefined
+  return Object.fromEntries(Object.entries(avg).map(([k, v]) => [k, k === 'GP' ? v : v * (avg.GP ?? 0)]))
+}
+
 const val = (row: Record<string, number> | undefined, key: string) => (row && Number.isFinite(row[key]) ? row[key] : 0)
 
 /** Oyuncunun kategori değeri (oranlar pay/paydadan; payda yoksa null). */
@@ -187,7 +186,8 @@ export function snapVal(p: SnapPlayer, cat: Cat, mode: SnapMode): number | null 
 
 /** Paket toplamı: sayaçlar toplanır; oranlar toplam isabet / toplam deneme (yüzdelerin ortalaması değil). */
 export function snapTotal(players: SnapPlayer[], cat: Cat, mode: SnapMode): number | null {
-  const sum = (k: string) => players.reduce((s, p) => s + val(p.stats[mode], k), 0)
+  const rows = players.map((p) => snapRow(p, mode))
+  const sum = (k: string) => rows.reduce((s, row) => s + val(row, k), 0)
   const r = RATIO[cat]
   if (!r) return sum(cat)
   const att = sum(r[1])
@@ -198,8 +198,9 @@ export function snapTotal(players: SnapPlayer[], cat: Cat, mode: SnapMode): numb
 export function snapRatioSub(players: SnapPlayer[], cat: Cat, mode: SnapMode): string | null {
   const r = RATIO[cat]
   if (!r || !isPct(cat)) return null
-  const sum = (k: string) => players.reduce((s, p) => s + val(p.stats[mode], k), 0)
-  const f = (v: number) => (mode === 'ros' ? Math.round(v).toString() : v.toFixed(1))
+  const rows = players.map((p) => snapRow(p, mode))
+  const sum = (k: string) => rows.reduce((s, row) => s + val(row, k), 0)
+  const f = (v: number) => (mode === 'avg' ? v.toFixed(1) : Math.round(v).toString())
   return sum(r[1]) > 0 ? `${f(sum(r[0]))}/${f(sum(r[1]))}` : null
 }
 
@@ -255,6 +256,135 @@ export function gameCell(g: GameLog, cat: Cat): string {
   return v === null || v === undefined ? '-' : String(v)
 }
 
+// ---------- Oylama ekranı metinleri ----------
+/** Kategorinin açık adı (kısaltmalar penceresi ve lig tablosunun başlığı) */
+export const CAT_FULL: Record<Cat, string> = {
+  PTS: 'Sayı', REB: 'Ribaund', AST: 'Asist', STL: 'Top çalma', BLK: 'Blok', FG3M: 'Atılan üçlük', FG_PCT: 'Saha içi şut yüzdesi',
+  FT_PCT: 'Serbest atış yüzdesi', TOV: 'Top kaybı', FG3_PCT: 'Üçlük yüzdesi', DD2: 'Double-double', TD3: 'Triple-double',
+  OREB: 'Hücum ribaundu', DREB: 'Savunma ribaundu', ATO: 'Asist / top kaybı oranı', FGM: 'Atılan saha içi şut', FTM: 'Atılan serbest atış',
+}
+
+/** Dar tabloda sayı: yüzde işareti yok ("44.9"), toplamlarda ondalık yok. */
+export const cellText = (v: number | null, cat: Cat, mode: SnapMode) => fmtSnap(v, cat, mode).replace('%', '')
+
+/** Dar sütunda oyuncu adı: "Shai Gilgeous-Alexander" → "Gilgeous-Alexander", "Jaren Jackson Jr." → "Jackson". */
+export function surname(name: string): string {
+  const parts = name.trim().split(/\s+/).filter((w) => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(w))
+  return parts[parts.length - 1] ?? name
+}
+
+/** Aynı listede soyadı çakışanlara adın baş harfi eklenir: "J. Williams". */
+export function shortNames(names: string[]): string[] {
+  const last = names.map(surname)
+  return names.map((n, i) => (last.filter((x) => x === last[i]).length > 1 ? `${n.trim()[0]}. ${last[i]}` : last[i]))
+}
+
+const POSITION: Record<string, string> = { G: 'Guard', F: 'Forvet', C: 'Pivot' }
+export const positionText = (pos: string) => pos.split('-').map((x) => POSITION[x] ?? x).filter((x) => x && x !== '-').join(' / ')
+
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
+/** '2027-01-02' → "2 Ocak" (short: "2 Oca") */
+export function dayText(date: string, short = false): string {
+  const [, m, d] = date.slice(0, 10).split('-').map(Number)
+  const month = MONTHS[m - 1]
+  return month && d ? `${d} ${short ? month.slice(0, 3) : month}` : date
+}
+
+const INJURY_TR: Record<string, string> = {
+  ankle: 'Ayak bileği', knee: 'Diz', back: 'Sırt', wrist: 'El bileği', groin: 'Kasık', hamstring: 'Arka adale', calf: 'Baldır',
+  shoulder: 'Omuz', hip: 'Kalça', foot: 'Ayak', toe: 'Ayak parmağı', hand: 'El', finger: 'Parmak', thumb: 'Başparmak', elbow: 'Dirsek',
+  achilles: 'Aşil', quadriceps: 'Ön adale', quad: 'Ön adale', thigh: 'Uyluk', concussion: 'Beyin sarsıntısı', illness: 'Hastalık',
+  adductor: 'İç adale', abdomen: 'Karın', ribs: 'Kaburga', rib: 'Kaburga', neck: 'Boyun', heel: 'Topuk', leg: 'Bacak', eye: 'Göz',
+  nose: 'Burun', face: 'Yüz', chest: 'Göğüs', rest: 'Dinlenme', personal: 'Kişisel',
+}
+/** ESPN sakatlık türü Türkçe; bilinmeyen tür olduğu gibi. */
+export const injuryType = (type: string | null | undefined) => (type ? INJURY_TR[type.trim().toLowerCase()] ?? type : '')
+
+/** Kısa durum: "3 maç yok", "Sezonu kapattı", "Maç günü karar" ... */
+export function injuryShort(inj: { status: string; games_left?: number | null }): string {
+  if (inj.status === 'Out For Season') return 'Sezonu kapattı'
+  if (!isOut(inj.status)) return 'Maç günü karar'
+  if (typeof inj.games_left !== 'number') return 'Dönüşü belirsiz'
+  return inj.games_left > 0 ? `${inj.games_left} maç yok` : 'Sonraki maçta dönebilir'
+}
+
+/** Güncel sakatlık: oyuncu listesindeyse oradan, değilse oylama açılırkenki kayıttan. */
+export function liveInjury(p: SnapPlayer, current: Player | undefined): SnapInjury | null {
+  if (!current) return p.injury
+  if (!current.INJ_STATUS) return null
+  return {
+    status: current.INJ_STATUS, type: current.INJ_TYPE, return: current.INJ_RETURN, note: current.INJ_NOTE,
+    missed: current.GP_MISSED_INJ, games_left: gamesLeft(current),
+  }
+}
+
+const UNITS = ['', "'i", "'si", "'ü", "'ü", "'i", "'sı", "'si", "'i", "'u"]
+const TENS = ['', "'u", "'si", "'u", "'ı", "'si", "'ı", "'i", "'i", "'ı"]
+/** "10 kişiden 7'si oy verdi" */
+export function turnoutText(cast: number, voters: number): string {
+  if (!cast) return `${voters} kişiden henüz oy veren yok`
+  if (cast >= voters) return 'Herkes oy verdi'
+  return `${voters} kişiden ${cast}${cast % 10 ? UNITS[cast % 10] : TENS[Math.floor(cast / 10) % 10]} oy verdi`
+}
+
+// ---------- Veto sebepleri ----------
+/** Taraf dışındaki sebepler (taraf seçenekleri takım adıyla üstte, iki büyük düğme) */
+export const VETO_REASONS: { id: Exclude<VetoReason, 'side_a' | 'side_b'>; label: string; hint: string }[] = [
+  { id: 'balance', label: 'Lig dengesi bozuluyor', hint: 'Zaten güçlü bir takım fazla güçleniyor' },
+  { id: 'injury', label: 'Sakatlık riski', hint: 'Bir taraf sakat oyuncu alıyor' },
+  { id: 'tanking', label: 'Takım sezonu bıraktı', hint: 'İddiası kalmayan takım oyuncu dağıtıyor' },
+  { id: 'other', label: 'Diğer', hint: 'Kendin yaz' },
+]
+
+/** Kayıtlı veto sebebinin metni; açıklama varsa sonunda. Eski oylarda sadece açıklama. */
+export function vetoText(poll: Pick<Poll, 'team_a' | 'team_b'>, code: VetoReason | null | undefined, note: string | null): string {
+  const label = code === 'side_a' ? `${poll.team_a.team_name} fazla kazanıyor`
+    : code === 'side_b' ? `${poll.team_b.team_name} fazla kazanıyor`
+    : code && code !== 'other' ? VETO_REASONS.find((r) => r.id === code)?.label ?? '' : ''
+  return [label, note && `“${note}”`].filter(Boolean).join(' · ')
+}
+
+/** Veto gönderilebilir mi: düğmenin yazısı eksik olanı söyler; hazırsa null. */
+export function vetoMissing(code: VetoReason | null, note: string): string | null {
+  if (!code) return 'Önce sebep seç'
+  return code === 'other' && !note.trim() ? 'Önce sebebini yaz' : null
+}
+
+// ---------- Lig değişimi penceresi ----------
+export interface RankShift { before: number; after: number; count: number; text: string; good: boolean | null }
+
+/** Basit görünüm: kategorilerdeki lig sırasının ortalaması, önce → sonra (küçük olan iyi). 0.2'den az fark: aynı. */
+export function rankShift(rows: Pick<SnapImpactRow, 'rankBefore' | 'rankAfter'>[]): RankShift | null {
+  if (!rows.length) return null
+  const mean = (k: 'rankBefore' | 'rankAfter') => rows.reduce((s, r) => s + r[k], 0) / rows.length
+  const before = mean('rankBefore'), after = mean('rankAfter'), d = after - before
+  const good = Math.abs(d) < 0.2 ? null : d < 0
+  const size = Math.abs(d) < 1 ? 'biraz' : 'belirgin şekilde'
+  const text = good === null ? 'Lig sırası neredeyse aynı kalıyor' : `Lig sırası ${size} ${good ? 'iyileşiyor' : 'kötüleşiyor'}`
+  return { before, after, count: rows.length, text, good }
+}
+
+export interface LeagueBar { team: string; rank: number; value: number | null; bar: number }
+
+/** Gelişmiş görünüm: bir kategoride bütün takımlar sırayla. Çubuk uzunluğu iki listede aynı ölçekte (en iyi 100, en kötü 20). */
+export function leagueBars(league: LeagueShift[], cat: Cat): { now: LeagueBar[]; after: LeagueBar[] } {
+  const low = lowerIsBetter(cat)
+  const all = league.flatMap((t) => [t.now[cat], t.after[cat]]).filter((v): v is number => typeof v === 'number')
+  const min = Math.min(...all), max = Math.max(...all)
+  const list = (key: 'now' | 'after') => league
+    .map((t) => {
+      const value = t[key][cat] ?? null
+      const q = value === null ? 0 : max === min ? 1 : (value - min) / (max - min)
+      const ahead = league.filter((o) => {
+        const v = o[key][cat] ?? null
+        return v !== null && (value === null || (low ? v < value - 1e-9 : v > value + 1e-9))
+      }).length
+      return { team: t.team, rank: ahead + 1, value, bar: value === null ? 0 : Math.round(20 + 80 * (low ? 1 - q : q)) }
+    })
+    .sort((x, y) => x.rank - y.rank || x.team.localeCompare(y.team, 'tr'))
+  return { now: list('now'), after: list('after') }
+}
+
 /** Kalan süre metni: "17 sa 42 dk", 1 saatten azsa "42 dk", bittiyse "süre doldu". */
 // ---------- Oylama süresi ve katılım (yönetici) ----------
 export const DURATION_MIN_HOURS = 1
@@ -301,13 +431,6 @@ export function timeLeft(closesAt: string | Date, now = new Date()): string {
   const min = Math.ceil(ms / 60_000)
   const h = Math.floor(min / 60)
   return h > 0 ? `${h} sa ${min % 60} dk` : `${min} dk`
-}
-
-/** Sakatlık durumu oylama açıldıktan sonra değişti mi (oyuncu artık listede yoksa: iyileşti). */
-export function injuryChanged(snap: SnapInjury | null, current: Player | undefined): boolean {
-  if (!current) return false
-  const now = current.INJ_STATUS || ''
-  return (snap?.status || '') !== now || (!!now && (snap?.return || null) !== (current.INJ_RETURN || null))
 }
 
 // ---------- Geçme kuralı (kademeli) ----------

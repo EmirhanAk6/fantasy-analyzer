@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import type { GameLog, Player } from '../api/types'
 import {
-  better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, returnText, gameCell, gamesAverage, injuryChanged, inviteMessage, parseVoteHash, personalLink, snapKeys,
+  better, buildSnapshot, gamesLeft, newDeviceId, packageCompare, gameCell, gamesAverage, inviteMessage, parseVoteHash, personalLink, snapKeys,
   snapRatioSub, snapTotal, snapVal, teamInjuries, timeLeft, requiredFor, ruleError, ruleRanges, ruleText,
+  cellText, dayText, injuryShort, injuryType, leagueBars, liveInjury, pollAnnouncement, positionText, rankShift, shortNames, snapRow, turnoutText, vetoMissing, vetoText,
   durationError, durationText, turnoutSplit, turnoutName, checkText,
 } from './vote'
 
@@ -11,7 +12,7 @@ const player = (over: Partial<Player> = {}): Player => ({
   PLAYER_ID: 1, PLAYER_NAME: 'Test', TEAM_ABBREVIATION: 'ATL', FANTASY_TEAM: 'A', POSITION: 'G', TOTAL_Z: 0,
   GP: 10, GP_L15: 5, GP_ROS: 60, GP_REMAINING: 70, GP_MISSED_INJ: 0,
   INJ_STATUS: '', INJ_TYPE: null, INJ_RETURN: null, INJ_NOTE: null,
-  PTS: 20, PTS_L15: 25, PTS_ROS: 1200, REB: 5, AST: 7, STL: 1, BLK: 0.5, FG3M: 2, TOV: 3,
+  PTS: 20, PTS_L15: 25, PTS_TOT: 212, PTS_ROS: 1200, REB: 5, AST: 7, STL: 1, BLK: 0.5, FG3M: 2, TOV: 3,
   FGM: 8, FGA: 16, FTM: 4, FTA: 5, FGM_L15: 9, FGA_L15: 18, FTM_L15: 4, FTA_L15: 4,
   FGM_ROS: 480, FGA_ROS: 960, FTM_ROS: 240, FTA_ROS: 300,
   ...over,
@@ -54,11 +55,11 @@ describe('anlık görüntü', () => {
     expect(snapKeys([...cats]).sort()).toEqual(['FGA', 'FGM', 'FTA', 'FTM', 'GP', 'MIN', 'PTS', 'TOV'])
     const snap = buildSnapshot([player()], [player({ PLAYER_ID: 2, PLAYER_NAME: 'B' })], [], { 1: [game()] }, [...cats])
     const p = snap.sides.a[0]
-    expect(p.stats.avg.PTS).toBe(20)
-    expect(p.stats.l15.PTS).toBe(25)
-    expect(p.stats.ros.PTS).toBe(1200)
-    expect(p.stats.avg.GP).toBe(10)
-    expect(p.stats.ros.GP).toBe(60)
+    expect(p.stats.avg!.PTS).toBe(20)
+    expect(p.stats.tot!.PTS).toBe(212)
+    expect(p.stats.ros!.PTS).toBe(1200)
+    expect(p.stats.avg!.GP).toBe(10)
+    expect(p.stats.ros!.GP).toBe(60)
     expect(p.games).toHaveLength(1)
     expect(snap.sides.b[0].games).toEqual([])
     expect(p.injury).toBeNull()
@@ -122,14 +123,12 @@ describe('gösterim', () => {
     expect(timeLeft('2026-11-28T11:00:00Z', now)).toBe('süre doldu')
   })
 
-  it('sakatlık açılıştan sonra değişti mi', () => {
+  it('güncel sakatlık listeden, oyuncu listede yoksa kayıttan', () => {
     const inj = { status: 'Out', type: null, return: '2026-12-01', note: null, missed: 2 }
-    expect(injuryChanged(inj, player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-01' }))).toBe(false)
-    expect(injuryChanged(inj, player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-10' }))).toBe(true)
-    expect(injuryChanged(inj, player())).toBe(true)          // iyileşti
-    expect(injuryChanged(null, player({ INJ_STATUS: 'Out' }))).toBe(true)
-    expect(injuryChanged(null, player())).toBe(false)
-    expect(injuryChanged(inj, undefined)).toBe(false)        // oyuncu listede yok: bilinmiyor
+    const p = { ...buildSnapshot([player()], [], [], {}, ['PTS']).sides.a[0], injury: inj }
+    expect(liveInjury(p, undefined)).toBe(inj)
+    expect(liveInjury(p, player())).toBeNull()   // iyileşti
+    expect(liveInjury(p, player({ INJ_STATUS: 'Out', INJ_RETURN: '2026-12-10', INJ_GAMES_LEFT: 5 }))).toMatchObject({ return: '2026-12-10', games_left: 5 })
   })
 })
 
@@ -143,11 +142,13 @@ describe('sakatlık dönüşü', () => {
   })
 
   it('metin', () => {
-    expect(returnText({ status: 'Out', return: '2026-12-12', games_left: 6 })).toBe('6 maç sonra dönüyor (tahmini 12.12)')
-    expect(returnText({ status: 'Out', return: '2026-12-01', games_left: 0 })).toBe('Sonraki maçta dönebilir (tahmini 1.12)')
-    expect(returnText({ status: 'Out', return: null, games_left: null })).toBe('Dönüş tarihi belirsiz')
-    expect(returnText({ status: 'Day-To-Day', return: null })).toBe('Maç günü karar verilecek')
-    expect(returnText({ status: 'Out For Season', return: null, games_left: 3 })).toBe('Sezonu kapattı')
+    expect(injuryShort({ status: 'Out', games_left: 6 })).toBe('6 maç yok')
+    expect(injuryShort({ status: 'Out', games_left: 0 })).toBe('Sonraki maçta dönebilir')
+    expect(injuryShort({ status: 'Out', games_left: null })).toBe('Dönüşü belirsiz')
+    expect(injuryShort({ status: 'Day-To-Day' })).toBe('Maç günü karar')
+    expect(injuryShort({ status: 'Out For Season', games_left: 3 })).toBe('Sezonu kapattı')
+    expect([injuryType('Ankle'), injuryType('Lower Leg'), injuryType(null)]).toEqual(['Ayak bileği', 'Lower Leg', ''])
+    expect([dayText('2027-01-02'), dayText('2026-12-19', true)]).toEqual(['2 Ocak', '19 Ara'])
   })
 
   it('anlık görüntüde kalan maç saklanır', () => {
@@ -225,5 +226,72 @@ describe('checkText', () => {
   it('ligin kuralı farklıysa ayrıca söyler', () => {
     expect(checkText({ ...base, passes: false, league_rule_differs: true, passes_league_rule: true }).league)
       .toBe('Ligin şu anki kuralıyla: geçer (bu oylama açıldığı kuralla biter)')
+  })
+})
+
+describe('oylama ekranı', () => {
+  const poll = {
+    team_a: { team_key: '1', team_name: 'Fırtına', gives: [] }, team_b: { team_key: '2', team_name: 'Boğaz', gives: [] },
+    closes_at: '2026-12-27T18:00:00Z', voter_count: 10,
+    approval_rule: [{ min_votes: 6, approvals: 3 }, { min_votes: 0, approvals: 2 }],
+  }
+
+  it('duyuru gereken onayı oylamanın kuralından yazar', () => {
+    const text = pollAnnouncement(poll)
+    expect(text).toContain('Fırtına ⇄ Boğaz')
+    expect(text).toContain('6-10 oy → 3 onay · 0-5 oy → 2 onay')
+  })
+
+  it('kısa adlar: ek atılır, çakışan soyadına baş harf', () => {
+    expect(shortNames(['Jaren Jackson Jr.', 'Shai Gilgeous-Alexander'])).toEqual(['Jackson', 'Gilgeous-Alexander'])
+    expect(shortNames(['Jalen Williams', 'Mark Williams', 'Luka Dončić'])).toEqual(['J. Williams', 'M. Williams', 'Dončić'])
+    expect(positionText('G-F')).toBe('Guard / Forvet')
+  })
+
+  it('katılım metni', () => {
+    expect([0, 1, 3, 6, 7, 9].map((n) => turnoutText(n, 10))).toEqual([
+      '10 kişiden henüz oy veren yok', "10 kişiden 1'i oy verdi", "10 kişiden 3'ü oy verdi", "10 kişiden 6'sı oy verdi",
+      "10 kişiden 7'si oy verdi", "10 kişiden 9'u oy verdi"])
+    expect(turnoutText(10, 12)).toBe("12 kişiden 10'u oy verdi")
+    expect(turnoutText(10, 10)).toBe('Herkes oy verdi')
+  })
+
+  it('veto: sebep zorunlu, "Diğer" açıklama ister', () => {
+    expect(vetoMissing(null, 'yazı')).toBe('Önce sebep seç')
+    expect(vetoMissing('other', '  ')).toBe('Önce sebebini yaz')
+    expect(vetoMissing('other', 'x')).toBeNull()
+    expect(vetoMissing('injury', '')).toBeNull()
+    expect(vetoText(poll, 'side_b', 'çok fark var')).toBe('Boğaz fazla kazanıyor · “çok fark var”')
+    expect(vetoText(poll, 'balance', null)).toBe('Lig dengesi bozuluyor')
+    expect(vetoText(poll, 'other', 'x')).toBe('“x”')
+    expect(vetoText(poll, null, 'eski oy')).toBe('“eski oy”')
+  })
+
+  it('toplam görünümü; eski oylamada ortalama × maç', () => {
+    const p = buildSnapshot([player()], [], [], {}, ['PTS', 'FG_PCT']).sides.a[0]
+    expect(cellText(snapVal(p, 'PTS', 'tot'), 'PTS', 'tot')).toBe('212')
+    const old = { ...p, stats: { avg: p.stats.avg, ros: p.stats.ros } }
+    expect(snapRow(old, 'tot')).toMatchObject({ GP: 10, PTS: 200, FGM: 80 })
+    expect(cellText(snapVal(old, 'FG_PCT', 'tot'), 'FG_PCT', 'tot')).toBe('50.0')
+  })
+
+  it('lig sırası ortalaması', () => {
+    const rows = (pairs: number[][]) => pairs.map(([rankBefore, rankAfter]) => ({ rankBefore, rankAfter }))
+    expect(rankShift(rows([[4, 5], [8, 7]]))).toMatchObject({ before: 6, after: 6, good: null })
+    expect(rankShift(rows([[4, 3], [8, 8]]))).toMatchObject({ after: 5.5, good: true, text: 'Lig sırası biraz iyileşiyor' })
+    expect(rankShift(rows([[4, 6], [8, 9]]))).toMatchObject({ good: false, text: 'Lig sırası belirgin şekilde kötüleşiyor' })
+    expect(rankShift([])).toBeNull()
+  })
+
+  it('lig tablosu: sıra, ortak çubuk ölçeği, TOV ters', () => {
+    const league = [
+      { team: 'A', now: { PTS: 100, TOV: 10 }, after: { PTS: 90, TOV: 14 } },
+      { team: 'B', now: { PTS: 90, TOV: 14 }, after: { PTS: 100, TOV: 10 } },
+      { team: 'C', now: { PTS: 95, TOV: null }, after: { PTS: 95, TOV: null } },
+    ]
+    const pts = leagueBars(league, 'PTS')
+    expect(pts.now.map((t) => [t.team, t.rank, t.bar])).toEqual([['A', 1, 100], ['C', 2, 60], ['B', 3, 20]])
+    expect(pts.after.map((t) => t.team)).toEqual(['B', 'C', 'A'])
+    expect(leagueBars(league, 'TOV').now.map((t) => [t.team, t.rank, t.bar])).toEqual([['A', 1, 100], ['B', 2, 20], ['C', 3, 0]])
   })
 })

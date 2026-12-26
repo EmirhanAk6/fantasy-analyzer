@@ -98,7 +98,7 @@ function RuleEditor({ leagueId, adminKey, voters }: { leagueId: string; adminKey
     <div className="mb-4" style={{ maxWidth: 560 }}>
       <h5>Geçme kuralı {q.data.is_default && <span className="badge text-bg-secondary align-middle ms-1">Varsayılan</span>}</h5>
       <p className="small text-secondary">
-        Oylama bitince (herkes oy verince ya da 24 saat dolunca) <strong>kullanılan oy sayısına</strong> göre gereken onay.
+        Oylama bitince (herkes oy verince ya da oylamayı açarken seçtiğin süre dolunca) <strong>kullanılan oy sayısına</strong> göre gereken onay.
         Kullanılan oy, satırdaki sayıya eşit ya da fazlaysa o satır geçerli (üstten alta). Açık oylamalar açıldıkları kuralla biter.
       </p>
       <table className="table table-sm align-middle mb-2">
@@ -217,7 +217,7 @@ export function AdminView({ leagueId }: { leagueId: string }) {
               {p.status === 'open' ? <>{p.votes_cast}/{p.voter_count} oy · ⏱ {timeLeft(p.closes_at)}</>
                 : p.approvals !== null ? <>{p.approvals} onay · {p.vetoes} veto (gereken {p.required_approvals})</> : null}
               <PollStatusBadge poll={p} />
-              {p.status === 'open' && <CopyButton text={pollAnnouncement(p.team_a.team_name, p.team_b.team_name, new Date(p.closes_at))} label="Duyuruyu kopyala" />}
+              {p.status === 'open' && <CopyButton text={pollAnnouncement(p)} label="Duyuruyu kopyala" />}
               {p.status === 'open' && (
                 <button className="btn btn-sm btn-outline-danger" onClick={async () => {
                   if (!confirm(`#${p.id} oylaması iptal edilsin mi?`)) return

@@ -516,6 +516,26 @@ export function expectedTitle(p: Player): string {
 
 // ---------- Lig karşılaştırması (arayüzde, seçimlerle) ----------
 
+/** Bir takımın kategori değerleri, takastan önce ve sonra */
+export interface LeagueShift {
+  team: string
+  now: Partial<Record<Cat, number | null>>
+  after: Partial<Record<Cat, number | null>>
+}
+
+/** Takasın bütün lige etkisi: her takımın maç başı kategori toplamları, önce ve sonra (oylamanın Gelişmiş lig tablosu). */
+export function leagueShift(
+  players: Player[], receive: number[], give: number[], myTeam: string, otherTeam: string,
+  giveTo: Record<number, string> = {}, cats: Cat[] = DEFAULT_CATS, inc: Inclusion = DEFAULT_INCLUSION,
+): LeagueShift[] {
+  const after = applyTrade(players, receive, give, myTeam, otherTeam, giveTo)
+  return fantasyTeams(players).map((team) => ({
+    team,
+    now: teamTotals(players, team, [], 'avg', cats, inc).cats,
+    after: teamTotals(after, team, [], 'avg', cats, inc).cats,
+  }))
+}
+
 export interface LeagueRow {
   team: string
   /** Toplama katılan oyuncu sayısı */
