@@ -236,6 +236,8 @@ export interface PlayerGames {
 // ---------- Takas oylaması ----------
 export type PollStatus = 'open' | 'passed' | 'rejected' | 'cancelled'
 export type VoteChoice = 'approve' | 'veto'
+/** side_a / side_b: o takım fazla kazanıyor */
+export type VetoReason = 'side_a' | 'side_b' | 'balance' | 'injury' | 'tanking' | 'other'
 
 export interface PollSide {
   team_key: string
@@ -263,14 +265,16 @@ export interface Poll {
   closed_at: string | null
   voter_count: number
   votes_cast: number
-  my_vote: { vote: VoteChoice; reason: string | null } | null
+  my_vote: { vote: VoteChoice; veto_reason: VetoReason | null; reason: string | null } | null
   can_vote: boolean
   is_party: boolean
   /** Sadece oylama bitince */
   approvals: number | null
   vetoes: number | null
   votes: {
-    team_key: string; team_name: string; display_name: string | null; vote: VoteChoice | null; reason: string | null
+    team_key: string; team_name: string; display_name: string | null; vote: VoteChoice | null
+    /** Seçilen veto sebebi (eski oylarda yok) ve serbest açıklama */
+    veto_reason: VetoReason | null; reason: string | null
     /** Aynı ağdan (adresten) başka bir takım da oy verdi */
     same_network: boolean
   }[] | null

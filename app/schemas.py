@@ -275,7 +275,8 @@ class PollVoteOut(BaseModel):
     display_name: str | None = Field(None, description="Yöneticinin görünen adı")
     same_network: bool = Field(False, description="Aynı ağdan (adresten) başka bir takım da oy verdi")
     vote: Literal["approve", "veto"] | None = Field(None, description="None: oy vermedi")
-    reason: str | None = None
+    veto_reason: str | None = Field(None, description="Seçilen veto sebebi (VetoReason); eski oylarda yok")
+    reason: str | None = Field(None, description="Serbest açıklama")
 
 
 class PollTurnout(BaseModel):
@@ -288,6 +289,7 @@ class PollTurnout(BaseModel):
 
 class MyVote(BaseModel):
     vote: Literal["approve", "veto"]
+    veto_reason: str | None = None
     reason: str | None = None
 
 
@@ -387,6 +389,9 @@ class TradeReport(BaseModel):
 
 class VoteIn(BaseModel):
     vote: Literal["approve", "veto"]
+    veto_reason: Literal["side_a", "side_b", "balance", "injury", "tanking", "other"] | None = Field(
+        None, description="Vetoda zorunlu: A/B tarafı fazla kazanıyor, lig dengesi, sakatlık riski, takım sezonu bıraktı, "
+                          "diğer (reason da zorunlu)")
     reason: str | None = Field(None, max_length=280)
 
 

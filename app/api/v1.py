@@ -462,7 +462,7 @@ def post_vote(poll_id: int, body: schemas.VoteIn, request: Request, x_vote_token
     from app.security import client_key
 
     me = _voter(x_vote_token, x_device_id)
-    return _vote_call(votes.cast_vote, poll_id, me, body.vote, body.reason, client_key(request))
+    return _vote_call(votes.cast_vote, poll_id, me, body.vote, body.reason, client_key(request), body.veto_reason)
 
 
 @router.get("/admin/polls", response_model=schemas.PollList, tags=["oylama"])

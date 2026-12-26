@@ -136,7 +136,7 @@ GAME_LOG_SEASON_LIMIT = 100            # oyuncu penceresinde tüm sezon (oynadı
 # ---------- Takas oylaması (sadece VOTE_LEAGUE_ID'deki liglerde) ----------
 # VOTE_LEAGUE_ID: virgülle ayrılmış lig ID'leri (ör. 37808). Hem bilgisayardaki .env'de (maç kayıtları yayına gitsin)
 # hem Render'da (oylama açılsın) ayarlanır. ADMIN_KEY: sadece Render'da; oylama açma ve link yönetimi için.
-# Geçme kuralı (kademeli): 24 saat dolunca ya da herkes oy verince KULLANILAN oy sayısına göre gereken onay.
+# Geçme kuralı (kademeli): süre dolunca ya da herkes oy verince KULLANILAN oy sayısına göre gereken onay.
 # Kullanılan oy ≥ min_votes olan ilk kademe geçerli (büyükten küçüğe). Yönetim sayfasından lig başına değiştirilebilir
 # (vote_settings tablosu); oylama açılırken o anki kural oylamaya sabitlenir.
 VOTE_DEFAULT_RULE = [

@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   activeOverrides, applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
-  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
+  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, leagueShift, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -108,7 +108,19 @@ describe('stats', () => {
       expect(leagueRank(all, 'Ucuncu', 'TOV')).toBe(1)
     })
 
-    it('tradeImpact önce/sonra, sıra ve kadro değişimini verir', () => {
+  
+
+  it('leagueShift bütün takımları verir; iki tarafın değeri tradeImpact ile aynı, diğerleri değişmez', () => {
+    const shift = leagueShift(league(), [3], [2], 'Ben', 'Rakip')
+    expect(shift.map((t) => t.team)).toEqual(fantasyTeams(league()))
+    const impact = tradeImpact(league(), [3], [2], 'Ben', 'Rakip', [], 'avg')
+    for (const t of shift) {
+      const i = impact.find((x) => x.team === t.team)
+      expect(t.after).toEqual(i ? i.after.cats : t.now)
+    }
+  })
+
+  it('tradeImpact önce/sonra, sıra ve kadro değişimini verir', () => {
       const [me, other] = tradeImpact(league(), [3], [2], 'Ben', 'Rakip', [], 'avg')
       expect(me.team).toBe('Ben')
       expect(other.team).toBe('Rakip')

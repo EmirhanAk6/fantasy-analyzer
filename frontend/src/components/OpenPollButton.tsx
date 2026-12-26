@@ -4,7 +4,7 @@ import { apiGet } from '../api/client'
 import { adminHeaders, createPoll, useConfig } from '../api/hooks'
 import type { GameLog, Manager, Player, PlayerGames, Poll } from '../api/types'
 import { readStorage } from '../lib/storage'
-import { FREE_AGENT, giveTarget, tradeImpact } from '../lib/stats'
+import { FREE_AGENT, giveTarget, leagueShift, tradeImpact } from '../lib/stats'
 import {
   ADMIN_HASH, buildSnapshot, DURATION_MAX_HOURS, DURATION_MIN_HOURS, DURATION_PRESETS, durationError, durationText, pollAnnouncement,
 } from '../lib/vote'
@@ -44,9 +44,11 @@ export function OpenPollButton({ players, teamA, teamB, gaveA, gaveB }: {
           games[p.PLAYER_ID] = (await apiGet<PlayerGames>(`/players/${p.PLAYER_ID}/games`, { league_id: leagueId })).items
         } catch { games[p.PLAYER_ID] = [] }  // maç kaydı yoksa oylama yine açılır
       }))
-      const impact = tradeImpact(players, gaveA.map((p) => p.PLAYER_ID), gaveB.map((p) => p.PLAYER_ID), teamB, teamA, [], 'avg', giveTo, cats, inclusion)
+      const idsA = gaveA.map((p) => p.PLAYER_ID), idsB = gaveB.map((p) => p.PLAYER_ID)
+      const impact = tradeImpact(players, idsA, idsB, teamB, teamA, [], 'avg', giveTo, cats, inclusion)
         .filter((t) => t.team === teamA || t.team === teamB)
-      const snapshot = buildSnapshot(gaveA, gaveB, players, games, cats, impact)
+      const league = leagueShift(players, idsA, idsB, teamB, teamA, giveTo, cats, inclusion)
+      const snapshot = buildSnapshot(gaveA, gaveB, players, games, cats, impact, league)
       const poll = await createPoll(adminKey, {
         league_id: leagueId, team_a: ka, team_b: kb,
         players_a: gaveA.map((p) => ({ id: p.PLAYER_ID, name: p.PLAYER_NAME })),
@@ -58,7 +60,7 @@ export function OpenPollButton({ players, teamA, teamB, gaveA, gaveB }: {
   }
 
   if (created) {
-    const text = pollAnnouncement(created.team_a.team_name, created.team_b.team_name, new Date(created.closes_at))
+    const text = pollAnnouncement(created)
     return (
       <div className="alert alert-success mt-3 mb-0">
         🗳️ <strong>Oylama #{created.id} açıldı</strong> ({created.voter_count} seçmen, {durationText((new Date(created.closes_at).getTime() - new Date(created.opens_at).getTime()) / 3_600_000)}). Lig sohbetine duyuru:

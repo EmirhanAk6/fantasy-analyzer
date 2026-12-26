@@ -7,7 +7,7 @@ import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
   AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
-  PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VoteChoice, VoteRule, VoterMe,
+  PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VetoReason, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
 const MATCHUP_REFRESH_MS = 120_000
@@ -173,8 +173,8 @@ export const usePoll = (pollId: number | null, token: string | null) =>
     retry: false,
   })
 
-export const castVote = (pollId: number, token: string, vote: VoteChoice, reason: string) =>
-  apiPost<Poll>(`/polls/${pollId}/vote`, { vote, reason: reason.trim() || null }, voteHeaders(token))
+export const castVote = (pollId: number, token: string, vote: VoteChoice, vetoReason: VetoReason | null, reason: string) =>
+  apiPost<Poll>(`/polls/${pollId}/vote`, { vote, veto_reason: vetoReason, reason: reason.trim() || null }, voteHeaders(token))
 
 export const useManagers = (leagueId: string, adminKey: string) =>
   useQuery({

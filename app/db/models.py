@@ -204,7 +204,8 @@ class PollVote(Base):
     poll_id: Mapped[int] = mapped_column(ForeignKey("trade_polls.id", ondelete="CASCADE"), primary_key=True)
     team_key: Mapped[str] = mapped_column(String(64), primary_key=True)
     vote: Mapped[str] = mapped_column(String(8))        # approve | veto
-    reason: Mapped[str | None] = mapped_column(String(300))
+    veto_reason: Mapped[str | None] = mapped_column(String(16))  # votes.VETO_REASONS; onayda ve eski vetolarda yok
+    reason: Mapped[str | None] = mapped_column(String(300))      # serbest açıklama
     device_hash: Mapped[str | None] = mapped_column(String(64))
     ip_hash: Mapped[str | None] = mapped_column(String(64))  # HMAC; adres saklanmaz, sadece aynı ağ karşılaştırılır
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
