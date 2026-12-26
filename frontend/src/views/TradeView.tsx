@@ -6,14 +6,19 @@ import { ModeToggle } from '../components/Filters'
 import { InclusionToggle } from '../components/Inclusion'
 import { OpenPollButton } from '../components/OpenPollButton'
 import { PlayerPhoto } from '../components/PlayerPhoto'
+import { SavedTrades } from '../components/SavedTrades'
 import { ShareButton } from '../components/ShareButton'
 import { TradePlayers } from '../components/TradePlayers'
 import { TradeImpact } from '../components/TradeImpact'
 import {
   CAT_LABEL, countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories,
 } from '../lib/stats'
+import { addSaved, makeSavedTrade, removeSaved, type SavedPlayer, type SavedTrade, type SavedTrades as SavedMap } from '../lib/savedTrades'
 import { tradeCard } from '../lib/shareCard'
+import { readStorage, useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
+
+const SAVED_KEY = 'fp.savedTrades'
 
 type Side = 'A' | 'B'
 /** Telefonda tek seferde bir bölüm görünür: alınanlar, verilenler, sonuç */
@@ -105,8 +110,10 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
   leagueName: string
   players: Player[]; loading: boolean; error: Error | null; myTeamName: string | null
 }) {
-  const { tradeA, tradeB, giveTo, tradeTeams, setTradeTeam, statMode: mode, punts, cats, inclusion } = useAppState()
+  const { leagueId, tradeA, tradeB, giveTo, tradeTeams, setTradeTeam, loadTrade, statMode: mode, punts, cats, inclusion } = useAppState()
   const [tab, setTab] = useState<Tab>(tradeA.length && tradeB.length ? 'R' : 'A')
+  const [savedMap, setSavedMap] = useStoredState<SavedMap>(SAVED_KEY, {})
+  const [removed, setRemoved] = useState<SavedTrade | null>(null)
   const byId = new Map(players.map((p) => [p.PLAYER_ID, p]))
   const pick = (ids: number[]) => ids.map((id) => byId.get(id)).filter((p): p is Player => !!p)
   const teamA = pick(tradeA)
@@ -137,6 +144,20 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
   const diffText = `${diff > 0.005 ? '+' : ''}${(Math.abs(diff) <= 0.005 ? 0 : diff).toFixed(2)}`
   const injured = [...teamA.map((p) => ['A', p] as const), ...teamB.map((p) => ['B', p] as const)].filter(([, p]) => p.INJ_STATUS)
 
+  const savedList = savedMap[leagueId] ?? []
+  const current = teamA.length && teamB.length ? makeSavedTrade(teamA, teamB, selB, selA, giveTo) : null
+  const isSaved = !!current && savedList.some((t) => t.key === current.key)
+  // Başka sekmede kaydedilenler ezilmesin: değişiklik tarayıcıdaki son hale uygulanır
+  const changeSaved = (fn: (all: SavedMap) => SavedMap) => setSavedMap(fn(readStorage(SAVED_KEY, savedMap)))
+  const save = (t: SavedTrade) => { changeSaved((all) => addSaved(all, leagueId, t)); setRemoved(null) }
+  const remove = (t: SavedTrade) => { changeSaved((all) => removeSaved(all, leagueId, t.key)); setRemoved(t) }
+  const ids = (list: SavedPlayer[]) => list.map((p) => p.id)
+  const openSaved = (t: SavedTrade) => {
+    loadTrade(ids(t.receive), ids(t.give), t.myTeam, t.otherTeam, t.giveTo)
+    setTab('R')
+  }
+  const savedDiff = (t: SavedTrade) => total(countedOnly(pick(ids(t.receive)), inclusion)) - total(countedOnly(pick(ids(t.give)), inclusion))
+
   const score = (picked: Player[], z: number) => {
     const out = picked.filter((p) => !countsForTeam(p, inclusion)).length
     return (
@@ -151,6 +172,8 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
 
   return (
     <div className="fp-trade" data-tab={tab}>
+      <SavedTrades trades={savedList} activeKey={current?.key ?? ''} byId={byId} diffOf={savedDiff}
+        onOpen={openSaved} onRemove={remove} removed={removed} onUndo={() => removed && save(removed)} />
       <div className="fp-segment d-lg-none mb-3" role="group" aria-label="Bölüm">
         {TABS.map((t) => (
           <button key={t.id} type="button" aria-pressed={tab === t.id} className={tab === t.id ? 'active' : ''} onClick={() => setTab(t.id)}>
@@ -170,6 +193,12 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
             </div>
             <div className="fw-bold" aria-live="polite">{verdict}</div>
             {punts.length > 0 && <div className="small text-secondary">Punt, Z'ye katılmıyor: {punts.map((c) => CAT_LABEL[c]).join(', ')}</div>}
+            {current && (
+              <button type="button" className={`btn btn-sm mt-2 ${isSaved ? 'fp-save-on' : 'btn-accent'}`} aria-pressed={isSaved}
+                title={isSaved ? 'Kaydı sil' : 'Takası bu tarayıcıda sakla'} onClick={() => (isSaved ? remove(savedList.find((t) => t.key === current.key)!) : save(current))}>
+                {isSaved ? '★ Kayıtlı' : '☆ Takası kaydet'}
+              </button>
+            )}
           </div>
           {empty ? (
             <p className="text-secondary text-center p-4 mb-0">

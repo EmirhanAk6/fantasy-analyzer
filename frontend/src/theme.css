@@ -267,6 +267,22 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
   .fp-trade-table small { display: block; margin-left: 0; }
 }
 
+/* Kayıtlı takaslar */
+.fp-saved { overflow: hidden; }
+.fp-saved-head { display: flex; justify-content: space-between; width: 100%; padding: 10px 16px; border: 0; background: none; color: inherit; font-weight: 600; }
+.fp-saved-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.fp-saved-list li { display: flex; align-items: center; border-top: 1px solid var(--bs-border-color); }
+.fp-saved-list li:hover { background: var(--bs-tertiary-bg); }
+.fp-saved-list li.active { background: var(--fp-accent-soft); }
+.fp-saved-open { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 4px 8px 16px; border: 0; background: none; color: inherit; text-align: left; }
+.fp-saved-who { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; overflow-wrap: anywhere; }
+.fp-saved-del { min-width: 44px; min-height: 44px; color: var(--bs-secondary-color); }
+.fp-save-on, .fp-save-on:hover { border-color: currentColor; color: var(--fp-board-text); }
+@media (max-width: 991.98px) {
+  .fp-saved-who { flex-direction: column; }
+  .fp-saved-list { max-height: 220px; }
+}
+
 /* ---------- Haftalık takvim ---------- */
 .fp-cal-seg button { white-space: nowrap; padding-inline: 0.9rem; }
 .fp-cal-stats { display: flex; flex-wrap: wrap; gap: 8px 28px; color: var(--bs-secondary-color); font-size: 0.9rem; }
