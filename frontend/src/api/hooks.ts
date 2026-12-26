@@ -6,7 +6,7 @@ import { readStorage, writeStorage } from '../lib/storage'
 import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
-  AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
+  AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerInjuryHistory,
   PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VetoReason, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
@@ -111,14 +111,6 @@ export const useMatchups = (leagueId: string, week: string, enabled = true) =>
     queryFn: () => apiGet<MatchupList>(`/leagues/${leagueId}/matchups`, { week: week || null }),
     enabled: enabled && !!leagueId,
     refetchInterval: week ? false : MATCHUP_REFRESH_MS,
-    retry: false,
-  })
-
-export const usePlayerHistory = (playerId: number | null, days = 60) =>
-  useQuery({
-    queryKey: ['playerHistory', playerId, days],
-    queryFn: () => apiGet<PlayerHistory>(`/players/${playerId}/history`, { days }),
-    enabled: playerId !== null,
     retry: false,
   })
 

@@ -167,21 +167,6 @@ export interface MatchupList {
   items: Matchup[]
 }
 
-export interface PlayerHistoryPoint {
-  date: string
-  GP: number | null
-  TOTAL_Z: number | null
-  TOTAL_Z_L15: number | null
-  [key: string]: unknown
-}
-
-export interface PlayerHistory {
-  player_id: number
-  name: string
-  days: number
-  items: PlayerHistoryPoint[]
-}
-
 export interface InjuryHistoryItem {
   date: string
   status: string
