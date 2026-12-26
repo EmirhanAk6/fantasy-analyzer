@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { Player, Poll } from '../api/types'
+import type { Cat, Player, Poll } from '../api/types'
 import { pollCard, tradeCard } from './shareCard'
 
 const poll = (over: Partial<Poll>): Poll => ({
@@ -19,9 +19,20 @@ describe('paylaşım kartı', () => {
     expect(m.result).toEqual({ text: 'GEÇTİ', detail: '6 onay, 3 veto', good: true })
     expect([m.a.players, m.b.players, m.rows]).toEqual([['X'], ['Y'], []])
   })
+  const p = (name: string, PTS: number, TOV: number) => ({ PLAYER_NAME: name, PTS, TOV }) as unknown as Player
+  const base = { league: 'Lig', receiverA: 'Ben', destOf: () => 'Rakip', counts: () => true, mode: 'avg' as const, modeText: 'maç başı', cats: ['PTS', 'TOV'] as Cat[] }
+  it('takas kartında tüm oyuncuların adı yazar, sayılmayanın değeri toplama girmez', () => {
+    const m = tradeCard({ ...base, fromA: [p('X', 20, 3), p('Sakat', 30, 4)], fromB: [p('Y', 10, 1), p('Z', 5, 1)], counts: (x) => x.PLAYER_NAME !== 'Sakat' })
+    expect(m.a).toEqual({ team: 'Ben', players: ['X', 'Sakat (sayılmıyor)'] })
+    expect(m.b).toEqual({ team: 'Rakip', players: ['Y', 'Z'] })
+    expect([m.rows[0].a, m.rows[0].b]).toEqual(['20.0', '15.0'])
+  })
+  it('verilenler farklı takımlara gidiyorsa hedef takım yazar', () => {
+    const m = tradeCard({ ...base, fromA: [p('X', 20, 3)], fromB: [p('Y', 10, 1), p('Z', 5, 1)], destOf: (x) => (x.PLAYER_NAME === 'Y' ? 'T1' : 'T2') })
+    expect(m.b).toEqual({ team: 'T1 + T2', players: ['Y → T1', 'Z → T2'] })
+  })
   it('takas kartı kategorilerde önde olan paketi işaretler', () => {
-    const p = (name: string, PTS: number, TOV: number) => ({ PLAYER_NAME: name, PTS, TOV }) as unknown as Player
-    const m = tradeCard('Lig', 'A', 'B', [p('X', 20, 3)], [p('Y', 10, 1)], 'avg', 'maç başı', ['PTS', 'TOV'])
+    const m = tradeCard({ ...base, fromA: [p('X', 20, 3)], fromB: [p('Y', 10, 1)] })
     expect(m.rows.map((r) => [r.label, r.winner])).toEqual([['PTS', 'a'], ['TOV', 'b']])
   })
 })

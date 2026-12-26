@@ -142,7 +142,7 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
       <div className="fp-trade-score">
         <div className="fp-display">{z.toFixed(2)}</div>
         <div className="small text-secondary">
-          {picked.length === 1 ? picked[0].PLAYER_NAME : `${picked.length} oyuncu`}{out > 0 && <> · {out} katılmıyor (Σ ✗)</>}
+          {picked.length ? picked.map((p) => p.PLAYER_NAME).join(', ') : '0 oyuncu'}{out > 0 && <> · {out} katılmıyor (Σ ✗)</>}
         </div>
       </div>
     )
@@ -198,7 +198,11 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
 
       <div className="fp-trade-r">
         {teamA.length > 0 && teamB.length > 0 && (
-          <ShareButton className="mt-3 me-3" model={tradeCard(leagueName, selA === FREE_AGENT ? 'Serbest oyuncu' : selA, selB, countedA, countedB, mode, MODE_SHORT[mode], cats)} />
+          <ShareButton className="mt-3 me-3" model={tradeCard({
+            league: leagueName, receiverA: selB, fromA: teamA, fromB: teamB,
+            destOf: (p) => { const t = giveTarget(p.PLAYER_ID, selA, giveTo); return t === FREE_AGENT ? 'Serbest oyuncu' : t },
+            counts: (p) => countsForTeam(p, inclusion), mode, modeText: MODE_SHORT[mode], cats,
+          })} />
         )}
         {!empty && <OpenPollButton players={players} teamA={selA} teamB={selB} gaveA={teamA} gaveB={teamB} />}
 

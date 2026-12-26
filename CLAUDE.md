@@ -195,8 +195,8 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   puan = Σ öncelik ağırlığı × kategori kazanma ihtimalindeki değişim. Değişiklik yarından itibaren geçerli. Bu hafta gerçek rakibe, gelecek hafta
   ligin ortalama takımına karşı. Kalan sezon değerinde 1.5 Z'den fazla kaybettiren (`MAX_LONG_TERM_LOSS`) ve dokunulmazı bırakan öneri çıkmaz;
   kadroda yer varsa (`rosterCapacity`) kimse bırakılmaz. Takım, öncelik ve dokunulmaz ayarları Takas Önerileri ile ortak.
-- **Paylaşım kartı (`lib/shareCard.ts`, `components/ShareButton`):** takas ya da biten oylama tarayıcıda canvas'a çizilir (1080 px PNG); telefonda paylaşım
-  menüsü, bilgisayarda indirme. Açık/iptal oylamada kart yok; kartta kimin ne oy verdiği yazmaz. Oyuncu fotoğrafı yok (başka kaynaktan görsel canvas'ı kilitler).
+- **Paylaşım kartı (`lib/shareCard.ts`, `components/ShareButton`):** takas ya da biten oylama tarayıcıda canvas'a çizilir (1080 px PNG) ve panoya
+  kopyalanır (`copyCard`; sadece https / localhost'ta). Takas kartında takımların aldığı oyuncular, hepsi adıyla (Σ ✗ olanlar "sayılmıyor"). Açık/iptal oylamada kart yok; kartta kimin ne oy verdiği yazmaz. Oyuncu fotoğrafı yok (başka kaynaktan görsel canvas'ı kilitler).
 - **Takas önerileri (arayüzde, `lib/tradeSuggest.ts`, Web Worker'da `tradeSuggest.worker.ts`):** sunucuya yeni uç yok; oyuncu listesinden
   hesaplanır (yayın modunda da çalışır). **Z-skor kullanılmaz, ortalamalarla değerlendirilir:** takım kategori değeri = katılan oyuncuların
   (`countsForTeam`) seçili görünümdeki (maç başı (varsayılan) / son 15 gün / kalan sezon) toplamı, oranlar pay/paydadan (lig tablosuyla aynı).
