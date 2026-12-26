@@ -7,8 +7,8 @@
 // Tasarım: proje dokümanı "Takas Öneri Sistemi".
 import type { Cat, Player } from '../api/types'
 import {
-  catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
-  RATIO, rosterBalance, rosterCapacity, statVal, teamTotals, zOf, type Inclusion, type RosterSlots,
+  catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, fmtVal, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
+  RATIO, rosterBalance, rosterCapacity, statVal, teamTotals, zOf, type Inclusion, type RosterSlots, type StatMode,
 } from './stats'
 
 /** Öneri hesabında kullanılabilen görünümler (toplam görünümü takas için anlamsız) */
@@ -808,12 +808,14 @@ export interface TradeAverages {
   good: Partial<Record<Cat, boolean | null>>
 }
 
-/** Takasa giren oyuncuların seçili görünümdeki kategori değerleri, paket toplamları ve fark (benim açımdan). */
-export function tradeAverages(s: Pick<Suggestion, 'give' | 'get' | 'myDrops' | 'myAdds'>, cats: Cat[], mode: SuggestMode): TradeAverages {
+/** Takasa giren oyuncuların seçili görünümdeki kategori değerleri, paket toplamları ve fark (benim açımdan).
+ *  `counts`: toplama katılmayan (Σ ✗) oyuncu satırda kalır, toplam ve farka girmez. */
+export function tradeAverages(s: Pick<Suggestion, 'give' | 'get' | 'myDrops' | 'myAdds'>, cats: Cat[], mode: StatMode,
+  counts: (p: Player) => boolean = () => true): TradeAverages {
   const row = (p: Player, note?: string): AvgRow => ({ player: p, note, values: Object.fromEntries(cats.map((c) => [c, catVal(p, c, mode)])) })
   const outPlayers = [...s.give, ...s.myDrops], inPlayers = [...s.get, ...s.myAdds]
   const total = (ps: Player[]): CatValues => Object.fromEntries(cats.map((c) => [c, ps.length ? groupVal(ps, c, mode) : null]))
-  const outTotal = total(outPlayers), inTotal = total(inPlayers)
+  const outTotal = total(outPlayers.filter(counts)), inTotal = total(inPlayers.filter(counts))
   const diff: CatValues = {}, good: TradeAverages['good'] = {}
   for (const c of cats) {
     const a = inTotal[c], b = outTotal[c]
@@ -828,4 +830,13 @@ export function tradeAverages(s: Pick<Suggestion, 'give' | 'get' | 'myDrops' | '
     in: [...s.get.map((p) => row(p)), ...s.myAdds.map((p) => row(p, 'serbest'))],
     outTotal, inTotal, diff, good,
   }
+}
+
+/** Fark satırının metni: yüzdelerde yüzde puanı, A/T'de 2 basamak, diğerleri görünüme göre */
+export function fmtAvgDiff(t: TradeAverages, c: Cat, mode: StatMode): string {
+  const d = t.diff[c]
+  if (d === null || d === undefined) return '-'
+  const v = Math.abs(d)
+  const text = isPct(c) ? (v * 100).toFixed(1) : c === 'ATO' ? v.toFixed(2) : fmtVal(v, mode)
+  return `${Number(text) === 0 ? '' : d > 0 ? '+' : '−'}${text}`
 }

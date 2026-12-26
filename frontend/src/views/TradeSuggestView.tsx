@@ -8,7 +8,7 @@ import { CAT_LABEL, CAT_TITLE, fantasyTeams, fmtCat, fmtVal, isPct, rosterCapaci
 import { useStoredState } from '../lib/storage'
 import { scoreHeat, stripValue } from '../lib/strip'
 import {
-  acceptLabel, DEFAULT_VALUE_MARGIN, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES, tradeAverages, type AvgRow, type CatValues,
+  acceptLabel, DEFAULT_VALUE_MARGIN, fmtAvgDiff, MAX_VALUE_MARGIN, PRIORITIES, priorityWeights, resolvePriorities, SUGGEST_MODES, suggestTrades, TRADE_SIZES, tradeAverages, type AvgRow, type CatValues,
   type CatChange, type Priorities, type Priority, type SuggestMode, type SuggestOptions, type SuggestResult, type Suggestion, type Weights,
 } from '../lib/tradeSuggest'
 import type { SuggestRequest, SuggestResponse } from '../lib/tradeSuggest.worker'
@@ -445,14 +445,7 @@ const MODE_NOTE: Record<SuggestMode, string> = { avg: 'maç başı', l15: 'son 1
  */
 function PlayerAverages({ s, cats, mode }: { s: Suggestion; cats: Cat[]; mode: SuggestMode }) {
   const t = tradeAverages(s, cats, mode)
-  const diffText = (c: Cat) => {
-    const d = t.diff[c]
-    if (d === null || d === undefined) return '-'
-    const sign = d > 0 ? '+' : d < 0 ? '−' : ''
-    if (isPct(c)) return `${sign}${Math.abs(d * 100).toFixed(1)}`
-    if (c === 'ATO') return `${sign}${Math.abs(d).toFixed(2)}`
-    return `${sign}${fmtVal(Math.abs(d), mode)}`
-  }
+  const diffText = (c: Cat) => fmtAvgDiff(t, c, mode)
   const diffCls = (c: Cat) => (t.good[c] === true ? 'text-success fw-bold' : t.good[c] === false ? 'text-danger' : 'text-secondary')
   const playerRows = (rows: AvgRow[], side: 'out' | 'in') => rows.map((r) => (
     <tr key={`${side}${r.player.PLAYER_ID}`}>
