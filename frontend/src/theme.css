@@ -396,6 +396,10 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .fp-tp tr:last-child > * { border-bottom: 0; }
 .fp-tp thead tr:last-child > * { border-bottom: 1px solid var(--bs-border-color); }
 .fp-tp tr.out > * { color: var(--bs-secondary-color); }
+.fp-tp-player { cursor: pointer; }
+.fp-tp tr.fp-tp-player:hover > * { background: var(--bs-tertiary-bg); }
+.fp-tp-name { border: 0; padding: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; }
+.fp-tp-player:hover .fp-tp-name { text-decoration: underline; }
 .fp-tp-diff .fp-strip-cell { font-size: 10px; letter-spacing: -0.3px; padding-inline: 0; }
 
 /* ---------- Takas oylaması (components/PollCard, PollWindows, VoteWindow) ----------
