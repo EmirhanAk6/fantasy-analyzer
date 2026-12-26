@@ -6,6 +6,7 @@
 // (rakip, aldığı paketin değeri verdiğinden belirgin düşükse kabul etmez). Sıralama: iki tarafın kazancından küçük olanı.
 // Tasarım: proje dokümanı "Takas Öneri Sistemi".
 import type { Cat, Player } from '../api/types'
+import { filledSlots, playsAny, startingSlots, type Pos } from './positions'
 import {
   catVal, countsForTeam, DEFAULT_CATS, DEFAULT_INCLUSION, fantasyTeams, fmtVal, FREE_AGENT, groupVal, isPct, LONG_INJURY_GAMES, lowerIsBetter, overrideOf,
   RATIO, rosterBalance, rosterCapacity, statVal, teamTotals, zOf, type Inclusion, type RosterSlots, type StatMode,
@@ -37,6 +38,8 @@ const OPP_CAT_GUARD = 1
 export const MAX_SIDE = 3
 /** 3'lü kombinasyonlara girecek en değerli oyuncu sayısı (takım başına) */
 const TRIPLE_POOL = 6
+/** Pozisyon tercihinde ikili/üçlü havuzlarına öncelikle giren oyuncu sayısı */
+const POS_POOL = 3
 /** İki serbest oyuncu eklenecekse denenecek en iyi serbest oyuncu sayısı */
 const FA_PAIR_POOL = 5
 /** Takas tipleri (ver-al): 1-1 ... 3-3 */
@@ -67,48 +70,6 @@ const ACCEPT_OFFSET = -0.2
 const MAX_AUTO_PUNTS = 2
 /** Bundan küçük puan öneri sayılmaz (ligin tipik takım farkının onda biri): ortalamadaki kırıntı iyileşmeler kazanç sayılmaz */
 const MIN_GAIN = 0.1
-
-/** Standart 9-cat başlangıç slotları: PG, SG, G → G; SF, PF, F → F; C, C; Util × 2 (U) */
-export const STARTING_SLOTS = ['G', 'G', 'G', 'F', 'F', 'F', 'C', 'C', 'U', 'U'] as const
-
-// ---------- Pozisyon ----------
-
-/** NBA pozisyonu ("G", "F-C", "Guard-Forward") → uygun slot harfleri. Bilinmiyorsa sadece Util. */
-const posCache = new WeakMap<Player, Set<string>>()
-export function positionsOf(p: Player): Set<string> {
-  const cached = posCache.get(p)
-  if (cached) return cached
-  const out = new Set<string>()
-  for (const part of String(p.POSITION || '').toUpperCase().split(/[-/ ,]+/)) {
-    const ch = part.charAt(0)
-    if (ch === 'G' || ch === 'F' || ch === 'C') out.add(ch)
-  }
-  posCache.set(p, out)
-  return out
-}
-
-/** Kadronun doldurabildiği başlangıç slotu sayısı (en büyük eşleştirme). */
-export function filledSlots(roster: Player[]): number {
-  const pos = roster.map(positionsOf)
-  const slotOwner: number[] = STARTING_SLOTS.map(() => -1)
-  const fits = (pi: number, si: number) => STARTING_SLOTS[si] === 'U' || pos[pi].has(STARTING_SLOTS[si])
-  const tryAssign = (pi: number, seen: boolean[]): boolean => {
-    for (let si = 0; si < STARTING_SLOTS.length; si++) {
-      if (seen[si] || !fits(pi, si)) continue
-      seen[si] = true
-      if (slotOwner[si] === -1 || tryAssign(slotOwner[si], seen)) {
-        slotOwner[si] = pi
-        return true
-      }
-    }
-    return false
-  }
-  let n = 0
-  for (let pi = 0; pi < roster.length && n < STARTING_SLOTS.length; pi++) {
-    if (tryAssign(pi, STARTING_SLOTS.map(() => false))) n++
-  }
-  return n
-}
 
 // ---------- Takım ortalamaları ----------
 
@@ -282,6 +243,10 @@ export interface SuggestOptions {
   untouchable?: number[]
   /** Takaslamak istediğim oyuncular: seçildiyse her öneride en az biri verilir (bırakılmaz; oyuncu başına öneri sınırına takılmaz) */
   mustGive?: number[]
+  /** Pozisyon tercihi: alınanlardan en az biri bunlardan birini oynayabilmeli (boş = fark etmez) */
+  getPos?: Pos[]
+  /** Pozisyon tercihi: verilenlerden en az biri bunlardan birini oynayabilmeli (boş = fark etmez) */
+  givePos?: Pos[]
   /** Sadece bu rakiple ('' = hepsi) */
   opponent?: string
   /** Sadece bu takas tipleri ('2-1' = 2 ver 1 al); boş ya da yoksa hepsi, karışık */
@@ -454,6 +419,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
   const ok = (p: Player) => !outForTrades(p, inc)
   if (meIdx < 0) return result
 
+  const slots = startingSlots(opts.rosterSlots)
   const counted = (r: Player[]) => r.filter((p) => countsForTeam(p, inc))
   // Kadro yeri bilinmiyorsa kapasite takas öncesi oyuncu sayısı (eski kural: fark kadar bırak / ekle)
   const capacityOf = (r: Player[]) => (opts.rosterSize ? rosterCapacity(r, opts.rosterSize, opts.rosterSlots ?? null, inc) : r.length)
@@ -463,7 +429,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return {
       name: teams[idx], idx, roster: rosters.get(teams[idx])!, sums: sums[idx], vals: ownVals[idx], w,
       ranks: cats.map((_, i) => rankAmong(vals[idx][i], i, others, sign[i])),
-      slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!)),
+      slotsNeeded: filledSlots(counted(rosters.get(teams[idx])!), slots),
       size: rosters.get(teams[idx])!.length,
       cap: capacityOf(rosters.get(teams[idx])!),
     }
@@ -536,7 +502,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     return [...t.roster.filter((p) => !o.has(p.PLAYER_ID)), ...inn]
   }
   const positionsOk = (t: TeamState, roster: Player[]) =>
-    filledSlots(counted(roster)) >= Math.min(t.slotsNeeded, STARTING_SLOTS.length)
+    filledSlots(counted(roster), slots) >= t.slotsNeeded
 
   /** Oyuncunun takıma değeri (aday budama için): çıkarılınca kaybedilen sıra / ortalama */
   const valueTo = (t: TeamState, p: Player) => {
@@ -611,15 +577,23 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     }
     return out
   }
+  const getPos = opts.getPos ?? [], givePos = opts.givePos ?? []
+  const posOk = (list: Player[], wantedPos: Pos[]) => !wantedPos.length || list.some((p) => playsAny(p, wantedPos))
+  /** Pozisyon tercihi varsa o pozisyonun en değerlileri ikili/üçlü havuzlarına öncelikle girer (değeri sıralamada geride olsa da) */
+  const preferPos = (list: Player[], wantedPos: Pos[]) => {
+    if (!wantedPos.length) return list
+    const first = new Set(list.filter((p) => playsAny(p, wantedPos)).slice(0, POS_POOL))
+    return [...first, ...list.filter((p) => !first.has(p))]
+  }
   const sizeOk = (g: number, r: number) => !sizes || sizes.has(`${g}-${r}`)
 
   const tradeable = me.roster.filter((p) => !untouchable.has(p.PLAYER_ID) && ok(p))
   // Takaslamak istediklerim seçildiyse: ikili/üçlü havuzlarına öncelikle girer (değeri düşük olsa da), paketlerden sadece onları içerenler kalır
   const wanted = tradeable.filter((p) => mustGive.has(p.PLAYER_ID))
-  const ranked = byValue(me, tradeable)
-  const giveSets = wanted.length
+  const ranked = preferPos(byValue(me, tradeable), givePos)
+  const giveSets = (wanted.length
     ? combos(tradeable, [...wanted, ...ranked.filter((p) => !mustGive.has(p.PLAYER_ID))]).filter((g) => g.some((p) => mustGive.has(p.PLAYER_ID)))
-    : combos(tradeable, ranked)
+    : combos(tradeable, ranked)).filter((g) => posOk(g, givePos))
   result.mustGive = wanted
   const opponents = teams.filter((t) => t !== team && (!opts.opponent || t === opts.opponent))
   result.injuredOut = players.filter((p) => (p.FANTASY_TEAM === team || opponents.includes(p.FANTASY_TEAM)) && outForTrades(p, inc))
@@ -634,7 +608,7 @@ export function suggestTrades(players: Player[], team: string, opts: SuggestOpti
     const oi = teams.indexOf(oppName)
     const opp = state(oi, wVec(needsOf(L, oi).weights))
     const oppPool = opp.roster.filter(ok)
-    const getSets = combos(oppPool, byValue(opp, oppPool))
+    const getSets = combos(oppPool, preferPos(byValue(opp, oppPool), getPos)).filter((g) => posOk(g, getPos))
     for (const give of giveSets) {
       for (const get of getSets) {
         if (!sizeOk(give.length, get.length)) continue

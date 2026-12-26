@@ -87,6 +87,7 @@ MATCHUP_CACHE_SECONDS = 120      # canlı haftalık skor
 LEAGUES_CACHE_SECONDS = 600
 CATEGORIES_CACHE_SECONDS = 6 * 3600  # ligin kategorileri (eşleşme sayfasından)
 ROSTER_SLOTS_CACHE_SECONDS = 6 * 3600  # ligin kadro yerleri (ayarlar sayfasından)
+POSITIONS_CACHE_SECONDS = 24 * 3600  # oyuncuların Yahoo pozisyonları (oyuncu listesi, ~25 sayfa)
 YAHOO_API_RETRY_SECONDS = 600    # Yahoo API hata verirse bu süre denenmez
 
 # ---------- Veritabanı (PostgreSQL) ----------

@@ -1,8 +1,8 @@
 // NBA takvimi: hafta günleri, oyuncunun kalan maçları ve günlük kadro dizilişi (saf fonksiyonlar).
 // Günler ABD Doğu saatine göredir (Yahoo'nun günü). Hafta pazartesi–pazar.
-import type { Cat, Player, RosterSlots, ScheduleGame } from '../api/types'
+import type { Cat, Player, ScheduleGame } from '../api/types'
 import { currentZ, DEFAULT_CATS } from './stats'
-import { positionsOf, STARTING_SLOTS } from './tradeSuggest'
+import { assignSlots } from './positions'
 
 
 export interface TeamGame { date: string; opp: string; home: boolean; start: string; /** Arka arkaya 2. gece */ b2b: boolean }
@@ -85,33 +85,9 @@ export function playerGames(p: Player, sched: TeamSchedule, days: string[], now:
   return out
 }
 
-/** Ligin başlangıç slotları (BN/IL hariç) → G / F / C / U. Lig ayarı yoksa standart 10 yer. */
-export function startingSlots(slots: RosterSlots | null | undefined): string[] {
-  if (!slots?.positions?.length) return [...STARTING_SLOTS]
-  const map: Record<string, string> = { PG: 'G', SG: 'G', G: 'G', SF: 'F', PF: 'F', F: 'F', C: 'C' }
-  return slots.positions
-    .filter((s) => !/^(BN|IL\+?|IR\+?|NA)$/i.test(s))
-    .map((s) => map[s.toUpperCase()] ?? 'U')
-}
-
-/** Öncelik sırasındaki oyunculardan başlangıç yerine girenler (açgözlü + artıran yol: üstteki oyuncu alttaki yüzünden çıkmaz). */
-export function lineup(players: Player[], slots: string[]): Set<number> {
-  const pos = players.map(positionsOf)
-  const owner = slots.map(() => -1)
-  const assign = (pi: number, seen: boolean[]): boolean => {
-    for (let si = 0; si < slots.length; si++) {
-      if (seen[si] || !(slots[si] === 'U' || pos[pi].has(slots[si]))) continue
-      seen[si] = true
-      if (owner[si] === -1 || assign(owner[si], seen)) {
-        owner[si] = pi
-        return true
-      }
-    }
-    return false
-  }
-  players.forEach((_, i) => assign(i, slots.map(() => false)))
-  return new Set(owner.filter((i) => i >= 0).map((i) => players[i].PLAYER_ID))
-}
+/** Öncelik sırasındaki oyunculardan başlangıç yerine girenler. */
+export const lineup = (players: Player[], slots: string[]): Set<number> =>
+  new Set(assignSlots(players, slots).filter((i) => i >= 0).map((i) => players[i].PLAYER_ID))
 
 export interface DayPlan {
   day: string

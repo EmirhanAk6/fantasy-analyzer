@@ -24,7 +24,7 @@ from app.config import (
 )
 from app.db import queries
 from app.db import session as db
-from app.services import public
+from app.services import positions, public
 from app.services.availability import apply_history_availability
 from app.services.cache import TTLCache
 from app.services.injuries import apply_injuries
@@ -94,13 +94,15 @@ def _compute_player_table():
         df[c] = (df[f"_{c}"].fillna(0) / gp).fillna(0).round(2)
     df = df.drop(columns=["_DD2", "_TD3"])
     df["ATO"] = (df["AST"] / df["TOV"].replace(0, float("nan"))).round(2)
-    # Pozisyonlar (G, F, C, G-F ...); kaynak hata verirse "-" kalır
+    # NBA pozisyonları (G, F, C, G-F ...): Yahoo'da bulunamayan oyuncular için yedek; kaynak hata verirse "-" kalır
     if index is not None:
-        positions = index[["PLAYER_ID", "POSITION"]].drop_duplicates("PLAYER_ID")
-        df = df.merge(positions, on="PLAYER_ID", how="left")
+        nba_pos = index[["PLAYER_ID", "POSITION"]].drop_duplicates("PLAYER_ID")
+        df = df.merge(nba_pos, on="PLAYER_ID", how="left")
         df["POSITION"] = df["POSITION"].fillna("-").replace("", "-")
     else:
         df["POSITION"] = "-"
+    # Yahoo'daki uygunluk (PG,SG ...) varsa onun yerine geçer
+    df["POSITION"] = positions.apply(df["PLAYER_NAME"], df["POSITION"])
 
     # --- Şu ana kadarki toplamlar ---
     totals = totals[["PLAYER_ID"] + TOTAL_COLS].rename(columns={c: f"{c}_TOT" for c in TOTAL_COLS})

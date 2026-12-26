@@ -45,6 +45,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `app/services/trades.py` – takas karnesi: takaslar ve zamanları Yahoo işlem sayfasından (`yahoo_web.league_trades`, vetolar hariç; `at` UTC, `date` ABD Doğu günü),
   lig başına `trades` kaydıyla yayına (okunamazsa yayındaki kayıt kalır); takas sonrası toplamlar `season_games`'ten. Arayüz: `lib/tradeReport.ts`, `views/TradeReportView` (`#takas-karnesi`;
   Toplam / Ortalama anahtarı `fp.reportMode`, ortalama = oyuncuların maç başı değerlerinin toplamı; genel skor ve "önde" yazılmaz)
+- `app/services/positions.py` – oyuncuların Yahoo'da oynayabildiği pozisyonlar (`yahoo_web.player_positions`: `/nba/{lig}/players?status=ALL&count=N`, sayfa başına 25; 24 saat önbellek)
 - `app/services/votes.py` – takas oylaması (kişisel linkler, oylamalar, tek oy, bitiş kuralı); tablolar `league_managers`, `trade_polls`, `poll_votes`
 - `app/services/history.py` – günlük kayıt (oyuncu istatistikleri, sakatlıklar, lig/takım/kadro, eşleşmeler) + arka plan zamanlayıcı
 - `app/snapshot.py` – elle kayıt CLI'ı
@@ -93,7 +94,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   - Tarayıcıda hatırlananlar (`localStorage`, `fp.*`): son yer (`fp.lastPlace`: lig + sekme; adreste lig varsa o geçerli), görünüm, punt,
     takım/sakatlık filtresi, kategori eşiği (`fp.catAvgFilter`: koşul listesi `{cat, op: >=|<=, value}`, maç başı ortalamaya göre, yüzdeler 0-100, aynı kategoride ≥ ve ≤ ile aralık; `lib/catFilters.ts`), tablo sıralaması ve sayfa boyutu, karşılaştırma rakibi, son açılan ligler,
     ortalamaya katılma seçimleri (`fp.includeInjured`, `fp.manualInclusion`: Σ düğmesi açık mı, `fp.inclusion`: PLAYER_ID → katılır/katılmaz), kadro sınırı (`fp.rosterLimitOn`, `fp.rosterLimit`: lig → sayı),
-    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`, `fp.suggestWant` (takaslamak istediklerim): lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300),
+    takas önerileri (`fp.suggestTeam`, `fp.suggestOpp`, `fp.untouchable`, `fp.suggestWant` (takaslamak istediklerim): lig başına; `fp.suggestPriority`: `lig|takım` → kategori → high/normal/punt; `fp.suggestMode`, `fp.suggestValueTol`: rakibin en fazla kaybedebileceği oyuncu değeri, `fp.suggestSize`: takas tipi, '' = hepsi; `fp.suggestHidden`: lig → kapatılan öneri anahtarları, en fazla 300; `fp.suggestPos`: lig → `{get, give}` istenen pozisyonlar),
     kayıtlı takaslar (`fp.savedTrades`: lig → kayıtlar, en yeni başta; `lib/savedTrades.ts`, `components/SavedTrades`, Takas Analizi'nin üstünde; Z farkı güncel verilerle, takımı değişen oyuncu uyarılır; `fp.savedTradesOpen`),
     tema (`fp.theme`), kenar menüsü (`fp.sidebarOpen`), takas oylaması (`fp.voteToken`: kişisel link anahtarı, `#oylama/ANAHTAR` adresinden alınıp adresten silinir; `fp.voteTokenPrev`: önceki link,
     yeni link reddedilirse "Kendi linkime dön"; `fp.deviceId`: rastgele cihaz kimliği; `fp.adminKey`; `fp.voteLinks`: yöneticinin ürettiği linkler, lig → takım → anahtar)
@@ -189,9 +190,13 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Geçmiş sezonlar ve takvim 24 saat önbellek. Maç kayıtları alınamazsa yedek yöntem: oynama oranı = GP / (takım maçı − DB sakatlık
   geçmişinde Out görünen gün × günlük maç hızı), sakatsa en az PREV_GP / 82; GP_ROS = (kalan − kaçacak) × oran.
   Beklenen ortalama ile son 15 gün harmanlanır (form ağırlığı en fazla 0.4, 5 maçta tam ağırlık).
+- **Pozisyonlar:** oyuncu tablosundaki `POSITION` Yahoo uygunluğudur ("PG,SG,SF"; `services/positions.py`), Yahoo'da bulunamayan ya da liste
+  okunamayan oyuncuda NBA pozisyonu ("G", "F-C") kalır. Aynı ada farklı pozisyon düşerse NBA'ninki kullanılır. Yayına oyuncu tablosuyla gider.
+  Arayüz `lib/positions.ts`: `positionsOf` (NBA'nin G'si PG+SG, F'si SF+PF sayılır), `startingSlots`, `assignSlots`; takas önerisi, takvim, haftalık
+  tahmin ve serbest oyuncu önerisi aynı fonksiyonları kullanır.
 - **Haftalık takvim (`lib/schedule.ts`):** hafta pazartesi–pazar, günler ABD Doğu saatiyle (`todayEt`). Yahoo'nun birleştirdiği haftalar
   (All-Star) ayrıca ele alınmaz. Out oyuncu dönüşüne kadarki maçları (`INJ_GAMES_LEFT`) kaçırır, Day-To-Day oynar sayılır (`gamesOut`).
-  Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`; pozisyon NBA'den G/F/C, Yahoo pozisyonu değil); sığmayan yedekte kalır.
+  Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`); sığmayan yedekte kalır.
 - **Haftalık tahmin (`lib/projection.ts`, `lib/useWeekProjection.ts`):** sadece güncel hafta. Şu anki eşleşme değeri + kadroya sığan kalan maçlar
   (`weekPlan`) × kalan sezon maç başı değeri (`X_ROS / GP_ROS`) × oynama oranı (`AV_OTHER` / `AV_B2B`; Day-To-Day ilk maçta ×0.7). Süren maç kalan süresi
   kadar sayılır (`unplayedShare`). Varyans ≈ ortalama × `DISPERSION` (yaklaşık katsayılar, geçmiş haftalarla kalibre edilmedi); oranlarda kalan
@@ -219,8 +224,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Kadrosu azalan, takas öncesi sayıya (kapasiteyi aşmadan) kadar en iyi 8 serbest oyuncudan ekler (`rosterBalance`; Takas Analizi uyarısı da aynı hesap)
   (2 eklenecekse en iyi 5'in ikilileri; en yüksek kazançlı ve pozisyonu geçen; `Suggestion.myDrops/myAdds/oppDrops/oppAdds`).
   Tip filtresi `opts.sizes` (arayüzde tek tip ya da "Hepsi"); "Hepsi"de `pickDiverse(…, mix)` listeyi tiplere sırayla paylaştırır
-  (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: NBA pozisyonu (G/F/C)
-  standart slotlara (PG, SG, G → G; SF, PF, F → F; C ×2; Util ×2) eşleştirilir; takas doldurulabilen slot sayısını düşüremez.
+  (her tip sıradaki en iyisini verir, sonra dengeli kazanca göre sıralanır), yoksa serbest oyuncu eklemesi sayesinde 2-1'ler listeyi kaplar. Pozisyon: oyuncular ligin
+  başlangıç yerlerine (`opts.rosterSlots`; yoksa standart 10 yer) eşleştirilir (`filledSlots`); takas doldurulabilen yer sayısını düşüremez.
+  Pozisyon tercihi (`opts.getPos` / `givePos`): alınanlardan / verilenlerden en az biri seçilen pozisyonlardan birini oynayabilmeli; o pozisyonun en
+  değerli 3'ü (`POS_POOL`) ikili/üçlü havuzlarına öncelikle girer.
   **Şart:** benim puanım > 0.1 (`MIN_GAIN`) ve **değer dengesi (oyuncu değeriyle):** oyuncu takas değeri `tradeValue` = ligin kategorilerinde
   Z toplamı (son 15 günde form Z'si; kalan sezonda × GP_ROS / kalan maç); paket değeri `packageValueOf` = Σ max(0, değer − serbest oyuncu
   seviyesi)^1.5 (`STAR_POWER`; seviye `replacementLevel` = 5. en iyi serbest oyuncunun değeri; yıldız ağırlığı: 10 → 31.6, iki 5 → 22.4).

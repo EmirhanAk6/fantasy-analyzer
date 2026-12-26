@@ -279,8 +279,8 @@ export function shortNames(names: string[]): string[] {
   return names.map((n, i) => (last.filter((x) => x === last[i]).length > 1 ? `${n.trim()[0]}. ${last[i]}` : last[i]))
 }
 
-const POSITION: Record<string, string> = { G: 'Guard', F: 'Forvet', C: 'Pivot' }
-export const positionText = (pos: string) => pos.split('-').map((x) => POSITION[x] ?? x).filter((x) => x && x !== '-').join(' / ')
+const POSITION: Record<string, string> = { G: 'Guard', F: 'Forvet', C: 'Pivot' }  // eski oylamalar ve Yahoo'da bulunamayanlar; Yahoo'dan gelen PG, SG ... aynen yazılır
+export const positionText = (pos: string) => pos.split(/[-,]/).map((x) => POSITION[x] ?? x).filter((x) => x && x !== '-').join(' / ')
 
 const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık']
 /** '2027-01-02' → "2 Ocak" (short: "2 Oca") */
