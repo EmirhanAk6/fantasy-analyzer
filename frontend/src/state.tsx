@@ -27,8 +27,9 @@ interface AppState {
   /** Takas analizinde her tarafta seçili fantazi takımı */
   tradeTeams: { A: string; B: string }
   setTradeTeam: (side: 'A' | 'B', team: string) => void
-  /** Takası baştan kurar ve takas analizi sayfasını açar (takas önerisinden): alınanlar, verilenler, benim takımım, karşı takım */
-  loadTrade: (receive: number[], give: number[], myTeam: string, otherTeam: string) => void
+  /** Takası baştan kurar ve takas analizi sayfasını açar (takas önerisinden ya da kayıttan): alınanlar, verilenler, benim takımım,
+   *  karşı takım, verilenlerin gideceği takımlar (yoksa hepsi karşı takıma) */
+  loadTrade: (receive: number[], give: number[], myTeam: string, otherTeam: string, dest?: Record<number, string>) => void
   playerModal: number | null
   openPlayer: (id: number | null) => void
   /** Ayarlar penceresi açık mı (menüden ya da sayfalardaki bağlantılardan açılır) */
@@ -147,10 +148,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
     setTradeTeams((t) => ({ ...t, [side]: team }))
   }, [tradeTeams.A, tradeB])
-  const loadTrade = useCallback((receive: number[], give: number[], myTeam: string, otherTeam: string) => {
+  const loadTrade = useCallback((receive: number[], give: number[], myTeam: string, otherTeam: string, dest?: Record<number, string>) => {
     setTradeA(receive)
     setTradeB(give)
-    setGiveTo(Object.fromEntries(give.map((id) => [id, otherTeam])))
+    setGiveTo(dest ?? Object.fromEntries(give.map((id) => [id, otherTeam])))
     setTradeTeams({ A: otherTeam, B: myTeam })
     window.location.hash = TRADE_HASH
   }, [])

@@ -16,7 +16,7 @@ panel o ligle açılır (`?lig=ID`). Sadece herkese açık (public) ligler açı
 - **Eşleşmeler:** haftalık skorlar (maç sürerken canlı), kalan maçlara göre tahmini sonuç ve kazanma ihtimali
 - **Karşılaştır:** iki takımın kategori kategori düellosu ve tüm lige karşı durum
 - **Takvim:** kadronun bu hafta ve gelecek hafta maçları, back-to-back'ler, boş kalan yerler; lig ve NBA takımlarının maç sayıları
-- **Takas analizi:** A/B karşılaştırması, takas sonrası takımın lig durumu
+- **Takas analizi:** A/B karşılaştırması, takas sonrası takımın lig durumu, beğenilen takasları kaydetme (tarayıcıda)
 - **Takas önerileri:** kategori önceliklerine (Öncelikli / Normal / Punt) göre 1-1 … 3-3 takaslar, rakip için değer dengesi ve kabul ihtimali
 - **Serbest oyuncu:** bu hafta ya da gelecek hafta için "X'i bırak, Y'yi al" önerileri, maç farkı ve kategori kazanma ihtimallerine etkisi
 - **Takas karnesi:** gerçekleşen takasların bugüne kadarki sonucu, iki tarafın aldığı oyuncuların toplamlarıyla
