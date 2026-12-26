@@ -9,11 +9,15 @@ import { HeatStrip } from './HeatStrip'
 const games = (p: Player, mode: StatMode) => Math.round((mode === 'l15' ? p.GP_L15 : mode === 'ros' ? p.GP_ROS : p.GP) ?? 0)
 
 /** Takas Analizi: takastaki her oyuncunun seçili görünümdeki değerleri, iki tarafın toplamı ve fark (aldıkların − verdiklerin).
- *  Masaüstünde tablo, telefonda oyuncu başına ısı şeridi. */
+ *  Masaüstünde tablo, telefonda oyuncu başına ısı şeridi. Oyuncuya tıklanınca maç geçmişi (oyuncu penceresi) açılır. */
 export function TradePlayers({ got, gave }: { got: Player[]; gave: Player[] }) {
-  const { statMode: mode, cats, inclusion } = useAppState()
+  const { statMode: mode, cats, inclusion, openPlayer } = useAppState()
   const counts = (p: Player) => countsForTeam(p, inclusion)
   const t = tradeAverages({ give: gave, get: got, myDrops: [], myAdds: [] }, cats, mode, counts)
+  const nameButton = (p: Player) => (
+    <button type="button" className="fp-tp-name" aria-label={`${p.PLAYER_NAME}, maç geçmişini aç`} title="Maç geçmişini aç"
+      onClick={(e) => { e.stopPropagation(); openPlayer(p.PLAYER_ID) }}>{p.PLAYER_NAME}</button>
+  )
   const labels = cats.map((c) => CAT_LABEL[c])
   const tone = (c: Cat) => (t.good[c] === true ? 'text-success' : t.good[c] === false ? 'text-danger' : 'text-secondary')
   const cols = <colgroup><col className="who" /><col className="gp" />{cats.map((c) => <col key={c} />)}</colgroup>
@@ -33,8 +37,8 @@ export function TradePlayers({ got, gave }: { got: Player[]; gave: Player[] }) {
         <thead>{head}</thead>
         <tbody>
           {rows.map(({ player: p, values }) => (
-            <tr key={p.PLAYER_ID} className={counts(p) ? '' : 'out'}>
-              <th scope="row">{p.PLAYER_NAME}{!counts(p) && <small> (sayılmıyor)</small>}</th>
+            <tr key={p.PLAYER_ID} className={`fp-tp-player ${counts(p) ? '' : 'out'}`} onClick={() => openPlayer(p.PLAYER_ID)}>
+              <th scope="row">{nameButton(p)}{!counts(p) && <small> (sayılmıyor)</small>}</th>
               <td>{games(p, mode)}</td>
               {cats.map((c) => <td key={c}>{fmtCat(values[c] ?? null, c, mode)}</td>)}
             </tr>
@@ -46,8 +50,8 @@ export function TradePlayers({ got, gave }: { got: Player[]; gave: Player[] }) {
       </table>
       <div className="d-lg-none px-3 pb-3 d-flex flex-column gap-3">
         {rows.map(({ player: p, values }) => (
-          <div key={p.PLAYER_ID}>
-            <div className="small mb-1"><strong>{p.PLAYER_NAME}</strong> <span className="text-secondary">{games(p, mode)} maç{!counts(p) && ', sayılmıyor'}</span></div>
+          <div key={p.PLAYER_ID} className="fp-tp-player" onClick={() => openPlayer(p.PLAYER_ID)}>
+            <div className="small mb-1">{nameButton(p)} <span className="text-secondary">{games(p, mode)} maç{!counts(p) && ', sayılmıyor'}</span></div>
             <HeatStrip labels={labels} cells={cats.map((c) => ({ key: c, value: stripValue(values[c] ?? null, c) }))} />
           </div>
         ))}
