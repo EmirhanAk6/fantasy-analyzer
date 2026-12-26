@@ -19,7 +19,7 @@ Ayrıca herkese açık, şifresiz bir site var (Render + Supabase, bkz. `YAYIN.m
     (`relay-stream.sports.yahoo.com/nba/plays-{ev sahibi takım}.txt`) → içinde bulunulan haftanın eşleşmeleri
   - Selenium (Chrome) → sadece Yahoo girişi / çerez alma
 - Veritabanı: PostgreSQL 17 (Docker), SQLAlchemy 2 + Alembic, sürücü psycopg 3. Opsiyonel: `DATABASE_URL` yoksa panel veritabanısız çalışır.
-- Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm), Recharts.
+- Frontend: React 19 + Vite + TypeScript (`frontend/`), TanStack Query, Bootstrap 5.3 CSS (npm).
   Tema `frontend/src/theme.css`: açık/koyu (`html[data-bs-theme]`, `lib/theme.ts`, `fp.theme`; yoksa sistem tercihi), teal vurgu (`--fp-accent`,
   `.btn-accent`), Z ısı tonları (`.fp-heat-*`, `stats.heatClass`), yazı tipleri Inter + Barlow Condensed (`@fontsource`, npm; CSP yüzünden CDN yok).
   Sabit koyu sınıflar (`bg-dark`, `table-dark`, `text-white`, `btn-outline-light`) kullanılmaz: renkler tema değişkenlerinden.
@@ -82,7 +82,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
   - Maç kayıtları: `components/GameLog` (`GameLogTable`: masaüstünde tablo, telefonda ısı şeridi; her hücre oyuncunun maç başı
     ortalamasına göre ısı tonlu, `lib/games.ts gameHeat`; altta sezon ortalaması). Oyuncular sekmesinde satırın ▸ düğmesiyle
-    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") aynı bileşen; oylama ekranının kendi maç tablosu var (`PollWindows`)
+    altında açılır, oyuncu penceresinde (tüm sezon: `season`, düğme "Tüm sezon (N maç)") aynı bileşen; oyuncu penceresinde ortalama/Z tablosu ve değer geçmişi grafiği bilerek yok; oylama ekranının kendi maç tablosu var (`PollWindows`)
   - Takas oylaması: `lib/vote.ts` (kişisel link, anlık görüntü, paket toplamı, sakatlık metinleri, veto sebepleri, lig sırası: `rankShift`/`leagueBars`),
     `components/PollCard` (tek sayfa: A'nın verdikleri, genel durum, B'nin verdikleri; üç tablo aynı ızgarada; altta yapışkan oy çubuğu),
     `components/PollWindows` (oyuncu maçları, sakatlık, lig değişimi Basit/Gelişmiş, kısaltmalar, onay/veto) ve `components/VoteWindow` (ortada açılan pencere),
