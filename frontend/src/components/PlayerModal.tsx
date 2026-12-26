@@ -17,7 +17,7 @@ import { PlayerPhoto } from './PlayerPhoto'
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
 
 export function PlayerModal({ player }: { player: Player }) {
-  const { openPlayer, cats, leagueId } = useAppState()
+  const { openPlayer, cats, leagueId, manualInclusionOn } = useAppState()
   const games = usePlayerGames(player.PLAYER_ID, leagueId, true, true)
   const history = usePlayerHistory(player.PLAYER_ID)
   const injuries = usePlayerInjuries(player.PLAYER_ID)
@@ -33,7 +33,7 @@ export function PlayerModal({ player }: { player: Player }) {
         <span>Kalan sezon beklenen maç: ~{player.GP_ROS}</span>
         <ExpectedBadge player={player} />
         <InjuryBadge player={player} />
-        {player.FANTASY_TEAM !== 'Free Agent' && (
+        {manualInclusionOn && player.FANTASY_TEAM !== 'Free Agent' && (
           <span className="small">Takım ortalamasına: <InclusionToggle player={player} /></span>
         )}
       </div>

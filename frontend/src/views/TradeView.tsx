@@ -143,7 +143,7 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
       <div className="fp-trade-score">
         <div className="fp-display">{z.toFixed(2)}</div>
         <div className="small text-secondary">
-          {picked.length ? picked.map((p) => p.PLAYER_NAME).join(', ') : '0 oyuncu'}{out > 0 && <> · {out} katılmıyor (Σ ✗)</>}
+          {picked.length ? picked.map((p) => p.PLAYER_NAME).join(', ') : '0 oyuncu'}{out > 0 && <> · {out} katılmıyor</>}
         </div>
       </div>
     )

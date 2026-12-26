@@ -1,11 +1,12 @@
-// Takım ortalamasına katılma: oyuncu bazında düğme (genel anahtar: SettingsModal).
+// Takım ortalamasına katılma: oyuncu bazında düğme (genel anahtar ve düğmenin açılması: SettingsModal).
 import type { Player } from '../api/types'
 import { countsForTeam, overrideOf } from '../lib/stats'
 import { useAppState } from '../state'
 
-/** Oyuncu bazında katılır/katılmaz düğmesi (sadece bir fantazi takımdaki oyuncular için anlamlı). */
+/** Oyuncu bazında katılır/katılmaz düğmesi (sadece bir fantazi takımdaki oyuncular için anlamlı). Ayarlar'dan açılmadıysa görünmez. */
 export function InclusionToggle({ player }: { player: Player }) {
-  const { inclusion, togglePlayerInclusion } = useAppState()
+  const { inclusion, manualInclusionOn, togglePlayerInclusion } = useAppState()
+  if (!manualInclusionOn) return null
   const counted = countsForTeam(player, inclusion)
   const manual = overrideOf(player, inclusion) !== undefined
   const title = [

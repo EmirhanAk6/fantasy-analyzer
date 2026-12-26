@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
+  activeOverrides, applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
   availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
 } from './stats'
@@ -193,6 +193,15 @@ describe('ortalamaya katılma seçimleri', () => {
     expect(countsForTeam(longOut, { includeInjured: true, overrides: {} })).toBe(true)
     expect(countsForTeam(longOut, { includeInjured: true, overrides: { 1: false } })).toBe(false)
     expect(countsForTeam(healthy, { includeInjured: false, overrides: { 2: false } })).toBe(false)
+  })
+
+  it('elle seçim ayarı kapalıyken seçimler hesaba girmez, sadece kural geçerli', () => {
+    const saved = { 1: true, 2: false }
+    const off = { includeInjured: false, overrides: activeOverrides(false, saved) }
+    expect([countsForTeam(longOut, off), countsForTeam(healthy, off)]).toEqual([false, true])
+    const on = { includeInjured: false, overrides: activeOverrides(true, saved) }
+    expect([countsForTeam(longOut, on), countsForTeam(healthy, on)]).toEqual([true, false])
+    expect(saved).toEqual({ 1: true, 2: false })
   })
 
   it('toggleOverride kuralla aynı değere dönünce elle seçimi siler', () => {
