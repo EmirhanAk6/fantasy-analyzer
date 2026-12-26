@@ -7,6 +7,7 @@ import { InclusionToggle } from '../components/Inclusion'
 import { OpenPollButton } from '../components/OpenPollButton'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { ShareButton } from '../components/ShareButton'
+import { TradePlayers } from '../components/TradePlayers'
 import { TradeImpact } from '../components/TradeImpact'
 import {
   CAT_LABEL, countedOnly, countsForTeam, currentZ, fantasyTeams, FREE_AGENT, giveTarget, MODE_SHORT, teamRoster, tradeCategories,
@@ -197,6 +198,7 @@ export function TradeView({ players, loading, error, myTeamName, leagueName }: {
       </div>
 
       <div className="fp-trade-r">
+        {!empty && <TradePlayers got={teamA} gave={teamB} />}
         {teamA.length > 0 && teamB.length > 0 && (
           <ShareButton className="mt-3 me-3" model={tradeCard({
             league: leagueName, receiverA: selB, fromA: teamA, fromB: teamB,

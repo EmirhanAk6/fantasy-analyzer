@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { Player } from '../api/types'
 import {
-  outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
+  fmtAvgDiff, outForTrades, tradeAverages, sizeOf, acceptLabel, acceptProb, filledSlots, pickDiverse, packageValueOf, replacementLevel, tradeValue, positionsOf, priorityWeights, resolvePriorities, rosterBalance, suggestTrades, tradeKey, type Suggestion,
 } from './tradeSuggest'
 import { tradeImpact } from './stats'
 
@@ -446,6 +446,13 @@ describe('takastaki oyuncuların ortalamaları', () => {
     // FG%: birleşik isabet/deneme (6/14 → 9/18)
     expect(t.outTotal.FG_PCT).toBeCloseTo(6 / 14)
     expect(t.diff.FG_PCT).toBeCloseTo(0.5 - 6 / 14)
+    expect([fmtAvgDiff(t, 'PTS', 'avg'), fmtAvgDiff(t, 'TOV', 'avg'), fmtAvgDiff(t, 'FG_PCT', 'avg')]).toEqual(['+6.0', '−0.5', '+7.1'])
+  })
+  it('sayılmayan oyuncu satırda kalır, toplam ve farka girmez', () => {
+    const a = pl('Ben', 'G', { PTS: 10 }), b = pl('Rakip', 'G', { PTS: 20 }), hurt = pl('Rakip', 'G', { PTS: 30 })
+    const t = tradeAverages({ give: [a], get: [b, hurt], myDrops: [], myAdds: [] }, ['PTS'], 'ros', (p) => p !== hurt)
+    expect(t.in.map((r) => r.values.PTS)).toEqual([1200, 1800])
+    expect([t.inTotal.PTS, t.diff.PTS, fmtAvgDiff(t, 'PTS', 'ros')]).toEqual([1200, 600, '+600'])
   })
 })
 
