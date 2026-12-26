@@ -52,11 +52,11 @@ const subOf = (players: SnapPlayer[], c: Cat, mode: SnapMode) => (mode === 'avg'
 function GivesTable({ side, poll, players, cats, mode, injuryOf, onOpen }: {
   side: Side; poll: Poll; players: SnapPlayer[]; cats: Cat[]; mode: SnapMode; injuryOf: InjuryOf; onOpen: (p: SnapPlayer) => void
 }) {
-  const giver = side === 'a' ? poll.team_a : poll.team_b, taker = side === 'a' ? poll.team_b : poll.team_a
+  const giver = side === 'a' ? poll.team_a : poll.team_b
   const names = shortNames(players.map((p) => p.name))
   return (
     <section className={`fp-side-${side}`}>
-      <div className="fp-vt-title"><h2 className="fp-vote-team">{giver.team_name} veriyor</h2><span>{taker.team_name} alıyor</span></div>
+      <div className="fp-vt-title"><h2 className="fp-vote-team">{giver.team_name} veriyor</h2></div>
       <div role="table" aria-label={`${giver.team_name} veriyor`}>
         <Head cats={cats} />
         {players.map((p, i) => {
