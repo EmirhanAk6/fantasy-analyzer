@@ -4,8 +4,9 @@ import { Alert } from '../components/Badges'
 import { PlayerPhoto } from '../components/PlayerPhoto'
 import { CAT_LABEL } from '../lib/stats'
 import { useStoredState } from '../lib/storage'
-import { fmtReport, reportRows, tradeDay, type ReportMode } from '../lib/tradeReport'
+import { fmtReport, reportCard, reportRows, tradeDay, type ReportMode } from '../lib/tradeReport'
 import { useAppState } from '../state'
+import { CopyCardButton } from '../components/CopyCardButton'
 
 const MODES: [ReportMode, string][] = [['total', 'Toplam'], ['avg', 'Ortalama']]
 
@@ -29,9 +30,12 @@ function TradeCard({ t, mode }: { t: TradeItem; mode: ReportMode }) {
   const { cats } = useAppState()
   return (
     <article className="card fp-card fp-report mb-3">
-      <header className="fp-board fp-report-head">
-        <small>{tradeDay(t)} takası</small>
-        <strong>{t.a.team_name} <i aria-label="ile">⇄</i> {t.b.team_name}</strong>
+      <header className="fp-board fp-report-head d-flex align-items-center justify-content-between gap-3">
+        <div>
+          <small>{tradeDay(t)} takası</small>
+          <strong>{t.a.team_name} <i aria-label="ile">⇄</i> {t.b.team_name}</strong>
+        </div>
+        <CopyCardButton model={reportCard(t, cats, mode)} />
       </header>
       <div className="fp-report-sides">
         <Got team={t.a.team_name} from={t.b} />
