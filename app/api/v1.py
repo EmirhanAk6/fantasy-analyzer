@@ -4,6 +4,7 @@ Hata durumunda HTTP durum kodu + {"detail": "..."} döner:
   400 geçersiz istek, 422 parametre biçimi hatalı, 404 bulunamadı, 502 dış kaynak (Yahoo/NBA/ESPN) hatası,
   503 veritabanı ayarlı değil veya ulaşılamıyor (geçmiş uçları).
 """
+from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Path, Query, Request
@@ -190,6 +191,22 @@ def player_games(player_id: int, league_id: str | None = LEAGUE_ID_Q,
         except Exception as e:
             raise HTTPException(502, f"Maç kayıtları alınamadı: {e}")
     return {"player_id": player_id, "items": items}
+
+
+@router.get("/games", response_model=schemas.BoxDays, tags=["oyuncular"])
+def games(start: date | None = Query(None, description="YYYY-AA-GG, ABD Doğu günü"),
+          end: date | None = Query(None, description="YYYY-AA-GG, dahil")):
+    """Biten maçların kutu skorları, gün gün (en fazla 7 gün). `start` yoksa son maç günü, `end` yoksa sadece `start`."""
+    if start is None and end is not None:
+        raise HTTPException(400, "end için start da gerekli.")
+    if start and end and not 0 <= (end - start).days < 7:
+        raise HTTPException(400, "Aralık 1-7 gün olmalı.")
+    try:
+        return game_logs.games_between(start and start.isoformat(), end and end.isoformat())
+    except public.NotPublished as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        raise HTTPException(503 if public.enabled() else 502, f"Oynanan maçlar alınamadı: {str(e).splitlines()[0] if str(e) else e!r}")
 
 
 @router.get("/schedule", response_model=schemas.Schedule, tags=["oyuncular"])

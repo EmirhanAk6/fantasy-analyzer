@@ -323,6 +323,18 @@ def player_games(player_id, limit, league_id=None):
     return limit_rows(data.get(str(player_id)) or [], limit)
 
 
+def box_dates():
+    """Kutu skoru yayında olan günler (ortak kayıt "box:days")."""
+    data = get("box:days", PUBLISH_SHARED_ID, required=False)
+    if data is None:
+        raise NotPublished("Oynanan maçlar henüz yayınlanmadı.")
+    return data
+
+
+def box_day(day):
+    return get(f"box:{day}", PUBLISH_SHARED_ID, required=False) or []
+
+
 def schedule():
     """Yayındaki NBA takvimi (ortak kayıt)."""
     data = get("schedule", PUBLISH_SHARED_ID, required=False)

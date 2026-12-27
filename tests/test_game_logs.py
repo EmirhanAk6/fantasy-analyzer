@@ -122,3 +122,74 @@ def test_season_games_compact_roundtrip():
 def test_public_before_game_logs_published(go_public):
     c = go_public()
     assert c.get("/api/v1/players/1000/games").status_code == 503
+
+
+# ---------- Gün gün maçlar ----------
+def _two_team_box():
+    """2026-11-01 (g0) ve 2026-11-02 (g1): ATL ile rakibi; 3. gün süren maç (WL yok)."""
+    rows = []
+    for d, (wl, matchup, opp_matchup) in enumerate([("W", "ATL vs. NYK", "NYK @ ATL"), ("L", "ATL @ NYK", "NYK vs. ATL"),
+                                                    (None, "ATL vs. NYK", "NYK @ ATL")]):
+        for pid, name, tid, team, pts, mins in ((1000, NAMES[0], 1, "ATL", 20, 30.4), (1001, NAMES[1], 1, "ATL", 11, 35),
+                                                (1002, NAMES[2], 2, "NYK", 25, 33)):
+            other = {"W": "L", "L": "W", None: None}[wl]
+            rows.append({"PLAYER_ID": pid, "PLAYER_NAME": name, "TEAM_ID": tid, "TEAM_ABBREVIATION": team, "GAME_ID": f"g{d}",
+                         "GAME_DATE": f"2026-11-{d + 1:02d}T00:00:00", "MATCHUP": matchup if tid == 1 else opp_matchup,
+                         "WL": wl if tid == 1 else other, "MIN": mins, "PTS": pts, "REB": 5, "AST": 7, "STL": 1, "BLK": 0,
+                         "FG3M": 2, "FGM": 8, "FGA": 17, "FTM": 2, "FTA": 3, "TOV": 3})
+    return pd.DataFrame(rows)
+
+
+def test_games_by_day(client, monkeypatch):
+    from app.sources import nba_stats
+
+    monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: _two_team_box())
+    data = client.get("/api/v1/games").json()
+    assert data["dates"] == ["2026-11-01", "2026-11-02"]  # süren maç sayılmaz
+    assert [d["date"] for d in data["days"]] == ["2026-11-02"]  # aralık yoksa son maç günü
+    week = client.get("/api/v1/games?start=2026-10-27&end=2026-11-02").json()["days"]
+    first, second = week[0]["games"][0], week[1]["games"][0]
+    assert (first["home"], first["away"], first["home_score"], first["away_score"]) == ("ATL", "NYK", 31, 25)
+    assert (second["home"], second["away"], second["home_score"], second["away_score"]) == ("NYK", "ATL", 25, 31)
+    assert [(p["id"], p["home"]) for p in first["players"]] == [(1001, True), (1002, False), (1000, True)]  # süreye göre
+    assert first["players"][2]["PTS"] == 20 and first["players"][2]["MIN"] == 30.4
+    assert client.get("/api/v1/games?start=2026-11-05").json()["days"] == []
+    assert client.get("/api/v1/games?start=2026-11-01&end=2026-11-08").status_code == 400
+    assert client.get("/api/v1/games?end=2026-11-08").status_code == 400
+    assert client.get("/api/v1/games?start=dun").status_code == 422
+
+
+def test_games_empty_season_and_source_error(client, monkeypatch):
+    from app.services import game_logs
+    from app.sources import nba_stats
+
+    assert client.get("/api/v1/games").json() == {"dates": [], "days": []}
+    game_logs._cache.clear()
+
+    def fail(season):
+        raise RuntimeError("stats.nba.com yanıt vermedi")
+
+    monkeypatch.setattr(nba_stats, "player_box_scores", fail)
+    assert client.get("/api/v1/games").status_code == 502
+
+
+def test_games_published_day_by_day(client, target, go_public, monkeypatch):
+    """Her gün ayrı kayıt: yeni maç günü gelince eski günler tekrar gönderilmez; site yanıtı canlıyla aynı."""
+    from app.config import PUBLISH_SHARED_ID
+    from app.services import game_logs, publish
+    from app.sources import nba_stats
+
+    full = _two_team_box()
+    monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: full[full["GAME_ID"] == "g0"])
+    assert {"box:days", "box:2026-11-01"} <= set(publish.publish()["sent"][PUBLISH_SHARED_ID])
+    game_logs._cache.clear()
+    monkeypatch.setattr(nba_stats, "player_box_scores", lambda season: full)
+    sent = set(publish.publish()["sent"][PUBLISH_SHARED_ID])
+    assert {"box:days", "box:2026-11-02"} <= sent and "box:2026-11-01" not in sent
+    url = "/api/v1/games?start=2026-11-01&end=2026-11-02"
+    live = client.get(url).json()
+    assert len(live["days"]) == 2 and go_public().get(url).json() == live
+
+
+def test_games_not_published_yet(go_public):
+    assert go_public().get("/api/v1/games").status_code == 503

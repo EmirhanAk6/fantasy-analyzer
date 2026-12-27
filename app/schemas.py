@@ -257,6 +257,42 @@ class PlayerGames(BaseModel):
     items: list[GameLog] = Field(description="Yeniden eskiye")
 
 
+class BoxPlayer(BaseModel):
+    id: int
+    name: str
+    home: bool = Field(description="Ev sahibi takımda mı")
+    MIN: float | None = None
+    PTS: float | None = None
+    REB: float | None = None
+    AST: float | None = None
+    STL: float | None = None
+    BLK: float | None = None
+    FG3M: float | None = None
+    FGM: float | None = None
+    FGA: float | None = None
+    FTM: float | None = None
+    FTA: float | None = None
+    TOV: float | None = None
+
+
+class BoxGame(BaseModel):
+    home: str
+    away: str
+    home_score: int
+    away_score: int
+    players: list[BoxPlayer] = Field(description="İki takım, süreye göre")
+
+
+class BoxDay(BaseModel):
+    date: str
+    games: list[BoxGame]
+
+
+class BoxDays(BaseModel):
+    dates: list[str] = Field(description="Sezonun biten maçı olan günleri, eskiden yeniye (ABD Doğu)")
+    days: list[BoxDay] = Field(description="İstenen aralık; aralık verilmezse son maç günü")
+
+
 # ---------- Takas oylaması ----------
 class PollPlayer(BaseModel):
     id: int | None = None

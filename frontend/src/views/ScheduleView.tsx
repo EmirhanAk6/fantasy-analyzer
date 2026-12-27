@@ -1,9 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
-import { useSchedule } from '../api/hooks'
-import type { Player } from '../api/types'
+import { useBoxDays, useSchedule } from '../api/hooks'
+import type { GameLog, Player } from '../api/types'
 import { Alert, InjuryBadge } from '../components/Badges'
+import { GameLine } from '../components/GameLine'
 import { PlayerPhoto } from '../components/PlayerPhoto'
+import { playedOn } from '../lib/boxDays'
+import { gameLabel } from '../lib/games'
 import { byTeam, dayDate, dayName, todayEt, weekDays, weekPlan, type PlayerGame } from '../lib/schedule'
 import { startingSlots } from '../lib/positions'
 import { countsForTeam, fantasyTeams } from '../lib/stats'
@@ -13,14 +16,25 @@ import { useAppState } from '../state'
 type Tab = 'team' | 'league' | 'nba'
 const TABS: { id: Tab; label: string }[] = [{ id: 'team', label: 'Kadrom' }, { id: 'league', label: 'Lig' }, { id: 'nba', label: 'NBA takımları' }]
 
-function GameCell({ g, bench }: { g?: PlayerGame; bench?: boolean }) {
+function GameCell({ g, bench, dnp }: { g?: PlayerGame; bench?: boolean; dnp?: boolean }) {
   if (!g) return <span className="fp-cal-off">·</span>
+  if (dnp) return <span className="fp-cal-game done" title="takımı oynadı, kendisi çıkmadı">{g.home ? '' : '@'}{g.opp}<small>oynamadı</small></span>
   const cls = g.out ? 'out' : bench ? 'bench' : g.left === 0 ? 'done' : ''
   const note = g.out ? 'sakat, oynaması beklenmiyor' : bench ? 'maçı var ama başlangıç yeri yok' : g.left === 0 ? 'oynandı' : ''
   return (
     <span className={`fp-cal-game ${cls}`} title={[g.b2b ? 'back-to-back 2. gece' : '', note].filter(Boolean).join(' · ') || undefined}>
       {g.home ? '' : '@'}{g.opp}{g.b2b && <i aria-label="back-to-back">B2B</i>}
     </span>
+  )
+}
+
+/** Oynanmış maç: sayı/ribaund/asist; basınca o maçın bütün istatistikleri satırın altında açılır. */
+function PlayedCell({ log, open, onClick }: { log: GameLog; open: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={`fp-cal-game fp-cal-played ${open ? 'open' : ''}`} aria-expanded={open} title="sayı / ribaund / asist" onClick={onClick}>
+      {log.PTS ?? 0}/{log.REB ?? 0}/{log.AST ?? 0}
+      <small>{gameLabel(log).opp} <b className={log.wl === 'W' ? 'text-success' : 'text-danger'}>{log.wl === 'W' ? 'G' : 'M'}</b></small>
+    </button>
   )
 }
 
@@ -41,6 +55,10 @@ export function ScheduleView({ players, loading, error, leagueId, myTeamName }: 
   const today = todayEt(now)
   const days = useMemo(() => weekDays(today, offset), [today, offset])
   const sched = useMemo(() => byTeam(schedule.data?.games ?? []), [schedule.data])
+  // Oynanan günlerin kutu skorları; alınamazsa takvim eskisi gibi (sadece rakip) çalışır
+  const boxScores = useBoxDays(days[0], today < days[6] ? today : days[6], tab === 'team' && days[0] <= today)
+  const boxDays = useMemo(() => new Map((boxScores.data?.days ?? []).map((d) => [d.date, d])), [boxScores.data])
+  const [openGame, setOpenGame] = useState<{ id: number; day: string } | null>(null)
   const slots = useMemo(() => startingSlots(rosterSlots), [rosterSlots])
   const plans = useMemo(
     () => teams.map((t) => ({ team: t, plan: weekPlan(players.filter((p) => p.FANTASY_TEAM === t), sched, days, slots, now, cats) }))
@@ -120,8 +138,11 @@ export function ScheduleView({ players, loading, error, leagueId, myTeamName }: 
                 </tr>
                 {roster.map((p) => {
                   const games = plan.games.get(p.PLAYER_ID)!
+                  const played = (day: string) => playedOn(boxDays.get(day), p.PLAYER_ID, String(p.TEAM_ABBREVIATION || ''))
+                  const opened = openGame?.id === p.PLAYER_ID ? played(openGame.day) : undefined
                   return (
-                    <tr key={p.PLAYER_ID} className={countsForTeam(p, inclusion) ? '' : 'fp-cal-dim'}>
+                    <Fragment key={p.PLAYER_ID}>
+                    <tr className={countsForTeam(p, inclusion) ? '' : 'fp-cal-dim'}>
                       <th className="fp-cal-name" scope="row">
                         <button type="button" onClick={() => openPlayer(p.PLAYER_ID)}>
                           <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={28} />
@@ -131,10 +152,21 @@ export function ScheduleView({ players, loading, error, leagueId, myTeamName }: 
                       <td className="fw-bold">{games.filter((g) => !g.out).length}</td>
                       {plan.days.map((d) => (
                         <td key={d.day} className={d.day === today ? 'today' : ''}>
-                          <GameCell g={games.find((g) => g.date === d.day)} bench={d.benched.includes(p)} />
+                          {(() => {
+                            const log = played(d.day)
+                            if (log && log !== 'dnp') {
+                              const open = openGame?.id === p.PLAYER_ID && openGame.day === d.day
+                              return <PlayedCell log={log} open={open} onClick={() => setOpenGame(open ? null : { id: p.PLAYER_ID, day: d.day })} />
+                            }
+                            return <GameCell g={games.find((g) => g.date === d.day)} bench={d.benched.includes(p)} dnp={log === 'dnp'} />
+                          })()}
                         </td>
                       ))}
                     </tr>
+                    {opened && opened !== 'dnp' && (
+                      <tr className="fp-games-row"><td colSpan={days.length + 2}><GameLine player={p} log={opened} cats={cats} onClose={() => setOpenGame(null)} /></td></tr>
+                    )}
+                    </Fragment>
                   )
                 })}
               </tbody>
@@ -168,7 +200,7 @@ export function ScheduleView({ players, loading, error, leagueId, myTeamName }: 
         </div>
       </div>
       <p className="small text-secondary">
-        Günler ABD saatine göre. {tab === 'league' ? 'Büyük sayı kadroya sığan maç, küçüğü toplam.' : 'Soluk maç oynandı, üstü çizili sakat, kesik çerçeveli yedekte kalıyor.'}
+        Günler ABD saatine göre. {tab === 'league' ? 'Büyük sayı kadroya sığan maç, küçüğü toplam.' : tab === 'team' ? 'Oynanan maçta sayı/ribaund/asist yazar, basınca bütün istatistikler açılır. Üstü çizili sakat, kesik çerçeveli yedekte kalıyor.' : 'Soluk maç oynandı.'}
       </p>
     </>
   )
