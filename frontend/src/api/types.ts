@@ -233,6 +233,18 @@ export interface PlayerGames {
   items: GameLog[]
 }
 
+/** Kutu skor satırı (GET /games): bir oyuncunun bir maçı */
+export interface BoxPlayer extends Pick<GameLog, 'MIN' | 'PTS' | 'REB' | 'AST' | 'STL' | 'BLK' | 'FG3M' | 'FGM' | 'FGA' | 'FTM' | 'FTA' | 'TOV'> {
+  id: number
+  name: string
+  /** Ev sahibi takımda mı */
+  home: boolean
+}
+export interface BoxGame { home: string; away: string; home_score: number; away_score: number; players: BoxPlayer[] }
+export interface BoxDay { date: string; games: BoxGame[] }
+/** dates: sezonun biten maçı olan günleri (eskiden yeniye); days: istenen aralık */
+export interface BoxDays { dates: string[]; days: BoxDay[] }
+
 // ---------- Takas oylaması ----------
 export type PollStatus = 'open' | 'passed' | 'rejected' | 'cancelled'
 export type VoteChoice = 'approve' | 'veto'

@@ -6,7 +6,7 @@ import { readStorage, writeStorage } from '../lib/storage'
 import { newDeviceId } from '../lib/vote'
 import { apiGet, apiPost } from './client'
 import type {
-  AppConfig, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
+  AppConfig, BoxDays, League, LeagueRefreshStatus, LeagueRequestStatus, Manager, ManagerSaved, MatchupList, PlayerGames, PlayerHistory, PlayerInjuryHistory,
   PlayerList, Poll, PollCheck, RuleTier, Schedule, TradeItem, TeamList, VetoReason, VoteChoice, VoteRule, VoterMe,
 } from './types'
 
@@ -82,6 +82,17 @@ export const useSchedule = (enabled = true) =>
     queryFn: () => apiGet<Schedule>('/schedule'),
     enabled,
     staleTime: 60 * 60_000,
+    retry: false,
+  })
+
+/** Biten maçların kutu skorları (en fazla 7 gün). start boşsa son maç günü. */
+export const useBoxDays = (start: string, end: string, enabled = true, keep = false) =>
+  useQuery({
+    queryKey: ['box-days', start, end],
+    queryFn: () => apiGet<BoxDays>('/games', { start, end }),
+    enabled,
+    placeholderData: keep ? keepPreviousData : undefined,
+    staleTime: 5 * 60_000,
     retry: false,
   })
 

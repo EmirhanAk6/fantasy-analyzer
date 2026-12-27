@@ -306,6 +306,54 @@ h1, h2, h3, .fp-display { font-family: var(--fp-display); font-weight: 700; lett
 .fp-cal-game.done { opacity: 0.5; }
 .fp-cal-game.bench { background: transparent; border: 1px dashed var(--bs-secondary-color); }
 .fp-cal-game.out { background: transparent; text-decoration: line-through; color: var(--bs-secondary-color); }
+.fp-cal-game small { font-size: 0.68rem; font-weight: 400; color: var(--bs-secondary-color); white-space: nowrap; }
+.fp-cal-played { align-items: center; min-height: 40px; justify-content: center; color: inherit; font-family: inherit; white-space: nowrap; }
+.fp-cal-played:hover { border-color: var(--fp-accent); }
+.fp-cal-played.open { background: var(--fp-accent-soft); border-color: var(--fp-accent); }
+.fp-cal .fp-games-inner .table { --bs-table-bg: transparent; }
+
+/* ---------- Oynanan maçlar (views/GamesView) ---------- */
+.fp-days { display: flex; gap: 6px; margin-left: auto; }
+.fp-days button { min-width: 60px; padding: 6px 4px; border: 0; border-radius: 10px; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); font-size: 0.85rem; font-weight: 600; line-height: 1.25; }
+.fp-days button small { display: block; font-weight: 400; font-size: 0.75rem; white-space: nowrap; }
+.fp-days button.active { background: var(--fp-accent); color: var(--fp-on-accent); }
+.fp-days button:disabled { opacity: 0.4; }
+.fp-days .fp-day-nav { min-width: 32px; font-size: 1.2rem; }
+.fp-box-grid { display: grid; gap: 18px; align-items: start; }
+.fp-box-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.fp-box-game { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--bs-border-color); border-radius: var(--fp-radius); background: var(--fp-surface); color: inherit; text-align: left; font-weight: 600; }
+.fp-box-game > span { display: flex; justify-content: space-between; align-items: baseline; }
+.fp-box-game b { font-size: 1.35rem; line-height: 1.1; }
+.fp-box-game .lost, .fp-box-game small { color: var(--bs-secondary-color); }
+.fp-box-game small { font-weight: 400; }
+.fp-box-game:hover { border-color: var(--fp-accent); }
+.fp-box-game.active { background: var(--fp-accent-soft); border-color: var(--fp-accent); }
+.fp-box-teams { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.fp-box-title { font-size: 1.35rem; margin: 0; padding: 12px 14px 4px; }
+.fp-box { text-align: center; vertical-align: middle; font-variant-numeric: tabular-nums; }
+/* İki takımın tablosunda sütunlar alt alta gelsin */
+.fp-box-fixed { table-layout: fixed; min-width: 760px; }
+.fp-box > :not(caption) > * > * { padding: 4px 3px; }
+.fp-box thead th { vertical-align: middle; font-size: 0.8rem; font-weight: 600; color: var(--bs-secondary-color); }
+.fp-box tr > :first-child { text-align: left; padding-left: 14px; font-weight: 400; }
+.fp-box tbody tr:last-child > * { border-bottom: 0; }
+.fp-box-name { padding: 0; border: 0; background: none; color: inherit; font-weight: 600; text-align: left; }
+.fp-box-name:hover { color: var(--fp-accent-text); }
+.fp-box-owner { margin-left: 8px; color: var(--bs-secondary-color); }
+.fp-box-owner.mine { color: var(--fp-accent-text); font-weight: 600; }
+.fp-box-sort { width: 100%; padding: 5px 2px; border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; white-space: nowrap; }
+.fp-box-sort:hover, .fp-box-sort.active { background: var(--fp-accent-soft); color: var(--fp-accent-text); }
+.fp-box-strips { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+@media (min-width: 992px) {
+  .fp-box-grid { grid-template-columns: 220px minmax(0, 1fr); }
+  .fp-box-list { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767.98px) {
+  .fp-days { width: 100%; margin-left: 0; gap: 3px; }
+  .fp-days button { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .fp-days button small { font-size: 0.65rem; }
+  .fp-days .fp-day-nav { flex: 0 0 26px; min-width: 26px; }
+}
 @media (max-width: 767.98px) {
   .fp-cal { min-width: 620px; }
   .fp-cal .fp-cal-name { width: 138px; max-width: 138px; padding-left: 10px; font-size: 0.85rem; }

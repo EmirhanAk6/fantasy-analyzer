@@ -40,6 +40,10 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   (takımı oynayıp oyuncunun çıkmadığı maçlar da 0 istatistik + `dnp`; takım maçları kutu skorlardaki takım arkadaşlarından, takas olduysa
   her takım kendi döneminde; `limit` oynadığı maç sayısıdır, aradaki oynamadığı maçlar ayrıca gelir (`limit_rows`); arayüzde art arda
   oynamadığı maçlar tek satır "N maç oynamadı" (`lib/games.ts gameItems`), renksiz)
+  Gün gün maçlar (`games_between`, `GET /games`): sadece biten maçlar (`finished`: WL belli), skor = oyuncu sayılarının toplamı. Yayında her gün
+  ayrı ortak kayıt (`box:YYYY-AA-GG` + gün listesi `box:days`), yani sadece yeni gün gönderilir. Arayüz: `lib/boxDays.ts`, `views/GamesView` (`#maclar`:
+  "Maç maç" kutu skorlar / "Günün istatistikleri" sıralanabilir tek tablo; `fp.gamesMode`, `fp.gamesFilter`, takım seçimi `fp.suggestTeam`) ve
+  Takvim → Kadrom'da oynanan maç hücresi (sayı/ribaund/asist; basınca `components/GameLine` satırın altında)
 - `app/services/schedule.py` – NBA sezon takvimi (`nba_stats.season_games`, maç başına `[tarih ABD Doğu, ev, deplasman, başlangıç UTC]`, 24 saat önbellek;
   yayında ortak kayıt `schedule`). Hafta, diziliş ve boş yer hesabı arayüzde: `lib/schedule.ts`
 - `app/services/trades.py` – takas karnesi: takaslar ve zamanları Yahoo işlem sayfasından (`yahoo_web.league_trades`, vetolar hariç; `at` UTC, `date` ABD Doğu günü),
@@ -77,7 +81,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
     (`fp.sidebarOpen`, daralınca sadece simgeler), 992 px altında üst çubuk + ☰ ile açılan çekmece
   - Ayarlar: `components/SettingsModal` (menüde "Ayarlar", `state.settingsOpen`): uzun süreli sakatları ortalamaya kat, Σ düğmesini aç/kapat, elle Σ seçimlerini sıfırla,
     kadro sınırı uygula, aktif kadro yeri. Bu tür genel seçenekler sayfalara değil buraya eklenir.
-  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#takvim` (`views/ScheduleView`), `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta oyuncu bazında tablo `components/TradePlayers` (üstteki görünüme bağlı; kalan sezonda toplam; oyuncuya tıklanınca oyuncu penceresi = tüm sezon maçları) ve `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
+  - Görünümler hash ile: `#oyuncular`, `#eslesmeler`, `#takvim` (`views/ScheduleView`), `#maclar` (`views/GamesView`), `#karsilastir`, `#takas-analizi` (`views/TradeView`: kadro A | karşılaştırma | kadro B, kadrolar kendi içinde kayar, altta oyuncu bazında tablo `components/TradePlayers` (üstteki görünüme bağlı; kalan sezonda toplam; oyuncuya tıklanınca oyuncu penceresi = tüm sezon maçları) ve `TradeImpact`; telefonda Aldıkların / Verdiklerin / Sonuç sekmeleri + altta sabit sonuç çubuğu), `#takas-onerileri` (`views/TradeSuggestView`); oylama açık ligde `#oylama` (`views/VoteView`) ve `#yonetim` (`views/AdminView`)
   - Telefon (ısı şeridi): `components/HeatStrip` (kategori başına renkli kutucuk, kategori adı her kutucuğun içinde; yatay kaydırma yok) +
     `lib/strip.ts` (`stripValue`, `rankHeat`). 992 px altında tablolar yerine kart + şerit: Oyuncular (Z tonu, mobil sıralama seçici,
     dokununca A/B/Ayrıntı + son maçlar), lig karşılaştırması (sıra tonu), Karşılaştır, oyuncu penceresi, maç kayıtları, takas kartı, takas öneri kartı.
@@ -126,6 +130,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
 - `GET /api/v1/players?league_id=&min_minutes=&fantasy_team=&free_agents=&q=&sort=&order=&limit=&offset=` → `{total, count, items}`
 - `GET /api/v1/players/{player_id}`
 - `GET /api/v1/leagues/{league_id}/trades` → takas karnesi
+- `GET /api/v1/games?start=&end=` → `{dates, days: [{date, games}]}` (biten maçların kutu skorları; en fazla 7 gün, `start` yoksa son maç günü)
 - `GET /api/v1/schedule` → `{season, games}` (normal sezon takvimi)
 - `GET /api/v1/leagues`, `GET /api/v1/leagues/{league_id}` (yayın modunda yayında değilse 404)
 - Yayın modu: `GET /api/v1/league-requests/{league_id}`, `POST /api/v1/league-requests` `{"league_id": "..."}` → `{status: ready|pending|error|none, error, queue}`

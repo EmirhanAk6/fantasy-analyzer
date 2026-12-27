@@ -7,7 +7,7 @@ import { stripValue } from '../lib/strip'
 import { HeatStrip } from './HeatStrip'
 
 /** Maç hücresi: yüzdeler "43%" + altında isabet/deneme (9/21); sayaçlar sayı. */
-function cell(g: GameLog, c: Cat) {
+export function cell(g: GameLog, c: Cat) {
   const r = g as unknown as Record<string, number | null>
   const ratio = RATIO[c]
   const v = gameValue(g, c)
@@ -23,7 +23,7 @@ function cell(g: GameLog, c: Cat) {
 }
 
 /** Şerit hücresi: yüzdelerde yüzde + altında küçük isabet/deneme. */
-function stripCell(g: GameLog, c: Cat) {
+export function stripCell(g: GameLog, c: Cat) {
   const r = g as unknown as Record<string, number | null>
   const ratio = RATIO[c]
   if (ratio && isPct(c)) {
@@ -32,7 +32,7 @@ function stripCell(g: GameLog, c: Cat) {
   return stripValue(gameValue(g, c), c)
 }
 
-function WL({ wl }: { wl: GameLog['wl'] }) {
+export function WL({ wl }: { wl: GameLog['wl'] }) {
   if (!wl) return null
   return <span className={`badge rounded-pill ${wl === 'W' ? 'text-bg-success' : 'text-bg-danger'}`}>{wl === 'W' ? 'G' : 'M'}</span>
 }

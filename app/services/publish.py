@@ -107,6 +107,13 @@ def build_shared_payloads(include_history=False):
             payloads["season_games"] = game_logs.season_games(game_logs.season_box_scores(), table["PLAYER_ID"])
         except Exception as e:
             errors["season_games"] = str(e)
+    try:  # gün gün maçlar: her gün ayrı kayıt, yani sadece yeni (ya da düzeltilen) gün gönderilir ve indirilir
+        done = game_logs.finished(game_logs.season_box_scores())
+        days = game_logs.box_dates(done)
+        payloads.update({f"box:{d}": game_logs.box_day(done, d) for d in days})
+        payloads["box:days"] = days
+    except Exception as e:
+        errors["box"] = str(e)
     try:  # maç takvimi (ertelenen maçlar dışında değişmez)
         payloads["schedule"] = schedule.season_schedule()
     except Exception as e:

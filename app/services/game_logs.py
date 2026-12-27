@@ -8,6 +8,7 @@ import threading
 import pandas as pd
 
 from app.config import GAME_LOG_CACHE_SECONDS, GAME_LOG_LIMIT, GAME_LOG_SEASON_LIMIT
+from app.services import public
 from app.services.cache import TTLCache
 from app.services.names import norm, short_key
 from app.services.season import current_season
@@ -144,6 +145,67 @@ def player_games(player_id, limit=GAME_LOG_LIMIT):
     """Canlı panel: tek oyuncunun son maçları (oynamadıkları dahil)."""
     box = season_box_scores()
     return game_rows(box[box["PLAYER_ID"].astype(int) == int(player_id)], limit, team_games(box))
+
+
+# ---------- Gün gün maçlar (Maçlar sayfası ve takvim) ----------
+BOX_ROW_COLS = ["id", "name", "home", "MIN", *STAT_COLS]
+
+
+def finished(box):
+    """Biten maçların satırları (sonucu belli olmayan, yani süren maçlar çıkarılır) + _DAY (YYYY-AA-GG)."""
+    if box is None or box.empty:
+        return pd.DataFrame(columns=["_DAY"])
+    df = box[box["WL"].isin(["W", "L"])]
+    return df.assign(_DAY=pd.to_datetime(df["GAME_DATE"], errors="coerce").dt.strftime("%Y-%m-%d")).dropna(subset=["_DAY"])
+
+
+def box_dates(done):
+    """Biten maçı olan günler, eskiden yeniye. `done`: finished()."""
+    return sorted(done["_DAY"].unique())
+
+
+def box_day(done, day):
+    """Bir günün maçları, sıkıştırılmış: [{"home", "away", "players": [[BOX_ROW_COLS], ...]}]; oyuncular süreye göre."""
+    out = []
+    for gid, g in done[done["_DAY"] == day].groupby("GAME_ID", sort=True):
+        teams = g.drop_duplicates("TEAM_ID")
+        if len(teams) != 2:  # tek takımın satırları gelmişse skor yanlış olur
+            print(f"⚠️  {day} maçı {gid} atlandı: {len(teams)} takım")
+            continue
+        names = list(teams["TEAM_ABBREVIATION"])
+        home = next((t for t, m in zip(names, teams["MATCHUP"]) if " vs" in str(m)), names[0])
+        away = names[1] if home == names[0] else names[0]
+        rows = [[int(r["PLAYER_ID"]), r["PLAYER_NAME"], r["TEAM_ABBREVIATION"] == home, _num(r["MIN"]), *(_num(r[c]) for c in STAT_COLS)]
+                for r in g.sort_values("MIN", ascending=False, kind="stable").to_dict("records")]
+        out.append({"home": home, "away": away, "players": rows})
+    return out
+
+
+def expand_day(day, games):
+    """box_day kaydından API yanıtı: oyuncular sözlük, skor oyuncu sayılarının toplamı."""
+    items = []
+    for g in games:
+        players = [dict(zip(BOX_ROW_COLS, r)) for r in g["players"]]
+        score = {side: int(sum(p["PTS"] or 0 for p in players if p["home"] is side)) for side in (True, False)}
+        items.append({"home": g["home"], "away": g["away"], "home_score": score[True], "away_score": score[False], "players": players})
+    return {"date": day, "games": items}
+
+
+def pick_days(dates, start, end):
+    """İstenen aralıktaki maç günleri; aralık verilmezse son maç günü."""
+    if not start:
+        return dates[-1:]
+    return [d for d in dates if start <= d <= (end or start)]
+
+
+def games_between(start=None, end=None):
+    """{"dates": sezonun maç günleri, "days": [{date, games}]}. Yayın modunda yayından, değilse kutu skorlardan."""
+    if public.enabled():
+        dates, read = public.box_dates(), public.box_day
+    else:
+        done = finished(season_box_scores())
+        dates, read = box_dates(done), lambda d: box_day(done, d)
+    return {"dates": dates, "days": [expand_day(d, read(d)) for d in pick_days(dates, start, end)]}
 
 
 def roster_player_ids(player_table, rosters):
