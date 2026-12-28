@@ -117,7 +117,18 @@ export interface Inclusion {
   overrides: Record<number, boolean>
   /** Kadro sınırı (açıksa oyuncu sayısı, kapalıysa null): fazlalık kadar en düşük Z'li katılan oyuncu toplamdan çıkar */
   rosterLimit?: number | null
+  /** Kadro sınırında elle seçim (takım → bırakılacaklar / kalacaklar); sadece Takas Analizi'nin takım durumu kullanır */
+  dropPicks?: Record<string, DropPick>
 }
+
+/** Kadro sınırıyla çıkacaklarda elle seçim: `drop` önce çıkar, `keep` en son; kalan yer en düşük Z'lilerle dolar. */
+export interface DropPick {
+  drop: number[]
+  keep: number[]
+}
+
+/** Bırakılacak oyuncu seçiminde gösterilen en az aday sayısı (en düşük Z'liler) */
+export const DROP_CANDIDATES = 5
 
 export const DEFAULT_INCLUSION: Inclusion = { includeInjured: false, overrides: {}, rosterLimit: null }
 export const DEFAULT_ROSTER_LIMIT = 14
@@ -333,8 +344,10 @@ export function applyTrade(
  */
 /**
  * Kadro sınırı: toplama katılan oyuncular (Σ ✓; Σ ✗ olanlar IL gibi yer kaplamaz) sınırı aşıyorsa fazlalık kadar en düşük Z'liler çıkar.
- * Çıkan her oyuncu "köprü": takımdaki en uzun süre kaçıracak sakatla (sırayla) eşleşir ve kalan sezona sadece o sakatın
- * kaçıracağı maç payı kadar katılır (GP_MISSED_INJ / GP_REMAINING); eşleşecek sakat yoksa hiç katılmaz.
+ * Elle seçim (`inc.dropPicks`) varsa önce seçilenler çıkar, "kalsın" denenler en sona kalır.
+ * Çıkan her oyuncu "köprü": bir sakatla eşleşir ve kalan sezona sadece o sakatın kaçıracağı maç payı kadar katılır
+ * (GP_MISSED_INJ / GP_REMAINING). Sakat döndükçe önce en zayıf oyuncu bırakılır: çıkanların en iyisi en geç dönecek sakatla
+ * eşleşir; sakat sayısı yetmezse en zayıflar hiç katılmaz.
  */
 export function applyRosterLimit(
   roster: Player[], inc: Inclusion, punts: Cat[], cats: Cat[] = DEFAULT_CATS,
@@ -344,19 +357,45 @@ export function applyRosterLimit(
   const limit = inc.rosterLimit
   if (!limit || counted.length <= limit) return { counted, dropped: [] }
   const excess = counted.length - limit
-  const byZ = [...counted].sort((a, b) => currentZ(a, punts, 'avg', cats) - currentZ(b, punts, 'avg', cats))
-  const out = byZ.slice(0, excess)
+  const z = (p: Player) => currentZ(p, punts, 'avg', cats)
+  const pick = inc.dropPicks?.[roster[0].FANTASY_TEAM]
+  const order = (p: Player) => (pick?.drop.includes(p.PLAYER_ID) ? 0 : pick?.keep.includes(p.PLAYER_ID) ? 2 : 1)
+  const out = [...counted].sort((a, b) => order(a) - order(b) || z(a) - z(b)).slice(0, excess).sort((a, b) => z(a) - z(b))
   const outIds0 = new Set(out.map((p) => p.PLAYER_ID))
   // Köprü: toplama katılan (Σ ✓) sakatlarla eşleşir; Σ ✗ sakat zaten dönüşte de sayılmıyor
   const injured = counted.filter((p) => num(p.GP_MISSED_INJ) > 0 && !outIds0.has(p.PLAYER_ID))
     .sort((a, b) => num(b.GP_MISSED_INJ) - num(a.GP_MISSED_INJ))
   const dropped = out.map((p, i) => {
-    const inj = injured[i] ?? null
+    const inj = injured[out.length - 1 - i] ?? null
     const bridge = inj ? Math.min(1, num(inj.GP_MISSED_INJ) / Math.max(num(inj.GP_REMAINING), 1)) : 0
     return { player: p, bridge, forPlayer: inj }
   })
   const outIds = new Set(out.map((p) => p.PLAYER_ID))
   return { counted: counted.filter((p) => !outIds.has(p.PLAYER_ID)), dropped }
+}
+
+/** Bırakılacak oyuncu adayları: toplama katılanlardan en düşük Z'liler (en az 5, çıkacak sayının 2 fazlası) + şu an çıkanlar. */
+export function dropCandidates(roster: Player[], dropped: Player[], inc: Inclusion, punts: Cat[], cats: Cat[] = DEFAULT_CATS): Player[] {
+  const z = (p: Player) => currentZ(p, punts, 'avg', cats)
+  const sorted = roster.filter((p) => countsForTeam(p, inc)).sort((a, b) => z(a) - z(b))
+  const out = new Set(dropped.map((p) => p.PLAYER_ID))
+  const n = Math.max(DROP_CANDIDATES, dropped.length + 2)
+  return sorted.filter((p, i) => i < n || out.has(p.PLAYER_ID))
+}
+
+/**
+ * Adaya basılınca yeni seçim. Çıkan oyuncu "kalsın" olur (yerine sıradaki en düşük Z'li çıkar); kalan oyuncu "çıksın" olur
+ * (elle seçilmemiş çıkanların en iyisi geri gelir). Sayı hep `count` kalır: fazla seçimde en eski seçim düşer.
+ */
+export function toggleDrop(pick: DropPick | undefined, id: number, dropped: number[], candidates: number[]): DropPick {
+  const count = dropped.length
+  const last = (xs: number[], n: number) => (n > 0 ? xs.slice(-n) : [])
+  // Takas değişince listede olmayan eski seçimler sayıyı doldurmasın
+  const drop = (pick?.drop ?? []).filter((x) => x !== id && candidates.includes(x))
+  const keep = (pick?.keep ?? []).filter((x) => x !== id && candidates.includes(x))
+  return dropped.includes(id)
+    ? { drop, keep: last([...keep, id], candidates.length - count) }
+    : { drop: last([...drop, id], count), keep }
 }
 
 /** Ağırlıklı grup değeri (köprü oyuncular kalan sezona payları kadar katılır). */

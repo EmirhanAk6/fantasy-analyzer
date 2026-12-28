@@ -4,7 +4,7 @@ import type { Player } from '../api/types'
 import {
   activeOverrides, applyTrade, countsForTeam, currentZ, fantasyTeams, fmtVal, formTrend, leagueRank, statVal, teamRoster, teamTotals, tradeCategories,
   tradeImpact, heatClass, rankColor, isExpected, rawVal, expectedTitle,
-  availabilitySummary, bridgeText, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, leagueShift, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
+  availabilitySummary, bridgeText, dropCandidates, toggleDrop, DEFAULT_CATS, DEFAULT_INCLUSION, countedOnly, leagueRows, leagueShift, showInclusionToggle, toggleOverride, ilEligible, rosterCapacity,
 } from './stats'
 
 const player = (over: Partial<Player> = {}): Player => ({
@@ -321,6 +321,50 @@ describe('kadro sınırı', () => {
     expect([ros.cats.PTS, ros.dropped[0].bridge]).toEqual([2700, 0])
     const [me] = tradeImpact(healthy, [], [], 'Ben', '', [], 'avg', {}, DEFAULT_CATS, inc)
     expect(me.roster.find((r) => r.player.PLAYER_ID === 4)).toMatchObject({ counted: false, dropped: { bridge: 0 } })
+  })
+})
+
+describe('kadro sınırı: bırakılacak oyuncu seçimi', () => {
+  // Z: 1..7 → PLAYER_ID ile artar; sınır 4 → 3 oyuncu çıkar
+  const ben = [1, 2, 3, 4, 5, 6, 7].map((n) => player({ PLAYER_ID: n, FANTASY_TEAM: 'Ben', PTS: n, PTS_ROS: n * 100, PTS_Z: n }))
+  const inc = { includeInjured: true, overrides: {}, rosterLimit: 4 }
+  const out = (ps: Player[], dropPicks = {}) => teamTotals(ps, 'Ben', [], 'avg', DEFAULT_CATS, { ...inc, dropPicks }).dropped.map((d) => d.player.PLAYER_ID)
+
+  it('en kötü 5 aday; kalsın denenin yerine sıradaki çıkar, seçilen çıkar, sayı değişmez', () => {
+    const cand = dropCandidates(ben, ben.slice(0, 3), inc, []).map((p) => p.PLAYER_ID)
+    expect(cand).toEqual([1, 2, 3, 4, 5])
+    expect(out(ben)).toEqual([1, 2, 3])
+    const keep3 = toggleDrop(undefined, 3, [1, 2, 3], cand)
+    expect(out(ben, { Ben: keep3 })).toEqual([1, 2, 4])
+    const drop5 = toggleDrop(keep3, 5, [1, 2, 4], cand)
+    expect(out(ben, { Ben: drop5 })).toEqual([1, 2, 5])
+    // Başka takımın seçimi etkilemez
+    expect(out(ben, { Rakip: drop5 })).toEqual([1, 2, 3])
+    // Üst üste "kalsın": çıkanlar hep adaylardan
+    let pick = drop5
+    for (const id of [1, 2, 3, 4]) {
+      const now = out(ben, { Ben: pick })
+      if (now.includes(id)) pick = toggleDrop(pick, id, now, cand)
+    }
+    expect(out(ben, { Ben: pick }).every((id) => cand.includes(id))).toBe(true)
+    // Listede olmayan eski seçim yeni seçimi engellemez
+    expect(toggleDrop({ drop: [98, 99], keep: [97] }, 5, [1, 2, 3], cand)).toEqual({ drop: [5], keep: [] })
+  })
+
+  it('takastan önce ve sonra aynı seçim: fark sadece takastan', () => {
+    const r = player({ PLAYER_ID: 8, FANTASY_TEAM: 'Rakip', PTS: 20, PTS_Z: 9 })
+    const all = [...ben, r]
+    const pts = (dropPicks = {}) => tradeImpact(all, [8], [1], 'Ben', 'Rakip', [], 'avg', {}, DEFAULT_CATS, { ...inc, dropPicks })[0].rows.find((x) => x.cat === 'PTS')!
+    // Otomatik: verilen 1 zaten sayılmıyordu, yerine 4 çıkar
+    expect([pts().diff, pts().limitEffect]).toEqual(['+16.0', '-3.0'])
+    const same = pts({ Ben: { drop: [2, 3, 5], keep: [4] } })
+    expect([same.diff, same.limitEffect]).toEqual(['+19.0', null])
+  })
+
+  it('köprü: çıkanların en iyisi en geç dönecek sakatla eşleşir, sakat yetmezse en zayıf hiç katılmaz', () => {
+    const ps = ben.map((p) => (p.PLAYER_ID === 7 ? { ...p, GP_MISSED_INJ: 30, GP_REMAINING: 60 } : p.PLAYER_ID === 6 ? { ...p, GP_MISSED_INJ: 6, GP_REMAINING: 60 } : p))
+    const { dropped } = teamTotals(ps, 'Ben', [], 'ros', DEFAULT_CATS, inc)
+    expect(dropped.map((d) => [d.player.PLAYER_ID, d.forPlayer?.PLAYER_ID ?? null, d.bridge])).toEqual([[1, null, 0], [2, 6, 0.1], [3, 7, 0.5]])
   })
 })
 
