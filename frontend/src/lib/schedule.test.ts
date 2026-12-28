@@ -66,4 +66,16 @@ describe('diziliş', () => {
     expect(w.days[1].empty).toBe(1)
     expect([w.total, w.usable]).toEqual([6, 4])
   })
+  it('aktif kadro yeri aşılmaz: IL\'den dönen oyuncu fazladan maç eklemez, en düşük Z\'li dizilmez', () => {
+    // 2 aktif yer: sakat yıldız (1) salı maçından sonra döner, o güne kadar 2 ve 3 oynar
+    const roster = [pl(1, 'LAL', 'G', 5, { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 2 }), pl(2, 'LAL', 'G', 3), pl(3, 'LAL', 'G', 1)]
+    const slots = ['G', 'UTIL', 'UTIL']
+    const ids = (limit?: number) => weekPlan(roster, byTeam(GAMES), WEEK, slots, MON, undefined, undefined, limit).days.slice(0, 3).map((d) => [...d.starters].sort())
+    expect(ids()).toEqual([[2, 3], [2, 3], [1, 2, 3]])
+    expect(ids(2)).toEqual([[2, 3], [2, 3], [1, 2]])
+    // IL'de duran Day-To-Day oyuncu da yer sayısını artırmaz; sezonu kapatan kimsenin yerini almaz
+    const with4 = (st: string) => weekPlan([pl(4, 'LAL', 'G', 9, { INJ_STATUS: st }), ...roster.slice(1)], byTeam(GAMES), WEEK, slots, MON, undefined, undefined, 2)
+    expect([...with4('Day-To-Day').days[0].starters].sort()).toEqual([2, 4])
+    expect([...with4('Out For Season').days[0].starters].sort()).toEqual([2, 3])
+  })
 })

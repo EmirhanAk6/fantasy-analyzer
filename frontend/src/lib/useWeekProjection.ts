@@ -25,7 +25,7 @@ export function useWeekProjection(data: MatchupList | undefined, players: Player
     const map = new Map<string, TeamProjection>()
     for (const t of teams) {
       const roster = players.filter((p) => p.FANTASY_TEAM === t.name)
-      if (roster.length) map.set(t.team_key, projectTeam(t, roster, sched, days, slots, now, cats))
+      if (roster.length) map.set(t.team_key, projectTeam(t, roster, sched, days, slots, now, cats, undefined, rosterSlots?.active))
     }
     if (!map.size) return null
     return {

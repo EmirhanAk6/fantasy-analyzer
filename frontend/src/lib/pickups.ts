@@ -69,7 +69,7 @@ export function suggestPickups(o: PickupOptions): Pickup[] {
   const start = [addDays(todayEt(o.now), 1), o.days[0]].sort()[1]
   const project = (me: MatchupTeam, list: Player[], add?: Player, drop?: Player | null) =>
     projectTeam(me, list, o.sched, o.days, o.slots, o.now, o.catNames, (p, day) =>
-      p === add ? day >= start : p === drop ? day < start : true)
+      p === add ? day >= start : p === drop ? day < start : true, o.rosterSlots?.active)
   const teamNames = [...new Set(o.players.map((p) => p.FANTASY_TEAM))].filter((t) => t && t !== FREE_AGENT && t !== o.team)
   const opp = o.opp
     ? project(o.opp, o.players.filter((p) => p.FANTASY_TEAM === o.opp!.name))
