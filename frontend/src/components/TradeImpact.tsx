@@ -1,7 +1,8 @@
 import { useState } from 'react'
 
 import type { Cat, Player } from '../api/types'
-import { bridgeText, currentZ, MODE_SHORT, rankColor, rosterBalance, rosterCapacity, tradeImpact, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
+import { bridgeText, currentZ, dropCandidates, fmtCat, MODE_SHORT, rankColor, rosterBalance, rosterCapacity, toggleDrop, tradeImpact, type DropPick, type StatMode, type TeamImpact, type TeamTotals } from '../lib/stats'
+import { useStoredState } from '../lib/storage'
 import { useAppState } from '../state'
 import { InjuryBadge } from './Badges'
 import { InclusionToggle } from './Inclusion'
@@ -21,7 +22,49 @@ function RankChange({ before, after, n }: { before: number; after: number; n: nu
   )
 }
 
-function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode; before: Player[] }) {
+/** Kadro sınırını aşan takımda kimin bırakılacağını seçme: en düşük Z'li adaylar, işaretliler toplamdan çıkar. */
+function DropPicker({ t, punts, pick, onPick }: { t: TeamImpact; punts: Cat[]; pick: DropPick | undefined; onPick: (p: DropPick | null) => void }) {
+  const { cats, inclusion } = useAppState()
+  const dropped = new Map(t.after.dropped.map((d) => [d.player.PLAYER_ID, d]))
+  const list = dropCandidates(t.roster.map((r) => r.player), t.after.dropped.map((d) => d.player), inclusion, punts, cats)
+  const incoming = new Set(t.roster.filter((r) => r.incoming).map((r) => r.player.PLAYER_ID))
+  const shown = cats.filter((c) => ['PTS', 'REB', 'AST'].includes(c))
+  return (
+    <fieldset className="border rounded mb-2 small">
+      <legend className="visually-hidden">{t.team}: bırakılacak oyuncular</legend>
+      <div className="d-flex justify-content-between align-items-center gap-2 px-2 py-1">
+        <span>
+          <strong>✂ Kim bırakılsın?</strong>{' '}
+          <span className="text-secondary">{dropped.size > 0 ? `${dropped.size} oyuncu sayılmıyor; değiştirmek için işaretle` : 'takas sonrası kadro sınırı aşılmıyor'}</span>
+        </span>
+        {pick && <button type="button" className="btn btn-link btn-sm p-0 text-nowrap" onClick={() => onPick(null)}>Otomatiğe dön</button>}
+      </div>
+      {dropped.size > 0 && list.map((p) => {
+        const d = dropped.get(p.PLAYER_ID)
+        return (
+          <label key={p.PLAYER_ID} className="d-flex align-items-center gap-2 px-2 py-1 border-top" style={{ cursor: 'pointer' }} title={d && bridgeText(d)}>
+            <input type="checkbox" className="form-check-input m-0 flex-shrink-0" checked={!!d}
+              onChange={() => onPick(toggleDrop(pick, p.PLAYER_ID, [...dropped.keys()], list.map((x) => x.PLAYER_ID)))} />
+            <PlayerPhoto id={p.PLAYER_ID} name={p.PLAYER_NAME} size={24} />
+            <span className="flex-grow-1">
+              <strong className={d ? 'text-decoration-line-through' : ''}>{p.PLAYER_NAME}</strong>
+              {incoming.has(p.PLAYER_ID) && <span className="badge bg-success ms-1">Gelen</span>}
+              <InjuryBadge player={p} />
+              <span className="d-block text-secondary tabular">
+                {shown.map((c) => `${fmtCat(Number(p[c]) || 0, c, 'avg')} ${c}`).join(' · ')}
+              </span>
+            </span>
+            <span className="font-monospace" title="Maç başı toplam Z (punt hariç)">{currentZ(p, punts, 'avg', cats).toFixed(2)}</span>
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+function TeamCard({ t, mine, punts, mode, before, pick, onPick }: {
+  t: TeamImpact; mine: boolean; punts: Cat[]; mode: StatMode; before: Player[]; pick: DropPick | undefined; onPick: (p: DropPick | null) => void
+}) {
   const [showRoster, setShowRoster] = useState(false)
   const { rosterLimit, rosterSlots, inclusion } = useAppState()
   // Kapasite = aktif yer + IL'e konabilecek sakatlar: sadece kapasiteyi aşan kısım bırakılmalı; boş yeri olan takım bırakmadan alır
@@ -53,7 +96,7 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
           </div>
           {t.after.excluded > 0 && (
             <div className="small text-secondary mb-2">
-              {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı (lig karşılaştırmasıyla aynı seçimler)
+              {t.after.excluded} oyuncu {mode === 'ros' ? "kalan sezona ve Z'ye" : "ortalamaya ve Z'ye"} katılmadı ({pick ? 'bırakılacaklar senin seçimin; önce ve sonra aynı seçimle, sadece bu sayfada' : 'lig karşılaştırmasıyla aynı seçimler'})
               {t.after.dropped.length > 0 && <>; bunlardan {t.after.dropped.length} oyuncu kadro sınırı nedeniyle (✂){mode === 'ros' && t.after.dropped.some((d) => d.bridge > 0) ? ', sakat dönene kadar köprü olarak sayıldı' : ''}</>}.
             </div>
           )}
@@ -85,6 +128,8 @@ function TeamCard({ t, mine, punts, mode, before }: { t: TeamImpact; mine: boole
               {' '}Farkın bu kısmı "✂ etkisi" sütununda.
             </div>
           )}
+
+          {(t.after.dropped.length > 0 || pick) && <DropPicker t={t} punts={punts} pick={pick} onPick={onPick} />}
 
           <table className="table table-sm text-center align-middle mb-2 small tabular">
             <thead>
@@ -155,8 +200,17 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
   players: Player[]; receive: number[]; give: number[]; myTeam: string; otherTeam: string; giveTo: Record<number, string>
   myTeamName: string | null; punts: Cat[]; mode: StatMode
 }) {
-  const { cats, inclusion } = useAppState()
-  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, inclusion)
+  const { leagueId, cats, inclusion } = useAppState()
+  // Bırakılacak oyuncu seçimleri: lig → takım → seçim. Kişisel senaryo olduğu için lig tablosuna, önerilere ve oylamaya girmez
+  const [allPicks, setAllPicks] = useStoredState<Record<string, Record<string, DropPick>>>('fp.tradeDrops', {})
+  const picks = inclusion.rosterLimit ? allPicks[leagueId] ?? {} : {}
+  const setPick = (team: string, pick: DropPick | null) => setAllPicks((all) => {
+    const league = { ...all[leagueId] }
+    if (pick) league[team] = pick
+    else delete league[team]
+    return { ...all, [leagueId]: league }
+  })
+  const impacts = tradeImpact(players, receive, give, myTeam, otherTeam, punts, mode, giveTo, cats, { ...inclusion, dropPicks: picks })
   return (
     <div className="mt-4">
       <h2 className="fs-4 mb-2">Takas sonrası takım durumu <small className="text-secondary fs-6">({MODE_SHORT[mode]})</small></h2>
@@ -164,7 +218,8 @@ export function TradeImpact({ players, receive, give, myTeam, otherTeam, giveTo,
         <div className="alert alert-secondary small mb-0">Takım durumunu görmek için en az bir tarafta ligdeki bir takımı seç.</div>
       ) : (
         <div className="row g-3">
-          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} before={players.filter((p) => p.FANTASY_TEAM === t.team)} />)}
+          {impacts.map((t) => <TeamCard key={t.team} t={t} mine={t.team === myTeamName} punts={punts} mode={mode} before={players.filter((p) => p.FANTASY_TEAM === t.team)}
+            pick={picks[t.team]} onPick={(p) => setPick(t.team, p)} />)}
         </div>
       )}
     </div>

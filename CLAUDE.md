@@ -170,9 +170,11 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Arayüz `state.rosterSlots`; `state.rosterLimit` = lig için elle girilen sayı (`fp.rosterLimit`) ?? `rosterSlots.active` ?? 14 (`resetRosterLimit` lig ayarına döner).
 - **Kadro sınırı (isteğe bağlı, arayüz):** "Kadro sınırı uygula" + lig başına sayı (varsayılan lig ayarındaki aktif yer, o da yoksa 14; `fp.rosterLimitOn`, `fp.rosterLimit`).
   Toplama katılan oyuncular (Σ ✓; Σ ✗ olanlar Yahoo'daki IL gibi yer kaplamaz) sınırı aşarsa fazlalık kadar en düşük Z'liler
-  (punt hariç maç başı Z) çıkar (`applyRosterLimit`). Çıkan oyuncu "köprü": toplama katılan, en uzun süre kaçıracak sakatla sırayla eşleşir,
-  ROS'a `GP_MISSED_INJ / GP_REMAINING` payıyla katılır; sakat yoksa hiç katılmaz. Lig tablosu (✂ rozeti) ve takas sonrası takım durumu kullanır;
+  (punt hariç maç başı Z) çıkar (`applyRosterLimit`). Çıkan oyuncu "köprü": toplama katılan bir sakatla eşleşir (çıkanların en iyisi en geç dönecek sakatla;
+  sakat yetmezse en zayıflar boşta kalır), ROS'a `GP_MISSED_INJ / GP_REMAINING` payıyla katılır; sakat yoksa hiç katılmaz. Lig tablosu (✂ rozeti) ve takas sonrası takım durumu kullanır;
   takas kartında sınırla değişenler (`limitChanges`) ve farkın sınırdan gelen kısmı (`limitEffect`, "✂ etkisi" sütunu) gösterilir.
+  Takas kartında "Kim bırakılsın?": en düşük Z'li 5 adaydan (`dropCandidates`) elle seçim (`Inclusion.dropPicks`, `toggleDrop`; `fp.tradeDrops`:
+  lig → takım → `{drop, keep}`). Önce ve sonra aynı seçimle hesaplanır; sadece Takas Analizi'nin takım durumunda, lig tablosu / öneriler / oylama otomatik kalır.
 - **Beklenen ortalama:** bu sezon 5 maçtan (`EXPECTED_MIN_GAMES`) az oynayıp geçen sezon oynamış oyuncuda maç başı değerler
   `w·bu sezon + (1−w)·geçen sezon`, `w = (GP/5)²` (`EXP_W`; 1 maç %4 ... 4 maç %64). Oranlar harmanlanmış isabet/denemeden.
   Tablodaki maç başı sütunları (PTS, FG_PCT ...) beklenen değerdir; Z, takım toplamları, ROS ve takas bunu kullanır.
