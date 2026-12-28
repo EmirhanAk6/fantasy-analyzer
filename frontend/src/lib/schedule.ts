@@ -85,6 +85,15 @@ export function playerGames(p: Player, sched: TeamSchedule, days: string[], now:
   return out
 }
 
+/** Sakat oyuncunun kaçıracağı son maçın günü (sonrasında kadroya döner); sakat değilse '', takvimde dönüşü yoksa null. */
+export function lastMissedDay(p: Player, sched: TeamSchedule, now: Date): string | null {
+  const missing = gamesOut(p)
+  if (!missing) return ''
+  const today = todayEt(now)
+  const upcoming = (sched.get(String(p.TEAM_ABBREVIATION || '')) ?? []).filter((g) => g.date >= today && unplayedShare(g, now) > 0)
+  return upcoming[missing - 1]?.date ?? null
+}
+
 /** Öncelik sırasındaki oyunculardan başlangıç yerine girenler. */
 export const lineup = (players: Player[], slots: string[]): Set<number> =>
   new Set(assignSlots(players, slots).filter((i) => i >= 0).map((i) => players[i].PLAYER_ID))
@@ -112,13 +121,28 @@ export interface WeekPlan {
 export type ActiveOn = (p: Player, day: string) => boolean
 const always: ActiveOn = () => true
 
-/** Fantazi kadrosunun haftası: her gün maçı olanlar Z sırasıyla uygun yerlere dizilir. */
-export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS, active: ActiveOn = always): WeekPlan {
+/**
+ * Fantazi kadrosunun haftası: her gün maçı olanlar Z sırasıyla uygun yerlere dizilir.
+ * `limit`: aktif kadro yeri (başlangıç + BN). O gün oynayabilecek oyuncu bundan fazlaysa (IL'den dönen, IL'deki Day-To-Day)
+ * en düşük Z'liler dizilmez: IL'dekinin oynaması için birinin bırakılması ya da onun IL'de kalması gerekir.
+ */
+export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS, active: ActiveOn = always, limit?: number | null): WeekPlan {
   const sorted = [...roster].sort((a, b) => currentZ(b, [], 'avg', cats) - currentZ(a, [], 'avg', cats))
   const games = new Map(sorted.map((p) => [p.PLAYER_ID, playerGames(p, sched, days, now).filter((g) => active(p, g.date))]))
+  const today = todayEt(now)
+  const missedUntil = new Map(sorted.map((p) => [p.PLAYER_ID, lastMissedDay(p, sched, now)]))
+  /** O gün aktif kadroya sığanlar; geçmiş günlerin gerçek kadrosu bilinmediğinden onlarda sınır yok */
+  const onRoster = (day: string): Set<number> | null => {
+    if (!limit || day < today) return null
+    return new Set(sorted.filter((p) => {
+      const until = missedUntil.get(p.PLAYER_ID)
+      return active(p, day) && until !== null && until! < day
+    }).slice(0, limit).map((p) => p.PLAYER_ID))
+  }
   const plans = days.map((day): DayPlan => {
     const playing = sorted.filter((p) => games.get(p.PLAYER_ID)!.some((g) => g.date === day && !g.out))
-    const starters = lineup(playing, slots)
+    const fits = onRoster(day)
+    const starters = lineup(fits ? playing.filter((p) => fits.has(p.PLAYER_ID)) : playing, slots)
     return { day, playing, starters, empty: slots.length - starters.size, benched: playing.filter((p) => !starters.has(p.PLAYER_ID)) }
   })
   return {

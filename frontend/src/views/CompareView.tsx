@@ -41,6 +41,8 @@ function DuelRow({ cat, me, opp, res, odds }: {
   )
 }
 
+const GAMES_TITLE = 'Her gün maçı olanlar yerlere dizilirse (yedekler dahil) oynanabilecek kalan maç. Yahoo\'daki sayı farklı hesaplanır.'
+
 /** Takım karşılaştırması: üstte iki takımın düellosu, altta tüm ligle karşılaştırma (satıra dokununca rakip değişir). */
 export function CompareView({ data, leagueId, myTeamId, players, isCurrent, showBack }: {
   /** Eşleşmeler'deki "Ayrıntılı karşılaştır"dan gelindi */
@@ -87,7 +89,7 @@ export function CompareView({ data, leagueId, myTeamId, players, isCurrent, show
   const oddsOf = (cat: string) => { const c = catOf(cat); return c ? d?.cats[c] : undefined }
   const open = cats.filter((c) => isTossUp(oddsOf(c)))
   const real = me.opp === opp.team_key
-  const left = (k: string) => { const g = proj?.teams.get(k)?.gamesLeft; return g === undefined ? null : `${Math.round(g)} maç kaldı` }
+  const left = (k: string) => { const g = proj?.teams.get(k)?.gamesLeft; return g === undefined ? null : `yedeklerle en fazla ${Math.round(g)} maç` }
   const picker = (value: string, onChange: (k: string) => void, list: MatchupTeam[], label: string): ReactNode => (
     <select className="fp-duel-pick" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       {list.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}
@@ -102,12 +104,12 @@ export function CompareView({ data, leagueId, myTeamId, players, isCurrent, show
       {proj && <ForecastToggle on={forecastOn} set={setForecast} />}
       <section className="card fp-card fp-duel mb-4" aria-label="İki takımın karşılaştırması">
         <div className="fp-board fp-duel-head">
-          <div>{picker(me.team_key, setMe, teams, 'Takımın')}<small>{left(me.team_key)}</small></div>
+          <div>{picker(me.team_key, setMe, teams, 'Takımın')}<small title={GAMES_TITLE}>{left(me.team_key)}</small></div>
           <div className="fp-duel-score">
             <span className="fp-display" aria-label={`Skor ${h.w} ${h.l}`}>{h.w}<i>–</i>{h.l}</span>
             <small>{h.t > 0 && `${h.t} berabere · `}{forecast ? 'tahmini sonuç' : real ? 'şu anki skor' : 'bu hafta oynasalardı'}</small>
           </div>
-          <div className="end">{picker(opp.team_key, setOpp, others, 'Rakip')}<small>{left(opp.team_key)}</small></div>
+          <div className="end">{picker(opp.team_key, setOpp, others, 'Rakip')}<small title={GAMES_TITLE}>{left(opp.team_key)}</small></div>
         </div>
         <div className="p-3">
           {d && (

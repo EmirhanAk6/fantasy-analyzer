@@ -22,7 +22,7 @@ interface Dist { mean: number; var: number }
 export interface CatProjection extends Dist { cur: number | null }
 export interface TeamProjection {
   cats: Partial<Record<Cat, CatProjection>>
-  /** Kadroya sığan, oynanmamış maç sayısı */
+  /** Oynanmamış, kadroya sığan maç sayısı (her gün en iyi diziliş, yedekler dahil; Yahoo'nun "Remaining" sayısından farklı) */
   gamesLeft: number
 }
 
@@ -32,8 +32,8 @@ function rate(p: Player, key: string): number {
 }
 
 /** Kalan maçların sayaç toplamları (ortalama ve varyans). */
-function remaining(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[], keys: string[], active?: ActiveOn) {
-  const plan = weekPlan(roster, sched, days, slots, now, cats, active)
+function remaining(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[], keys: string[], active?: ActiveOn, limit?: number | null) {
+  const plan = weekPlan(roster, sched, days, slots, now, cats, active, limit)
   const out = new Map<string, Dist>(keys.map((k) => [k, { mean: 0, var: 0 }]))
   const played = new Map<string, number>(keys.map((k) => [k, 0]))  // geçen günlerin tahmini hacmi (deneme sayısı bilinmiyorsa)
   const seen = new Set<number>()
@@ -76,11 +76,11 @@ export function currentRatio(stats: Record<string, string | null>, made: string,
 
 export function projectTeam(
   team: MatchupTeam, roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, catNames: string[],
-  active?: ActiveOn,
+  active?: ActiveOn, limit?: number | null,
 ): TeamProjection {
   const cats = catNames.map(catOf).filter((c): c is Cat => !!c)
   const keys = [...new Set(cats.flatMap((c) => RATIO[c] ?? [c]))]
-  const { out, played, gamesLeft } = remaining(roster, sched, days, slots, now, cats, keys, active)
+  const { out, played, gamesLeft } = remaining(roster, sched, days, slots, now, cats, keys, active, limit)
   const res: TeamProjection = { cats: {}, gamesLeft }
   for (const name of catNames) {
     const cat = catOf(name)

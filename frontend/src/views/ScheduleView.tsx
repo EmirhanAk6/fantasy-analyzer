@@ -61,9 +61,9 @@ export function ScheduleView({ players, loading, error, leagueId, myTeamName }: 
   const [openGame, setOpenGame] = useState<{ id: number; day: string } | null>(null)
   const slots = useMemo(() => startingSlots(rosterSlots), [rosterSlots])
   const plans = useMemo(
-    () => teams.map((t) => ({ team: t, plan: weekPlan(players.filter((p) => p.FANTASY_TEAM === t), sched, days, slots, now, cats) }))
+    () => teams.map((t) => ({ team: t, plan: weekPlan(players.filter((p) => p.FANTASY_TEAM === t), sched, days, slots, now, cats, undefined, rosterSlots?.active) }))
       .sort((a, b) => b.plan.usable - a.plan.usable || b.plan.total - a.plan.total),
-    [teams, players, sched, days, slots, now, cats],
+    [teams, players, sched, days, slots, now, cats, rosterSlots],
   )
   const nba = useMemo(() => [...sched.entries()]
     .map(([abbr, list]) => ({ abbr, games: list.filter((g) => g.date >= days[0] && g.date <= days[6]) }))
