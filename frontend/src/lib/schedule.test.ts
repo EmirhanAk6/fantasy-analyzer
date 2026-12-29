@@ -45,14 +45,18 @@ describe('takvim', () => {
     const p = pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 1 })
     const now = new Date('2026-12-22T15:00:00Z')  // pazartesi maçı bitti
     expect(playerGames(p, sched, WEEK, now).map((g) => [g.left, g.out])).toEqual([[0, false], [1, true], [1, false]])
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 }))).toBe(0)
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season' }))).toBe(Infinity)
-    // Aktif kadroda duran Out sıradaki maçta oynar sayılır; sezonu kapatan ve yeri bilinmeyen (serbest) rapora göre
-    const out = { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 8 }
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { ...out, ON_IL: false }))).toBe(0)
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { ...out, ON_IL: null }))).toBe(8)
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season', ON_IL: false }))).toBe(Infinity)
-    expect(healthyGamesLeft([pl(1, 'LAL', 'G', 0, { ...out, ON_IL: false })], sched, WEEK, ['G'], MON)).toBe(3)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 }), [], '')).toBe(0)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season' }), [], '')).toBe(Infinity)
+    // Aktif kadroda Out: dönüş tarihinden önceki maçlar kaçar (LAL: 21, 22, 23 Aralık), dönüşü bugünse oynar
+    const left = (over: Partial<Player>) => healthyGamesLeft([pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out', ON_IL: false, ...over })], sched, WEEK, ['G'], MON)
+    expect(left({ INJ_RETURN: '2026-12-21' })).toBe(3)   // bugün dönebilir
+    expect(left({ INJ_RETURN: '2026-12-22' })).toBe(2)   // bugün yok, sonra var
+    expect(left({ INJ_RETURN: '2027-01-04' })).toBe(0)   // en az bir hafta yok
+    expect(left({ INJ_RETURN: '2026-12-18' })).toBe(2)   // tarihi geçmiş, hâlâ Out: bugün yok
+    expect(left({})).toBe(2)                             // tarih yok: sıradaki maçı kaçırır
+    expect(left({ INJ_STATUS: 'Out For Season' })).toBe(0)
+    // Sunucunun günü ABD'den ileride olsa da (INJ_GAMES_LEFT bir maç eksik) tarih geçerli
+    expect(left({ INJ_RETURN: '2026-12-23', INJ_GAMES_LEFT: 1 })).toBe(1)
     // IL yerindeki oyuncu yarın dönecek olsa da, sağlam görünse de sayılmaz
     for (const st of ['Out', 'Day-To-Day', '']) {
       const il = pl(1, 'LAL', 'G', 9, { INJ_STATUS: st, INJ_GAMES_LEFT: 1, ON_IL: true })

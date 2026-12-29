@@ -57,24 +57,37 @@ export interface PlayerGame extends TeamGame {
   out: boolean
 }
 
-/** Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır.
- *  Yahoo'da IL yerinde duran, dönüş tarihi ne olursa olsun sayılmaz: oynaması için aktif kadroya alınması gerekir.
- *  Aktif kadroda duran Out ise (sezonu kapatan hariç) sıradaki maçından itibaren oynar sayılır; yeri bilinmiyorsa sakatlık raporuna göre. */
-export function gamesOut(p: Player): number {
+/**
+ * Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır.
+ * Yahoo'da IL yerinde duran, dönüş tarihi ne olursa olsun sayılmaz: oynaması için aktif kadroya alınması gerekir.
+ * Out oyuncu dönüş tarihinden önceki maçları kaçırır (dönüşü bugünse bugün oynar); tarihi geçmişse en az sıradaki maçı.
+ * Tarih yoksa: aktif kadroda duran sadece sıradaki maçı kaçırır, yeri bilinmeyen rapordaki tahmine göre.
+ * `upcoming`: takımının oynanmamış maçları (tarih sırasıyla, ABD Doğu günü).
+ */
+export function gamesOut(p: Player, upcoming: { date: string }[], today: string): number {
   if (p.ON_IL) return Infinity
   const s = String(p.INJ_STATUS || '').toLowerCase()
   if (!s) return 0
   if (s.includes('season')) return Infinity
-  if (p.ON_IL === false) return 0
   if (!s.startsWith('out')) return 0
-  return Math.max(1, p.INJ_GAMES_LEFT ?? Math.round(Number(p.GP_MISSED_INJ) || 0))
+  const back = String(p.INJ_RETURN || '').slice(0, 10)
+  if (/^\d{4}-\d\d-\d\d$/.test(back)) return back < today ? 1 : upcoming.filter((g) => g.date < back).length
+  return Math.max(1, p.INJ_GAMES_LEFT ?? (p.ON_IL === false ? 1 : Math.round(Number(p.GP_MISSED_INJ) || 0)))
 }
+
+const upcomingGames = (p: Player, sched: TeamSchedule, now: Date) => {
+  const today = todayEt(now)
+  return (sched.get(String(p.TEAM_ABBREVIATION || '')) ?? []).filter((g) => g.date >= today && unplayedShare(g, now) > 0)
+}
+
+/** `gamesOut`, takvimden. */
+export const missedGames = (p: Player, sched: TeamSchedule, now: Date): number => gamesOut(p, upcomingGames(p, sched, now), todayEt(now))
 
 /** Oyuncunun verilen günlerdeki maçları. */
 export function playerGames(p: Player, sched: TeamSchedule, days: string[], now: Date): PlayerGame[] {
   const all = sched.get(String(p.TEAM_ABBREVIATION || '')) ?? []
   const today = todayEt(now)
-  const missing = gamesOut(p)
+  const missing = missedGames(p, sched, now)
   let upcoming = 0
   const out: PlayerGame[] = []
   const last = days[days.length - 1]
@@ -91,10 +104,9 @@ export function playerGames(p: Player, sched: TeamSchedule, days: string[], now:
 
 /** Sakat oyuncunun kaçıracağı son maçın günü (sonrasında kadroya döner); sakat değilse '', takvimde dönüşü yoksa null. */
 export function lastMissedDay(p: Player, sched: TeamSchedule, now: Date): string | null {
-  const missing = gamesOut(p)
+  const missing = missedGames(p, sched, now)
   if (!missing) return ''
-  const today = todayEt(now)
-  const upcoming = (sched.get(String(p.TEAM_ABBREVIATION || '')) ?? []).filter((g) => g.date >= today && unplayedShare(g, now) > 0)
+  const upcoming = upcomingGames(p, sched, now)
   return upcoming[missing - 1]?.date ?? null
 }
 
@@ -156,9 +168,10 @@ export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], 
   }
 }
 
-/** Şu an Out olanlar dönmezse kalan maç: bugünkü sağlam kadroyla her gün en iyi diziliş (hafta boyunca elle dizilebilecek sayı). */
+/** Kalan maç: her gün en iyi diziliş. IL'dekiler sayılmaz, aktif kadrodaki Out'lar dönüş tarihinden sonra sayılır.
+ *  Yeri bilinmeyen Out'lar (IL okunamadı) hiç sayılmaz, çünkü IL'de olabilirler. */
 export function healthyGamesLeft(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS, limit?: number | null): number {
-  const plan = weekPlan(roster.filter((p) => gamesOut(p) === 0), sched, days, slots, now, cats, always, limit)
+  const plan = weekPlan(roster.filter((p) => p.ON_IL === false || missedGames(p, sched, now) === 0), sched, days, slots, now, cats, always, limit)
   return plan.days.reduce((sum, d) => sum + [...d.starters].reduce((s, id) => s + plan.games.get(id)!.find((g) => g.date === d.day)!.left, 0), 0)
 }
 
