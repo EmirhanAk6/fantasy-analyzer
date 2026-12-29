@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { MatchupTeam, Player, ScheduleGame } from '../api/types'
-import { catOdds, currentRatio, duel, isTossUp, pctText, phi, projectedStats, projectTeam } from './projection'
+import { catOdds, currentRatio, duel, gamesText, isTossUp, pctText, phi, projectedStats, projectTeam } from './projection'
 import { byTeam, weekDays } from './schedule'
 
 const CATS = ['FG%', 'PTS', 'TO']
@@ -78,4 +78,9 @@ describe('ihtimaller', () => {
   it('kesin olmayan sonuç %0 / %100 yazmaz', () => {
     expect([pctText(0.999), pctText(0.001), pctText(1), pctText(0.714)]).toEqual(['>%99', '<%1', '%100', '%71'])
   })
+})
+
+it('kalan maç yazısı: sakatların maçı ayrı', () => {
+  expect(gamesText(34, 40)).toBe('34 maç kaldı · sakatlar dönerse +6')
+  expect(gamesText(34, 34)).toBe('34 maç kaldı')
 })

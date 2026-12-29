@@ -131,6 +131,12 @@ export function catOdds(cat: Cat, a: CatProjection, b: CatProjection): Odds {
   return { win, lose, tie: Math.max(0, 1 - win - lose) }
 }
 
+/** Kalan maç yazısı: ana sayı Out olanlar olmadan; dönmesi beklenen sakatların ekleyeceği maç ayrıca (tahmin ikisini de sayar). */
+export function gamesText(healthy: number, withReturns: number): string {
+  const n = Math.round(healthy), extra = Math.round(withReturns) - n
+  return `${n} maç kaldı${extra > 0 ? ` · sakatlar dönerse +${extra}` : ''}`
+}
+
 export interface DuelProjection {
   cats: Partial<Record<Cat, Odds>>
   /** Beklenen kategori skoru */

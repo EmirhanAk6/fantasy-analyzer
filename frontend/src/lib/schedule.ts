@@ -152,6 +152,12 @@ export function weekPlan(roster: Player[], sched: TeamSchedule, days: string[], 
   }
 }
 
+/** Şu an Out olanlar dönmezse kalan maç: bugünkü sağlam kadroyla her gün en iyi diziliş (hafta boyunca elle dizilebilecek sayı). */
+export function healthyGamesLeft(roster: Player[], sched: TeamSchedule, days: string[], slots: string[], now: Date, cats: Cat[] = DEFAULT_CATS, limit?: number | null): number {
+  const plan = weekPlan(roster.filter((p) => gamesOut(p) === 0), sched, days, slots, now, cats, always, limit)
+  return plan.days.reduce((sum, d) => sum + [...d.starters].reduce((s, id) => s + plan.games.get(id)!.find((g) => g.date === d.day)!.left, 0), 0)
+}
+
 const DAY_FMT = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', timeZone: 'UTC' })
 const DATE_FMT = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 export const dayName = (day: string) => DAY_FMT.format(new Date(`${day}T12:00:00Z`))
