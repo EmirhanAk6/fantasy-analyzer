@@ -47,6 +47,12 @@ describe('takvim', () => {
     expect(playerGames(p, sched, WEEK, now).map((g) => [g.left, g.out])).toEqual([[0, false], [1, true], [1, false]])
     expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 }))).toBe(0)
     expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season' }))).toBe(Infinity)
+    // Aktif kadroda duran Out sıradaki maçta oynar sayılır; sezonu kapatan ve yeri bilinmeyen (serbest) rapora göre
+    const out = { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 8 }
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { ...out, ON_IL: false }))).toBe(0)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { ...out, ON_IL: null }))).toBe(8)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season', ON_IL: false }))).toBe(Infinity)
+    expect(healthyGamesLeft([pl(1, 'LAL', 'G', 0, { ...out, ON_IL: false })], sched, WEEK, ['G'], MON)).toBe(3)
     // IL yerindeki oyuncu yarın dönecek olsa da, sağlam görünse de sayılmaz
     for (const st of ['Out', 'Day-To-Day', '']) {
       const il = pl(1, 'LAL', 'G', 9, { INJ_STATUS: st, INJ_GAMES_LEFT: 1, ON_IL: true })

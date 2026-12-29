@@ -58,12 +58,14 @@ export interface PlayerGame extends TeamGame {
 }
 
 /** Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır.
- *  Yahoo'da IL yerinde duran, dönüş tarihi ne olursa olsun sayılmaz: oynaması için aktif kadroya alınması gerekir. */
+ *  Yahoo'da IL yerinde duran, dönüş tarihi ne olursa olsun sayılmaz: oynaması için aktif kadroya alınması gerekir.
+ *  Aktif kadroda duran Out ise (sezonu kapatan hariç) sıradaki maçından itibaren oynar sayılır; yeri bilinmiyorsa sakatlık raporuna göre. */
 export function gamesOut(p: Player): number {
   if (p.ON_IL) return Infinity
   const s = String(p.INJ_STATUS || '').toLowerCase()
   if (!s) return 0
   if (s.includes('season')) return Infinity
+  if (p.ON_IL === false) return 0
   if (!s.startsWith('out')) return 0
   return Math.max(1, p.INJ_GAMES_LEFT ?? Math.round(Number(p.GP_MISSED_INJ) || 0))
 }

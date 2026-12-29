@@ -41,7 +41,7 @@ function DuelRow({ cat, me, opp, res, odds }: {
   )
 }
 
-const GAMES_TITLE = 'Bugünden pazara kadar, her gün maçı olanlar (yedekler dahil) dizilirse oynanacak maç. IL yerindekiler hiç sayılmaz. Out olup aktif kadroda duranlar ayrı yazılır; tahmini sonuç, dönmesi beklenenleri de sayar.'
+const GAMES_TITLE = 'Bugünden pazara kadar, her gün maçı olanlar (yedekler dahil) dizilirse oynanacak maç. IL yerindekiler sayılmaz; aktif kadroda duran Out oyuncular sıradaki maçlarında oynayacak sayılır.'
 
 /** Takım karşılaştırması: üstte iki takımın düellosu, altta tüm ligle karşılaştırma (satıra dokununca rakip değişir). */
 export function CompareView({ data, leagueId, myTeamId, players, isCurrent, showBack }: {

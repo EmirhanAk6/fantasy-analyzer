@@ -105,9 +105,9 @@ def test_attach_owners_marks_il():
 
     from app.services.names import norm, short_key
     from app.services.players import attach_owners
-    names = ["Kon Knueppel", "Coby White"]
+    names = ["Kon Knueppel", "Coby White", "Serbest Oyuncu"]
     df = pd.DataFrame({"PLAYER_NAME": names, "NORM": [norm(n) for n in names], "SHORT": [short_key(n) for n in names]})
-    out, _ = attach_owners(df.copy(), {"T": {"players": names, "il": ["Kon Knueppel"]}})
-    assert list(out["ON_IL"]) == [True, False]
-    out, _ = attach_owners(df.copy(), {"T": {"players": names}})  # eski kayıt: il yok
-    assert list(out["ON_IL"]) == [False, False]
+    out, _ = attach_owners(df.copy(), {"T": {"players": names[:2], "il": ["Kon Knueppel"]}})
+    assert list(out["ON_IL"]) == [True, False, None]
+    out, _ = attach_owners(df.copy(), {"T": {"players": names[:2]}})  # eski kayıt: il yok
+    assert list(out["ON_IL"]) == [None, None, None]
