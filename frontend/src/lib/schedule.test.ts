@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Player, ScheduleGame } from '../api/types'
-import { byTeam, gamesOut, lineup, playerGames, todayEt, unplayedShare, weekDays, weekPlan } from './schedule'
+import { byTeam, gamesOut, healthyGamesLeft, lineup, playerGames, todayEt, unplayedShare, weekDays, weekPlan } from './schedule'
 import { startingSlots } from './positions'
 
 const pl = (id: number, team: string, pos: string, z = 0, over: Partial<Player> = {}): Player => ({
@@ -45,8 +45,23 @@ describe('takvim', () => {
     const p = pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 1 })
     const now = new Date('2026-12-22T15:00:00Z')  // pazartesi maçı bitti
     expect(playerGames(p, sched, WEEK, now).map((g) => [g.left, g.out])).toEqual([[0, false], [1, true], [1, false]])
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 }))).toBe(0)
-    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season' }))).toBe(Infinity)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Day-To-Day', GP_MISSED_INJ: 1 }), [], '')).toBe(0)
+    expect(gamesOut(pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out For Season' }), [], '')).toBe(Infinity)
+    // Aktif kadroda Out: dönüş tarihinden önceki maçlar kaçar (LAL: 21, 22, 23 Aralık), dönüşü bugünse oynar
+    const left = (over: Partial<Player>) => healthyGamesLeft([pl(1, 'LAL', 'G', 0, { INJ_STATUS: 'Out', ON_IL: false, ...over })], sched, WEEK, ['G'], MON)
+    expect(left({ INJ_RETURN: '2026-12-21' })).toBe(3)   // bugün dönebilir
+    expect(left({ INJ_RETURN: '2026-12-22' })).toBe(2)   // bugün yok, sonra var
+    expect(left({ INJ_RETURN: '2027-01-04' })).toBe(0)   // en az bir hafta yok
+    expect(left({ INJ_RETURN: '2026-12-18' })).toBe(2)   // tarihi geçmiş, hâlâ Out: bugün yok
+    expect(left({})).toBe(2)                             // tarih yok: sıradaki maçı kaçırır
+    expect(left({ INJ_STATUS: 'Out For Season' })).toBe(0)
+    // Sunucunun günü ABD'den ileride olsa da (INJ_GAMES_LEFT bir maç eksik) tarih geçerli
+    expect(left({ INJ_RETURN: '2026-12-23', INJ_GAMES_LEFT: 1 })).toBe(1)
+    // IL yerindeki oyuncu yarın dönecek olsa da, sağlam görünse de sayılmaz
+    for (const st of ['Out', 'Day-To-Day', '']) {
+      const il = pl(1, 'LAL', 'G', 9, { INJ_STATUS: st, INJ_GAMES_LEFT: 1, ON_IL: true })
+      expect(weekPlan([il, pl(2, 'LAL', 'G')], sched, WEEK, ['G', 'UTIL'], MON).usable).toBe(3)
+    }
   })
 })
 
@@ -77,5 +92,11 @@ describe('diziliş', () => {
     const with4 = (st: string) => weekPlan([pl(4, 'LAL', 'G', 9, { INJ_STATUS: st }), ...roster.slice(1)], byTeam(GAMES), WEEK, slots, MON, undefined, undefined, 2)
     expect([...with4('Day-To-Day').days[0].starters].sort()).toEqual([2, 4])
     expect([...with4('Out For Season').days[0].starters].sort()).toEqual([2, 3])
+  })
+  it('kalan maç: Out olanlar sayılmaz, oynanmış gün düşer', () => {
+    const roster = [pl(1, 'LAL', 'G', 5, { INJ_STATUS: 'Out', INJ_GAMES_LEFT: 1 }), pl(2, 'LAL', 'G', 3), pl(3, 'BOS', 'G', 1, { INJ_STATUS: 'Day-To-Day' })]
+    const left = (now: Date) => healthyGamesLeft(roster, byTeam(GAMES), WEEK, ['G', 'UTIL', 'UTIL'], now)
+    expect(left(MON)).toBe(5)
+    expect(left(new Date('2026-12-22T15:00:00Z'))).toBe(4)
   })
 })

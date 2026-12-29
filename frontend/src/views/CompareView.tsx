@@ -4,7 +4,7 @@ import type { MatchupList, MatchupTeam, Player } from '../api/types'
 import { HeatStrip } from '../components/HeatStrip'
 import { WinBar } from '../components/WinBar'
 import { categoryRank, headToHead, LOWER_BETTER, numVal, powerRanking, weekData, type Result } from '../lib/matchups'
-import { catOf, isTossUp, pctText, projectedStats, type DuelProjection } from '../lib/projection'
+import { catOf, isTossUp, pctText, projectedStats, type DuelProjection, gamesText } from '../lib/projection'
 import { useStoredState } from '../lib/storage'
 import { stripValue } from '../lib/strip'
 import { useWeekProjection } from '../lib/useWeekProjection'
@@ -41,7 +41,7 @@ function DuelRow({ cat, me, opp, res, odds }: {
   )
 }
 
-const GAMES_TITLE = 'Her gün maçı olanlar yerlere dizilirse (yedekler dahil) oynanabilecek kalan maç. Yahoo\'daki sayı farklı hesaplanır.'
+const GAMES_TITLE = 'Bugünden pazara kadar, her gün maçı olanlar (yedekler dahil) dizilirse oynanacak maç. IL yerindekiler sayılmaz; aktif kadroda duran Out oyuncular beklenen dönüş tarihinden itibaren sayılır.'
 
 /** Takım karşılaştırması: üstte iki takımın düellosu, altta tüm ligle karşılaştırma (satıra dokununca rakip değişir). */
 export function CompareView({ data, leagueId, myTeamId, players, isCurrent, showBack }: {
@@ -89,7 +89,7 @@ export function CompareView({ data, leagueId, myTeamId, players, isCurrent, show
   const oddsOf = (cat: string) => { const c = catOf(cat); return c ? d?.cats[c] : undefined }
   const open = cats.filter((c) => isTossUp(oddsOf(c)))
   const real = me.opp === opp.team_key
-  const left = (k: string) => { const g = proj?.teams.get(k)?.gamesLeft; return g === undefined ? null : `yedeklerle en fazla ${Math.round(g)} maç` }
+  const left = (k: string) => { const g = proj?.teams.get(k)?.gamesLeft, h = proj?.healthy.get(k); return g === undefined || h === undefined ? null : gamesText(h, g) }
   const picker = (value: string, onChange: (k: string) => void, list: MatchupTeam[], label: string): ReactNode => (
     <select className="fp-duel-pick" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
       {list.map((t) => <option key={t.team_key} value={t.team_key}>{t.name}</option>)}

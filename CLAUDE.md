@@ -202,12 +202,15 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   Arayüz `lib/positions.ts`: `positionsOf` (NBA'nin G'si PG+SG, F'si SF+PF sayılır), `startingSlots`, `assignSlots`; takas önerisi, takvim, haftalık
   tahmin ve serbest oyuncu önerisi aynı fonksiyonları kullanır.
 - **Haftalık takvim (`lib/schedule.ts`):** hafta pazartesi–pazar, günler ABD Doğu saatiyle (`todayEt`). Yahoo'nun birleştirdiği haftalar
-  (All-Star) ayrıca ele alınmaz. Out oyuncu dönüşüne kadarki maçları (`INJ_GAMES_LEFT`) kaçırır, Day-To-Day oynar sayılır (`gamesOut`).
+  (All-Star) ayrıca ele alınmaz. Day-To-Day oynar sayılır; Out oyuncu ESPN dönüş tarihinden önceki maçları kaçırır
+  (`gamesOut`/`missedGames`; tarih arayüzde ABD gününe göre sayılır, dönüşü bugünse bugün oynar; tarih yoksa aktif kadrodaki sadece sıradaki maçı kaçırır).
+  Yahoo'da IL yerinde duranlar (`ON_IL`; kadrodaki `il` listesi, `yahoo_web.parse_il`) haftalık hesapların hiçbirinde sayılmaz.
   Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`); sığmayan yedekte kalır. O gün oynayabilecekler ligin aktif
   yerini (`rosterSlots.active`) aşarsa (IL'den dönen, IL'deki Day-To-Day) en düşük Z'liler dizilmez (`weekPlan` `limit`; geçmiş günlerde uygulanmaz).
-  Karşılaştır'daki "yedeklerle en fazla N maç" bu en iyi diziliştir; Yahoo'nun "Remaining" sayısıyla aynı olmaz.
+  Karşılaştır'da "N maç kaldı" = bu kurallarla en iyi diziliş (`healthyGamesLeft`); IL yerleri okunamadıysa (`ON_IL` null) Out'ların maçı
+  "sakatlar dönerse +N" olarak ayrı yazılır (`gamesText`). Yahoo'nun "Remaining"i o anki dizilişe göredir, yedekler dizilmeden düşük kalır.
 - **Haftalık tahmin (`lib/projection.ts`, `lib/useWeekProjection.ts`):** sadece güncel hafta. Şu anki eşleşme değeri + kadroya sığan kalan maçlar
-  (`weekPlan`) × kalan sezon maç başı değeri (`X_ROS / GP_ROS`) × oynama oranı (`AV_OTHER` / `AV_B2B`; Day-To-Day ilk maçta ×0.7). Süren maç kalan süresi
+  (`weekPlan`) × kalan sezon maç başı değeri (`X_ROS / GP_ROS`) × oynama oranı (`AV_OTHER` / `AV_B2B`; sakatlık raporundaki oyuncu ilk maçında ×0.7). Süren maç kalan süresi
   kadar sayılır (`unplayedShare`). Varyans ≈ ortalama × `DISPERSION` (yaklaşık katsayılar, geçmiş haftalarla kalibre edilmedi); oranlarda kalan
   şutların binom varyansı. Kategori ihtimali normal dağılımdan (sayaçlarda yarım puan berabere payı), hafta ihtimali kategoriler bağımsız sayılarak.
   Eşleşmeler ve Karşılaştır'da "Şu an / Tahmini sonuç" anahtarı (`fp.forecast`). Karşılaştır'da rakip seçilmemişse haftanın gerçek rakibi.

@@ -46,7 +46,7 @@ function remaining(roster: Player[], sched: TeamSchedule, days: string[], slots:
       if (g.left <= 0) continue
       let play = Number((g.b2b ? p.AV_B2B : p.AV_OTHER) ?? p.AVAILABILITY ?? 0.92)
       if (g.left < 1) play = 1  // sahadaki oyuncu
-      else if (String(p.INJ_STATUS || '').toLowerCase().includes('day') && !seen.has(p.PLAYER_ID)) play *= DTD_FACTOR
+      else if (p.INJ_STATUS && !seen.has(p.PLAYER_ID)) play *= DTD_FACTOR
       seen.add(p.PLAYER_ID)
       gamesLeft += g.left
       for (const k of keys) {
@@ -129,6 +129,12 @@ export function catOdds(cat: Cat, a: CatProjection, b: CatProjection): Odds {
   const win = 1 - phi((half - d) / sd)
   const lose = phi((-half - d) / sd)
   return { win, lose, tie: Math.max(0, 1 - win - lose) }
+}
+
+/** Kalan maç yazısı. Kimin IL'de durduğu okunamadıysa dönmesi beklenen sakatların maçı ayrı yazılır (tahmin ikisini de sayar). */
+export function gamesText(healthy: number, withReturns: number): string {
+  const n = Math.round(healthy), extra = Math.round(withReturns) - n
+  return `${n} maç kaldı${extra > 0 ? ` · sakatlar dönerse +${extra}` : ''}`
 }
 
 export interface DuelProjection {

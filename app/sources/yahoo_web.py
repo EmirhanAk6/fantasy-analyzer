@@ -138,6 +138,27 @@ def parse_players(html):
     return players
 
 
+IL_SLOT_RE = re.compile(r"^I[LR]\+?$", re.I)
+
+
+def parse_il(html):
+    """Takım sayfasında IL / IL+ / IR yerinde duran oyuncular. Yer etiketi oyuncu satırının ilk hücrelerindedir;
+    etiket okunamazsa boş liste (o zaman sakatlar sadece sakatlık raporuna göre değerlendirilir)."""
+    soup = BeautifulSoup(html, "html.parser")
+    out = []
+    for link in soup.select("table a.name"):
+        name, row = _clean(link.get_text()), link.find_parent("tr")
+        if not name or name in out or row is None:
+            continue
+        for cell in row.find_all(["td", "th"])[:2]:
+            label = cell.find(attrs={"data-pos": True})
+            texts = [_clean(cell.get_text()), label["data-pos"] if label else ""]
+            if any(IL_SLOT_RE.match(t) for t in texts):
+                out.append(name)
+                break
+    return out
+
+
 def parse_my_leagues(html):
     """Yahoo NBA ana sayfasından hesabın ligleri: [{id, name, my_team_id, my_team_name}].
 
@@ -274,7 +295,7 @@ def league_name(league_id):
 
 
 def league_rosters(league_id):
-    """Ligin tüm takımları: {takım adı: {team_id, rank, record, players}}."""
+    """Ligin tüm takımları: {takım adı: {team_id, rank, record, players, il}} (il: IL yerinde duranlar)."""
     league_id = str(league_id).strip()
     if not league_id.isdigit():
         raise ValueError("Lig ID sadece rakamlardan oluşmalı.")
@@ -290,9 +311,10 @@ def league_rosters(league_id):
 
     def fetch(tid):
         try:
-            return tid, parse_players(get_html(s, f"{BASE}/nba/{league_id}/{tid}"))
+            page = get_html(s, f"{BASE}/nba/{league_id}/{tid}")
+            return tid, (parse_players(page), parse_il(page))
         except requests.RequestException:
-            return tid, []
+            return tid, ([], [])
 
     with ThreadPoolExecutor(max_workers=6) as pool:
         players = dict(pool.map(fetch, teams))
@@ -302,7 +324,8 @@ def league_rosters(league_id):
             "team_id": int(tid),
             "rank": info["rank"],
             "record": info["record"],
-            "players": players.get(tid, []),
+            "players": players[tid][0],
+            "il": players[tid][1],
         }
         for tid, info in sorted(teams.items(), key=lambda x: int(x[0]))
     }

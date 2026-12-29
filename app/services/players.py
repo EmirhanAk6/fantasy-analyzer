@@ -315,11 +315,17 @@ def apply_categories(df, cats):
 
 
 def attach_owners(df, rosters):
-    """FANTASY_TEAM sütununu ekler; NBA verisinde bulunamayan kadro oyuncularını da döndürür."""
+    """FANTASY_TEAM ve ON_IL (Yahoo'da IL yerinde duruyor mu; serbest oyuncuda ve
+    ligde hiç IL yeri okunamadıysa None) sütunlarını ekler; NBA verisinde bulunamayan kadro oyuncularını da döndürür."""
     owner = {norm(p): team for team, info in rosters.items() for p in info["players"]}
     df["FANTASY_TEAM"] = [
         owner.get(n) or owner.get(s) or "Free Agent" for n, s in zip(df["NORM"], df["SHORT"])
     ]
+    on_il = {norm(p) for info in rosters.values() for p in info.get("il") or []}
+    df["ON_IL"] = pd.Series([
+        (n in on_il or s in on_il) if on_il and t != "Free Agent" else None
+        for n, s, t in zip(df["NORM"], df["SHORT"], df["FANTASY_TEAM"])
+    ], index=df.index, dtype=object)
     known = set(df["NORM"]) | set(df["SHORT"])
     unmatched = [
         f"{p} ({team})"
