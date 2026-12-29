@@ -87,3 +87,27 @@ def test_rosters_take_name_from_redzone_when_page_has_none(monkeypatch):
 def test_rosters_keep_team_when_redzone_fails(monkeypatch):
     _league_page(monkeypatch, LEAGUE_PAGE.replace("Gerçek Ad", "My Team"), _no_redzone)
     assert list(yahoo_web.league_rosters("37808")) == ["My Team", "Reis"]
+
+
+def test_parse_il_reads_slot_cell():
+    row = '<tr><td>{}</td><td><a class="name" href="/nba/players/1">{}</a> IND - PG</td><td>IL</td></tr>'
+    page = "<table>" + "".join(row.format(slot, name) for slot, name in [
+        ("PG", "Aktif Biri"), ("BN", "Yedek Biri"), ("<span> IL </span>", "Sakat Biri"), ("IL+", "Sakat İki"),
+        ('<span data-pos="IL">Değiştir</span>', "Sakat Üç")]) + "</table>"
+    assert yahoo_web.parse_players(page) == ["Aktif Biri", "Yedek Biri", "Sakat Biri", "Sakat İki", "Sakat Üç"]
+    assert yahoo_web.parse_il(page) == ["Sakat Biri", "Sakat İki", "Sakat Üç"]
+    # Yer sütunu yoksa kimse IL'de sayılmaz
+    assert yahoo_web.parse_il('<table><tr><td><a class="name">Biri</a></td></tr></table>') == []
+
+
+def test_attach_owners_marks_il():
+    import pandas as pd
+
+    from app.services.names import norm, short_key
+    from app.services.players import attach_owners
+    names = ["Kon Knueppel", "Coby White"]
+    df = pd.DataFrame({"PLAYER_NAME": names, "NORM": [norm(n) for n in names], "SHORT": [short_key(n) for n in names]})
+    out, _ = attach_owners(df.copy(), {"T": {"players": names, "il": ["Kon Knueppel"]}})
+    assert list(out["ON_IL"]) == [True, False]
+    out, _ = attach_owners(df.copy(), {"T": {"players": names}})  # eski kayıt: il yok
+    assert list(out["ON_IL"]) == [False, False]

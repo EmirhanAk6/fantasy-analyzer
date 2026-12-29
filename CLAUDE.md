@@ -203,6 +203,7 @@ Katmanlar: `api` (HTTP) → `services` (hesaplama, önbellek) → `sources` (dı
   tahmin ve serbest oyuncu önerisi aynı fonksiyonları kullanır.
 - **Haftalık takvim (`lib/schedule.ts`):** hafta pazartesi–pazar, günler ABD Doğu saatiyle (`todayEt`). Yahoo'nun birleştirdiği haftalar
   (All-Star) ayrıca ele alınmaz. Out oyuncu dönüşüne kadarki maçları (`INJ_GAMES_LEFT`) kaçırır, Day-To-Day oynar sayılır (`gamesOut`).
+  Yahoo'da IL yerinde duranlar (`ON_IL`; kadrodaki `il` listesi, `yahoo_web.parse_il`) haftalık hesapların hiçbirinde sayılmaz; yer okunamazsa rapora göre.
   Her gün maçı olanlar Z sırasıyla ligin başlangıç slotlarına dizilir (`lineup`); sığmayan yedekte kalır. O gün oynayabilecekler ligin aktif
   yerini (`rosterSlots.active`) aşarsa (IL'den dönen, IL'deki Day-To-Day) en düşük Z'liler dizilmez (`weekPlan` `limit`; geçmiş günlerde uygulanmaz).
   Karşılaştır'da "N maç kaldı" = şu an Out olanlar hariç en iyi diziliş (`healthyGamesLeft`); dönmesi beklenen sakatların maçı "sakatlar dönerse +N"

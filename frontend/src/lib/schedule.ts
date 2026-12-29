@@ -57,8 +57,10 @@ export interface PlayerGame extends TeamGame {
   out: boolean
 }
 
-/** Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır. */
+/** Oyuncunun kaçırması beklenen, bugünden itibaren ilk maç sayısı. Gün gün belirsizler (Day-To-Day) oynar sayılır.
+ *  Yahoo'da IL yerinde duran, dönüş tarihi ne olursa olsun sayılmaz: oynaması için aktif kadroya alınması gerekir. */
 export function gamesOut(p: Player): number {
+  if (p.ON_IL) return Infinity
   const s = String(p.INJ_STATUS || '').toLowerCase()
   if (!s) return 0
   if (s.includes('season')) return Infinity

@@ -45,10 +45,12 @@ class YahooLeague:
         root = self.client.get(f"league/{self.league_key}/teams/roster")
         out = {}
         for t in root.findall(".//teams/team"):
-            players = [txt(p, "name/full") for p in t.findall("roster/players/player")]
+            rows = t.findall("roster/players/player")
+            players = [txt(p, "name/full") for p in rows]
             out[txt(t, "name")] = {
                 "team_key": txt(t, "team_key"),
                 "players": [p for p in players if p],
+                "il": [n for n, p in zip(players, rows) if n and (txt(p, "selected_position/position") or "").upper().rstrip("+") in ("IL", "IR")],
             }
         return out
 
